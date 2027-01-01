@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { trendDemo } from '../src/lib/studio/trendDemo.ts'
-import { makePack, plain, postIssues, postText, quoted, short, sourcesOf, toPost, toTopic, toTrend, trendIssues, trendRough, verify, type Fact, type Pack, type PostDoc } from '../supabase/functions/auto-writer/rules.ts'
+import { addTopic, makePack, nextTopic, plain, postIssues, postText, quoted, short, sourcesOf, toPost, toTopic, researchRequest, toTrend, trendIssues, trendRough, verify, type Fact, type Pack, type PostDoc } from '../supabase/functions/auto-writer/rules.ts'
 
 const A = 'https://news.example.com/1', B = 'https://www.example.org/2', A2 = 'https://m.example.com/9'
 const quote = '예시 전시장은 12월 20일 성수동에 문을 열고 방 네 개를 차례로 연다'
@@ -80,4 +80,20 @@ test('원고: 얇은 사례 · 빈 결과 · 되풀이는 막지 않고 한 번 
   assert.ok(trendRough({ ...d, parts: d.parts.map(p => ({ ...p, result: '' })) }).some(t => /결과가 비었/.test(t)))
   assert.ok(trendRough({ ...d, space: { ...d.space, name: '가나' } }).some(t => /사례와 같습니다/.test(t)))
   assert.ok(trendRough({ ...d, insight: '줄을 나눈다.' }).some(t => /사례: 곳 이름/.test(t)))
+})
+
+test('자료가 모자라면 확인한 사실을 두고 모자란 것만 한 번 더 찾는다', () => {
+  const t = { topic: '[예시] 주제', angle: '', space: '[예시] 전시장', facts: [] as Fact[], calls: 1 }
+  const kept = [fact('하나', A, B), fact('둘', A, B)], why = '두 매체에서 확인된 사실이 2가지뿐입니다'
+  const more = nextTopic(t, kept, why, ['example.net'])!
+  assert.deepEqual([more.facts.length, more.lack, more.blocked, more.failed], [2, why, ['example.net'], undefined])
+  const ask = researchRequest({ day: '2027-01-05', today: '2027-01-01', used: [], ours: [], meme: false, failed: [], blocked: more.blocked, more })
+  for (const x of ['새 주제를 고르지 않는다', '- 하나', why, 'example.net']) assert.ok(ask.includes(x), x)
+  assert.deepEqual(addTopic(more, { ...t, space: '[예시] 둘째', facts: [fact('둘', A, B), fact('셋', A, B)] }).facts.map(f => f.text), ['하나', '둘', '셋'])
+  // 한 번 더 찾고도 모자라면 다른 주제로, 모두 합쳐 세 번까지만
+  const other = nextTopic({ ...more, calls: 2 }, kept, why, [])!
+  assert.deepEqual([other.facts.length, other.lack, other.failed], [0, '', ['[예시] 주제']])
+  assert.equal(nextTopic({ ...other, calls: 3 }, kept, why, []), null)
+  // 확인한 것이 거의 없으면 처음부터 다른 주제로
+  assert.equal(nextTopic(t, [], why, [])!.lack, '')
 })

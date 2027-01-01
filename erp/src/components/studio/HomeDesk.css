@@ -29,3 +29,6 @@ button.hd-card:focus-visible { outline: 2px solid var(--ink-strong); outline-off
 .hd-body img { display: block; width: 100%; height: auto; margin: 0 0 12px; }
 .hd-body table { width: 100%; border-collapse: collapse; }
 .hd-body :is(td, th) { padding: 8px; border: 1px solid var(--fx-stroke); vertical-align: top; text-align: left; }
+/* 확인 창은 좁아서 첫머리와 끝을 늘 한 줄로 세움 · 휴대폰의 제목 한 줄 규칙(nowrap)이 표지 제목에 걸리지 않게 */
+.hd-body .wka :is(.wka-head, .wka-foot) { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.hd-body .wka .wka-cover :is(h1, h2) { white-space: normal; }

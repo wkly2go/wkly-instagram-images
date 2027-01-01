@@ -25,7 +25,7 @@ export default function HomeDesk({ reviews }: { reviews: Review[] }) {
   const posts = useAsync(() => api.listHomePosts(), [api, version, again], [] as HomePost[])
   const itemPosts = useAsync(() => api.listItemPosts(), [api, version, again], null as HomePost[] | null), queue = itemPosts.data ?? []
   const runner = useAsync(() => api.homeRunner(), [api, version, again], null as Awaited<ReturnType<typeof api.homeRunner>>)
-  const heads = useAsync(async () => { const [popups, trends, stories] = await Promise.all([api.listPopups(), api.listTrends(), api.listStories()]); return { popups, trends, stories } }, [api, version], null as HomeHeads | null)
+  const heads = useAsync(async () => { const [popups, trends, stories, drafts] = await Promise.all([api.listPopups(), api.listTrends(), api.listStories(), api.listDrafts()]); return { popups, trends, stories, drafts } }, [api, version], null as HomeHeads | null)
   // 올릴 것이 남아 있는 동안만 30초마다 다시 봄
   const moving = posts.data.some(p => p.status === '승인' || p.status === '올리는 중')
   useEffect(() => {

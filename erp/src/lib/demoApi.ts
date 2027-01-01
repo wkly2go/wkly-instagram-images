@@ -908,7 +908,7 @@ export function createDemoApi(): Api {
     ...lazyApi<BacklinkApi>(() => import('./studio/backlinkDemo').then(m => m.createDemoBacklinkApi()), { backlinkState: 1, listBacklinks: 1, listBacklinkOutlets: 1, listBacklinkRules: 1, switchBacklinks: 1, writeBacklink: 1, reviseBacklink: 1, saveBacklink: 1, approveBacklink: 1, postBacklink: 1, lookBacklink: 1, dropBacklink: 1, setBacklinkOutlet: 1, addBacklinkRule: 1, setBacklinkRule: 1 }),
     ...createDemoReelPublishApi(async () => 'demo-reel', (id, url) => reviews.postedReview(id, url)),
     ...studio,
-    ...lazyApi<DraftApi>(() => import('./studio/draftDemo').then(m => m.createDemoDraftApi()), { listDrafts: 1, saveDraft: 1, setDraft: 1, askTrend: 1 }),
+    ...lazyApi<DraftApi>(() => import('./studio/draftDemo').then(m => m.createDemoDraftApi()), { listDrafts: 1, draft: 1, draftOfReview: 1, linkDraftHome: 1, saveDraft: 1, setDraft: 1, askTrend: 1 }),
     ...lazyApi<OutreachApi>(() => import('./studio/outreachDemo').then(m => m.createDemoOutreachApi()), { outreachDesk: 1, listOutreach: 1, switchOutreach: 1, findPopups: 1, approveOutreach: 1, setOutreach: 1, permitMails: 1, sendPermitMail: 1 }),
     ...lazyApi<AutoWeekApi>(() => import('./studio/autoWeekDemo').then(m => m.createAutoWeekDemo(() => studio)), { autoDesk: 1, autoSlots: 1, autoRoundups: 1, autoPopups: 1, setPermit: 1, switchAuto: 1, makeAuto: 1, rewriteHowto: 1, approveAuto: 1, setAuto: 1, readyAuto: 1, saveMeal: 1 }),
     ...createDemoTrashApi(),

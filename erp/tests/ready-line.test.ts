@@ -1,13 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { homeTodo, letterDue, letterNow, nextReady, readyCounts, readyPermits, readyLine, readySlots, type HomeHeads } from '../src/lib/studio/readyLine.ts'
+import { apartHome, homeTodo, letterDue, letterNow, nextReady, readyCounts, readyPermits, readyLine, readySlots, type HomeHeads } from '../src/lib/studio/readyLine.ts'
 import { emptyLetter } from '../src/lib/studio/letter.ts'
 
 const today = '2027-01-08' // 금요일
 const slot = (id: string, day: string, hm: string, over = {}) => ({ id, day, hm, line: 'TREND NOW', status: '확인 대기', review_id: null, ...over }) as never
 const popup = (id: string, over = {}) => ({ id, title: `예시 ${id}`, region: '성수', ends: '2027-01-20', links: {}, home_review_id: null, item_review_id: null, items: [], ...over })
-const heads = (over: Partial<HomeHeads> = {}): HomeHeads => ({ popups: [], trends: [], stories: [], ...over }) as HomeHeads
+const heads = (over: Partial<HomeHeads> = {}): HomeHeads => ({ popups: [], trends: [], stories: [], drafts: [], ...over }) as HomeHeads
 const read = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8')
 
 test('확인할 편은 올라가는 때 순서로 한 번씩, 지난 편과 수정 요청한 편은 뺌', () => {
@@ -21,6 +21,13 @@ test('홈페이지 글: 올린 것, 승인한 것, 끝난 팝업은 빼고 아�
   const got = homeTodo(h, [{ id: 'r', status: '승인' }], null, today)
   assert.deepEqual(got.map(t => t.key), ['home-p1', 'story-s1'])
   assert.equal(got[1].title, '제목 없음')
+})
+test('시리즈 글은 SNS 가 먼저 나간 편의 것만 따로 세고, 함께 확인할 편의 트렌드 글은 두 번 세지 않음', () => {
+  const d = (id: string, status: string, slotStatus: string) => ({ id, kind: 'post', status, title: id, doc: {}, line: 'howto', form: 'PLAY', home_review_id: null, day: today, slot: { status: slotStatus, day: today, hm: '12:00' } })
+  const got = homeTodo(heads({ drafts: [d('a', '확인 대기', '올림'), d('b', '확인 대기', '확인 대기'), d('c', '고칠 것', '올림'), d('e', '게시함', '올림')] as never }), [], null, today)
+  assert.equal(got.length, 1); assert.match(got[0].key, /a$/)
+  const home = [{ key: 'trend-t1', target: { kind: 'trend', id: 't1' } }, { key: 'trend-t2', target: { kind: 'trend', id: 't2' } }] as never
+  assert.deepEqual(apartHome(home, [{ studio_id: 's1' }] as never, [{ id: 't1', studio_id: 's1' }, { id: 't2', studio_id: 's2' }] as never).map(x => x.key), ['trend-t2'])
 })
 test('레터는 금요일부터 월요일 10시 전까지, 예약하지 않은 호만', () => {
   const at = (s: string) => Date.parse(`${s}+09:00`)
