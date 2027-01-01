@@ -248,8 +248,8 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
   const services: Service[] = reel ? SERVICES.filter(v => !off.includes(v)) : ['instagram']
   const can = may && s.status === '확인 대기' && (!linked || ['검수 대기', '승인'].includes(linked.status) && shots.length > 0), problem = draft.data ? publishProblem(caption, title, services) : null
   const pages = useMemo(() => (st ? Array.from({ length: pageCount(st.series, st.doc) }, (_, n) => n) : []), [st])
-  // 같은 편의 홈페이지 글도 이 창에서 함께 보고 함께 배포 (인터뷰 글은 사진을 골라 따로 보냄)
-  const withHome = s.line !== 'interview' && s.status !== '쉼', [home, setHome] = useState<HomeWith>({ pack: null, busy: withHome })
+  // 같은 편의 홈페이지 글도 이 창에서 함께 보고 함께 배포 (인터뷰와 결산도)
+  const withHome = s.status !== '쉼', [home, setHome] = useState<HomeWith>({ pack: null, busy: withHome })
   const clip = filmPage(st?.doc), odd = offRule(s.line, { pages: reel ? undefined : st ? pages.length : shots.length, caption })
   const send = async () => {
     try {

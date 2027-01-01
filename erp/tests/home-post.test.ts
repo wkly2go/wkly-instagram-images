@@ -73,3 +73,24 @@ test('시리즈 편의 글은 기사 모양: 첫 사진은 가로판과 원본 �
   const how = seriesDoc({ line: 'howto', form: 'PLAY' }, { title: '가', lead: '나', body: '## 차례 하나\n글', info: [], photos } as never, photos, '더위클리')
   assert.match(draftRow('d', how, ['w', 'a', 'b']).html, /<th>1<\/th><td>차례 하나<\/td>/)
 })
+
+test('인터뷰 편: 답변으로 홈페이지 글을 묶고, 보낼 때 저장한 뒤 이으며, SNS 와 같은 시각에 올린다', async () => {
+  const dir = await mkdtemp(join(dirname(fileURLToPath(import.meta.url)), '.home-send-'))
+  after(() => rm(dir, { recursive: true, force: true }))
+  await build({ entryPoints: [fileURLToPath(new URL('../src/lib/studio/homeSend.ts', import.meta.url))], outdir: dir, bundle: true, platform: 'node', format: 'esm', packages: 'external', outExtension: { '.js': '.mjs' } })
+  const { packHome } = await import(pathToFileURL(join(dir, 'homeSend.mjs')).href)
+  // 지어낸 시험 자료
+  const iv = { id: 'iv1', brand: '시험 브랜드', event_name: '겨울 상점', venue: '성수', image_use: '미확인', answers: { Q1: '골목 끝 창고를 골랐습니다. 발견하는 즐거움을 주고 싶었습니다.', Q3: '오천만 원입니다.' } }
+  const calls: string[] = [], api = { listInterviews: async () => [iv], article: async () => null, saveArticle: async (id: string, rev: number) => { calls.push(`save ${id} ${rev}`); return 1 }, linkArticle: async (id: string, place: string, rid: string) => { calls.push(`link ${id} ${place} ${rid}`) } }
+  const slot = { id: 's', day: '2099-01-06', hm: '15:00', studio: null, studio_id: null }
+  const p = await packHome(api, { kind: 'interview', id: 'iv1', slot }, '2099-01-01', true)
+  assert.deepEqual(p.block, ['비어 있는 칸: 분류'])
+  assert.match(p.warn.join(), /사진 사용 허락이 '미확인'/)
+  assert.equal(p.at, '2099-01-06T06:00:00.000Z')
+  assert.equal(p.rows[0].board, 'interview')
+  assert.ok(!/오천만/.test(p.rows[0].html + p.caption))
+  await p.link('r1')
+  assert.deepEqual(calls, ['save iv1 0', 'link iv1 home r1'])
+  const long = await packHome(api, { kind: 'interview', id: 'iv1', slot: { ...slot, studio: { doc: { caption: '가'.repeat(3000) } } } }, '2099-01-01', true)
+  assert.match(long.block.join(), /인스타그램 글보다 짧습니다/)
+})

@@ -168,6 +168,10 @@
 .aw-home { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--fx-stroke); min-width: 0; }
 .aw-home > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .aw-home > header h3 { margin: 0; margin-right: auto; font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
+/* 인터뷰 글에서 사람이 고르는 두 가지: 분류와 사진 */
+.aw-homefix { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.aw-homefix label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.aw-homefix select { width: auto; min-width: 120px; }
 .aw-homeline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0; padding: 7px 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font-size: var(--fs-body); }
 .aw-homeline b { font-weight: 600; color: var(--tx-title); }
 .aw-homeline > * { white-space: nowrap; }
