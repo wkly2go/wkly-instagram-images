@@ -15,7 +15,7 @@ import { Button, Empty, Modal } from '../ui'
 import { letterCover } from './letterCover'
 import { LetterFrame } from './LetterFrame'
 import './Letter.css'
-import { LEGAL_EMPTY, LegalCheck } from './LegalCheck'
+import { LegalResult } from './LegalResult'
 
 /** 연 때의 글로 고정 */
 interface Got { doc: LetterDoc; block: string[] }
@@ -38,7 +38,7 @@ export function LetterCheck({ issue, today, place = '', onSkip = null, onClose, 
   const block = got?.block ?? [], warn = got ? letterIssues(got.doc).filter(x => !x.block) : []
   const edit = `/review?m=letter&letter=${issue}`
 
-  const [legal, setLegal] = useState(LEGAL_EMPTY)
+  const [legal, setLegal] = useState(false)
   const book = async () => {
     if (!got) return
     const { doc } = got
@@ -58,7 +58,7 @@ export function LetterCheck({ issue, today, place = '', onSkip = null, onClose, 
         await api.linkLetter(issue, id, doc).catch(() => new Promise(ok => window.setTimeout(ok, 1500)).then(() => api.linkLetter(issue, id, doc)))
       }
       setStep('예약하는 중')
-      await api.legalOk(id, version, legal.answers)
+      await api.legalOk(id, version)
       await api.bookLetter(issue, id, version, mine)
       toast(`${day} 오전 10시에 보내도록 예약했습니다.`)
       onDone()
@@ -68,7 +68,7 @@ export function LetterCheck({ issue, today, place = '', onSkip = null, onClose, 
     <Modal wide title={`더위클리 레터 · ${day} 오전 10시`} onClose={onClose} actions={<>
       <Link className="btn btn-outline" to={edit}><Pencil size={14} /> 고치기</Link>
       {onSkip && <Button kind="outline" disabled={!!step} onClick={onSkip}>다음 {place} <ChevronRight size={14} /></Button>}
-      {boss && <Button kind="primary" disabled={!!step || !got || block.length > 0 || !n?.readers || !canBook(issue, Date.now()) || !legal.ready} onClick={() => void book()}><Send size={15} /> {step || '확인하고 월요일 10시에 보내기'}</Button>}
+      {boss && <Button kind="primary" disabled={!!step || !got || block.length > 0 || !n?.readers || !canBook(issue, Date.now()) || !legal} onClick={() => void book()}><Send size={15} /> {step || '확인하고 월요일 10시에 보내기'}</Button>}
     </>}>
       {error ? <p className="rv-sub" role="alert">{error}</p> : !got ? <Empty>지난주에 올라온 글로 채우는 중</Empty> : <div className="ltr-look">
         <ul className="ltr-facts">
@@ -81,7 +81,7 @@ export function LetterCheck({ issue, today, place = '', onSkip = null, onClose, 
         {block.length > 0 && <div className="st-note" role="alert"><b>먼저 채울 것</b><ul>{block.map(x => <li key={x}>{x}</li>)}</ul></div>}
         {warn.length > 0 && <ul className="iva-dots">{warn.map(x => <li key={x.text}>{x.text}</li>)}</ul>}
         <LetterFrame doc={got.doc} issue={issue} phone={false} />
-        {boss && !block.length && <LegalCheck kinds={['뉴스레터']} text={letterText(got.doc)} seen={issue} onChange={setLegal} />}
+        {boss && !block.length && <LegalResult kind="뉴스레터" text={letterText(got.doc)} stamp={issue} onReady={setLegal} />}
       </div>}
     </Modal>
   )

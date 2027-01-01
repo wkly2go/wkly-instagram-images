@@ -1,0 +1,35 @@
+// Claude 가 하는 법률 검토의 판정: 본 것과 기록만으로 정하고, 모르는 것은 통과시키지 않는다
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { answersOf, judge, readSeen, type Case, type Seen } from '../supabase/functions/legal-check/rules.ts'
+
+const none: Seen = { people: 'none', who: 'drawing', child: false, art: 'none', mark: '', note: '' }
+const base: Case = { kind: '피드', line: 'howto', text: '성수 팝업\n사진: 더위클리 촬영.', from: 'own', music: 'none', gift: false, seen: [none], flags: [], answers: {} }
+const of = (c: Partial<Case>, key: string) => judge({ ...base, ...c }).items.find(i => i.key === key)
+test('문제가 없으면 모두 통과하고 항목이 빠지지 않는다', () => {
+  const r = judge(base); assert.equal(r.state, 'ok'); assert.deepEqual(Object.keys(answersOf(r)).sort(), ['ad', 'face', 'image', 'mark', 'text'])
+  assert.equal(Object.keys(answersOf(judge({ ...base, kind: '릴스', music: 'house' }))).length, 6)
+})
+test('지나가는 사람과 아이 얼굴은 고칠 것이고, 포스터와 캐릭터는 아니다', () => {
+  const clear = { ...none, people: 'clear' as const }
+  assert.equal(of({ seen: [none, { ...clear, who: 'visitor' }] }, 'face')?.state, 'fix'); assert.match(of({ seen: [none, { ...clear, who: 'visitor' }] }, 'face')!.say, /2번째/)
+  assert.equal(of({ from: 'later', seen: [{ ...clear, who: 'model' }] }, 'face')?.state, 'ok')
+  assert.equal(of({ from: 'later', seen: [{ ...clear, who: 'visitor', child: true }] }, 'face')?.state, 'fix')
+  for (const who of ['print', 'drawing'] as const) assert.equal(of({ seen: [{ ...clear, who }] }, 'face')?.state, 'ok')
+  assert.equal(of({ seen: [{ ...clear, who: 'model' }] }, 'face')?.state, 'ask')
+})
+test('기록에 없으면 묻고, 답을 받으면 그 답대로', () => {
+  assert.equal(of({ from: 'unknown' }, 'image')?.state, 'ask'); assert.equal(of({ from: 'unknown', answers: { photo: true } }, 'image')?.state, 'ok'); assert.equal(of({ from: 'unknown', answers: { photo: false } }, 'image')?.state, 'fix')
+  assert.equal(of({ kind: '릴스', music: 'unknown' }, 'sound')?.state, 'ask'); assert.equal(of({ kind: '릴스', faces: 'open' }, 'face')?.state, 'ask')
+  assert.equal(of({ refused: '예시 브랜드', from: 'later' }, 'image')?.state, 'fix'); assert.equal(of({ seen: [{ ...none, mark: '예시통신' }] }, 'image')?.state, 'fix')
+  assert.equal(of({ music: 'film' }, 'sound')?.state, 'ask')
+})
+test('글과 협찬', () => {
+  assert.equal(of({ text: '출처: 팝플리' }, 'text')?.state, 'fix'); assert.equal(of({ flags: [{ kind: 'insult', words: '형편없는 가게' }] }, 'text')?.state, 'fix')
+  assert.equal(of({ gift: true }, 'ad')?.state, 'fix'); assert.equal(of({ gift: true, text: '음식을 제공받았습니다\n성수' }, 'ad')?.state, 'ok')
+  assert.equal(of({}, 'ad')?.state, 'ok'); assert.match(of({}, 'ad')!.say, /기록이 없습니다/)
+})
+test('AI 답은 모양과 글에 실제로 있는 말만 믿는다', () => {
+  assert.equal(readSeen({ images: [], flags: [] }, 1, ''), null); assert.equal(readSeen({ images: [{ ...none, people: '?' }], flags: [] }, 1, ''), null)
+  assert.deepEqual(readSeen({ images: [none], flags: [{ kind: 'claim', words: '국내 최초' }, { kind: 'claim', words: '없는 말' }] }, 1, '국내  최초 팝업')?.flags, [{ kind: 'claim', words: '국내 최초' }])
+})
