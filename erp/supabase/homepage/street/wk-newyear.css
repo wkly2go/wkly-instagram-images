@@ -1,11 +1,4 @@
-/* 상단 메뉴(.wk-nyn): 로고와 같은 먹색 각진 2027 + 메뉴 단추와 같은 검정 알약(노란 글자) · 홈 오른쪽 '팝업 현황' 지도 위 노란 칸(.wk-nym). 지도와 메뉴의 크기는 바꾸지 않음. --sc 와 !important 를 빼면 사이트의 색 정리 코드가 노란 바탕을 회색으로 바꿈 */
-.wk-nyn{position:absolute;left:calc(100% + 20px);top:20px;display:flex;align-items:flex-end;gap:12px;height:36px;background:none!important;pointer-events:none}
-.wk-nyn::before{content:"";flex:none;width:137px;height:32px;background:var(--wk-ny27) center/contain no-repeat}
-.wk-nyn::after{content:"";flex:none;box-sizing:border-box;width:208px;height:36px;border-radius:18px;background:#000 var(--wk-nytext-y) center/176px auto no-repeat}
-@media(max-width:1335px){.wk-nyn{left:calc(100% + 14px)}.wk-nyn::before{display:none}.wk-nyn::after{width:158px;background-size:130px auto}}
-@media(max-width:990px){.wk-nyn{display:flex;left:calc(100% + 16px);top:5px;height:30px;gap:10px}.wk-nyn::before{display:block;width:112px;height:26px}.wk-nyn::after{width:172px;height:30px;background-size:144px auto}}
-@media(max-width:767px){.wk-nyn{left:calc(100% + 7px);top:5px;height:32px}.wk-nyn::before{display:none}.wk-nyn::after{width:min(calc(100vw - 246px),148px);height:32px;background-size:calc(100% - 24px) auto}}
-@media(max-width:349px){.wk-nyn{display:none}}
+/* 홈 오른쪽 '팝업 현황' 지도 위 노란 칸(.wk-nym)과 레터 구독 창 머리. 상단 메뉴의 인사는 대표가 뺌(2027-01-01 10:37 '이거는 빼자' · 되살리지 말 것). 지도 크기는 바꾸지 않음. --sc 와 !important 를 빼면 사이트의 색 정리 코드가 노란 바탕을 회색으로 바꿈 */
 #wkv2 #wkv2-stat.wk-nyon>span:nth-of-type(1){margin:-52px 0 0 44px;height:38px;line-height:38px!important;width:max-content;pointer-events:none}
 #wkv2 #wkv2-stat .wk-nym{--sc:#ffe100!important;background:#ffe100!important;border:1.25px solid #000;border-bottom:0;box-sizing:border-box;padding:12px;margin:0 0 -14px}
 #wkv2 #wkv2-stat .wk-nym::before{content:"";display:block;width:100%;aspect-ratio:var(--wk-nypair-r);background:var(--wk-nypair) center/contain no-repeat}
