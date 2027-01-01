@@ -46,7 +46,7 @@ export function HomeCheck({ todo, today, may, place = '', onSkip = null, onClose
           {!pack.block.length && pack.rows.map((r, i) => <article key={r.key} className="hd-post"><p className="hd-kind">{BOARD_NAME[r.board]} · {r.category}</p><h3>{r.title}</h3>
             {/* 글은 homePost.ts 가 모두 글자로 바꿔(esc) 만든 것이라 그대로 그려도 됨 */}
             <div className="hd-body" dangerouslySetInnerHTML={{ __html: preview(r.html, item ? urls.slice(i, i + 1) : urls) }} /></article>)}
-          {may && !pack.block.length && <LegalCheck kinds={['홈페이지']} text={homeText(pack)} seen={todo.key} onChange={setLegal} />}
+          {may && !pack.block.length && <LegalCheck kinds={['홈페이지']} later={todo.target.kind === 'home'} text={homeText(pack)} seen={todo.key} onChange={setLegal} />}
         </>}
       </div>
     </Modal>

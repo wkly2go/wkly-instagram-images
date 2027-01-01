@@ -86,7 +86,7 @@ export default function HomePart({ s, may, along, onPack, onDone }: { s: AutoSlo
           {/* 글은 homePost.ts 가 모두 글자로 바꿔(esc) 만든 것이라 그대로 그려도 됨 */}
           <div className="hd-body" dangerouslySetInnerHTML={{ __html: preview(r.html, urls) }} /></article>)}
       </div>}
-      {solo && <LegalCheck kinds={['홈페이지']} text={homeText(pack)} seen={s.id} onChange={setLegal} />}
+      {solo && <LegalCheck kinds={['홈페이지']} later={s.line === 'tour'} text={homeText(pack)} seen={s.id} onChange={setLegal} />}
     </section>
   )
 }

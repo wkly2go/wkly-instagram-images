@@ -27,8 +27,16 @@ $$;
 
 create function private.legal_complete(p_kind text, p_answers jsonb) returns boolean
 language sql immutable set search_path to '' as $$
-  select coalesce(bool_and(coalesce(p_answers ->> k, '') = 'ok' or (coalesce(p_answers ->> k, '') = 'none' and k <> 'text')), false)
+  select coalesce(bool_and(coalesce(p_answers ->> k, '') = 'ok' or (coalesce(p_answers ->> k, '') = 'none' and k <> 'text') or (coalesce(p_answers ->> k, '') = 'later' and k = 'image')), false)
   from unnest(private.legal_needs(p_kind)) k
+$$;
+
+-- 공식 키비주얼을 먼저 올리고 허락은 올린 뒤에 받는 글: 팝업 스케줄(대표 2026-12-31 19:24)과 팝업순례(2026-12-28)뿐
+create function private.legal_later_ok(p_review uuid) returns boolean
+language sql stable set search_path to '' as $$
+  select exists (select 1 from public.popups p where p.home_review_id = p_review)
+    or exists (select 1 from public.auto_slots s left join public.studio_items i on i.id = s.studio_id where s.line = 'tour' and p_review in (s.review_id, i.review_id))
+    or exists (select 1 from public.auto_drafts d join public.auto_slots s on s.id = d.slot_id where s.line = 'tour' and d.home_review_id = p_review)
 $$;
 
 create function public.content_legal_put(p_review uuid, p_version integer, p_answers jsonb) returns void
@@ -40,6 +48,7 @@ begin
   if not found then raise exception '항목을 찾지 못했습니다.' using errcode = '22023'; end if;
   if r.version <> p_version then raise exception '그사이 내용이 바뀌었습니다. 화면을 새로 고쳐 주세요.' using errcode = '40001'; end if;
   if not private.legal_complete(r.kind, p_answers) then raise exception '법률 검토의 항목에 모두 답해 주세요.' using errcode = '22023'; end if;
+  if p_answers ->> 'image' = 'later' and not private.legal_later_ok(p_review) then raise exception '이 글은 사진 허락을 먼저 받아야 합니다.' using errcode = '22023'; end if;
   insert into public.content_legal_checks (review_id, version, answers, by_id)
     values (p_review, p_version, (select jsonb_object_agg(k, p_answers -> k) from unnest(array['face', 'image', 'mark', 'sound', 'text', 'ad']) k where p_answers ? k), v_me)
   on conflict (review_id, version) do update set answers = excluded.answers, by_id = excluded.by_id, at = now();
@@ -60,6 +69,7 @@ begin
   end if;
   if char_length(btrim(coalesce(p_note, ''))) < 10 then raise exception '무엇을 보고 확인했는지 적어 주세요.' using errcode = '22023'; end if;
   if not private.review_is_reviewer(p_by) or not private.legal_complete(r.kind, p_answers) then raise exception '법률 검토의 항목에 모두 답해 주세요.' using errcode = '22023'; end if;
+  if p_answers ->> 'image' = 'later' and not private.legal_later_ok(p_review) then raise exception '이 글은 사진 허락을 먼저 받아야 합니다.' using errcode = '22023'; end if;
   insert into public.content_legal_checks (review_id, version, answers, note, by_id) values (p_review, p_version, p_answers, left(btrim(p_note), 500), p_by)
   on conflict (review_id, version) do update set answers = excluded.answers, note = excluded.note, by_id = excluded.by_id, at = now();
 end $$;

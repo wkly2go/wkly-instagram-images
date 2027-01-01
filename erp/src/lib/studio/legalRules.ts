@@ -2,7 +2,8 @@
 // 필요한 항목(needs)은 DB 의 private.legal_needs 와 같아야 한다 (시험 legal.test.ts 가 확인).
 
 export type CheckKey = 'face' | 'image' | 'mark' | 'sound' | 'text' | 'ad'
-export type Answer = 'ok' | 'none'
+/** later 는 공식 키비주얼을 먼저 올리고 허락은 올린 뒤에 받는 것. 팝업 스케줄 글과 팝업순례의 사진에만(DB 가 다시 확인) */
+export type Answer = 'ok' | 'none' | 'later'
 export type Answers = Partial<Record<CheckKey, Answer>>
 /** none 은 '해당 없음' 단추의 글. 비어 있으면 반드시 확인해야 하는 항목 */
 export const CHECKS: { key: CheckKey; name: string; line: string; none: string }[] = [
@@ -20,7 +21,7 @@ export const needs = (kind: string): CheckKey[] =>
 
 /** 다 답했는지. film 은 피드에 영상이 든 편(음악도 물음) */
 export const legalDone = (kind: string, a: Answers, film = false): boolean =>
-  (film ? CHECKS.map((c) => c.key) : needs(kind)).every((k) => a[k] === 'ok' || (a[k] === 'none' && k !== 'text'))
+  (film ? CHECKS.map((c) => c.key) : needs(kind)).every((k) => a[k] === 'ok' || (a[k] === 'none' && k !== 'text') || (a[k] === 'later' && k === 'image'))
 
 /** 글에서 저절로 찾는 것: stop 이 있으면 배포하지 못하고, warn 은 알리기만 함. 찾지 못했다고 괜찮은 것은 아님 */
 export function legalScan(text: string): { stop: string[]; warn: string[] } {

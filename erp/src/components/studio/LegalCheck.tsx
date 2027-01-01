@@ -9,7 +9,7 @@ export interface LegalState { answers: Answers; ready: boolean }
 export const LEGAL_EMPTY: LegalState = { answers: {}, ready: false }
 
 /** seen(편 · 판)이 바뀌면 답을 모두 비우고, 글만 고치면 글과 협찬 표시만 다시 묻는다 */
-export function LegalCheck({ kinds, film, text, seen, onChange }: { kinds: string[]; film?: boolean; text: string; seen: string; onChange: (s: LegalState) => void }) {
+export function LegalCheck({ kinds, film, later, text, seen, onChange }: { kinds: string[]; film?: boolean; /** 팝업 스케줄 · 팝업순례: 사진 허락을 올린 뒤에 받음 */ later?: boolean; text: string; seen: string; onChange: (s: LegalState) => void }) {
   const [a, setA] = useState<Answers>({})
   const scan = legalScan(text)
   const ask = new Set<CheckKey>(film ? CHECKS.map(c => c.key) : kinds.flatMap(needs))
@@ -28,6 +28,7 @@ export function LegalCheck({ kinds, film, text, seen, onChange }: { kinds: strin
       <div role="group" aria-label={c.name}>
         <button type="button" aria-pressed={a[c.key] === 'ok'} onClick={() => setA(x => ({ ...x, [c.key]: 'ok' }))}>확인했습니다</button>
         {c.none && <button type="button" aria-pressed={a[c.key] === 'none'} onClick={() => setA(x => ({ ...x, [c.key]: 'none' }))}>{c.none}</button>}
+        {later && c.key === 'image' && <button type="button" aria-pressed={a.image === 'later'} onClick={() => setA(x => ({ ...x, image: 'later' }))}>공식 이미지 그대로 쓰고 올린 뒤 허락받기</button>}
       </div>
     </li>)}</ul>
   </section>

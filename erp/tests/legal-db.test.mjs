@@ -12,7 +12,7 @@ before(async () => {
   create table profiles(id uuid primary key,active boolean);insert into profiles values('${BOSS}',true),('${MAKER}',true);
   create function public.is_active_member()returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.profiles where id=auth.uid() and active)$$;
   create function private.review_is_reviewer(u uuid)returns boolean language sql stable as $$select u='${BOSS}'$$;
-  create table content_reviews(id uuid primary key,kind text,status text,version int,removed_at timestamptz);create table popups(id uuid primary key default gen_random_uuid(),home_review_id uuid);
+  create table content_reviews(id uuid primary key,kind text,status text,version int,removed_at timestamptz);create table auto_slots(id uuid,line text,review_id uuid,studio_id uuid);create table studio_items(id uuid,review_id uuid);create table auto_drafts(slot_id uuid,home_review_id uuid);create table popups(id uuid primary key default gen_random_uuid(),home_review_id uuid);
   create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);grant usage on schema auth,public to authenticated;`)
   await db.exec(await readFile(new URL('../supabase/migrations/20270101140000_content_legal_check.sql', import.meta.url), 'utf8'))
 })
@@ -40,6 +40,12 @@ test('모두 답한 검수자만 적을 수 있다', async () => {
   await assert.rejects(put(2, 2, six), code('40001')); await assert.rejects(put(2, 1, six, MAKER), code('42501'))
   await put(2, 1, { ...six, more: 'x' }); await ok(2)
   assert.deepEqual((await q('select answers, by_id from content_legal_checks where review_id=$1', [id(2)]))[0], { answers: six, by_id: BOSS })
+})
+test('올린 뒤 허락은 팝업 스케줄과 팝업순례의 사진에만', async () => {
+  const later = { ...five, image: 'later' }
+  await fresh(6, '피드'); await assert.rejects(put(6, 1, later), /먼저 받아야/); await assert.rejects(put(6, 1, { ...five, face: 'later' }), code('22023'))
+  await q("insert into auto_slots values($1,'tour',$2,null)", [id(7), id(6)]); await put(6, 1, later); await ok(6)
+  await fresh(8, '홈페이지'); await q('insert into auto_drafts values($1,$2)', [id(7), id(8)]); await put(8, 1, later); await ok(8)
 })
 test('이미 승인했거나 올린 것과 수정 요청은 막지 않는다', async () => {
   await fresh(3, '홈페이지', '승인'); await ok(3); await q("update content_reviews set status='게시함' where id=$1", [id(3)]); await ok(3)

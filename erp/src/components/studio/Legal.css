@@ -60,4 +60,5 @@
 .lc-stop { margin: 0; color: var(--danger, var(--red)); font-weight: 600; }
 .lc-warn { margin: 0; color: var(--tx-title); }
 @media (max-width: 640px) { .lc li { grid-template-columns: minmax(0, 1fr); } .lc button { min-height: 40px; } }
-.lc button:only-child { grid-column: 1 / -1; }
+.lc button:only-child, .lc button:nth-child(3) { grid-column: 1 / -1; }
+.lc button:nth-child(3) { white-space: normal; }

@@ -324,7 +324,7 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
         </div>}
         {linked && s.status !== '쉼' && !can && linked.caption && <p className="rv-cap">{linked.caption}</p>}
         {withHome && <Suspense fallback={null}><HomePart s={s} may={may} along={can} onPack={setHome} onDone={onDone} /></Suspense>}
-        {can && draft.data && !home.busy && <LegalCheck kinds={[reel ? '릴스' : '피드', ...(home.pack ? ['홈페이지'] : [])]} film={clip >= 0} text={`${caption}\n${homeText(home.pack)}`} seen={`${s.id}:${st?.updated_at ?? ''}`} onChange={setLegal} />}
+        {can && draft.data && !home.busy && <LegalCheck kinds={[reel ? '릴스' : '피드', ...(home.pack ? ['홈페이지'] : [])]} film={clip >= 0} later={s.line === 'tour'} text={`${caption}\n${homeText(home.pack)}`} seen={`${s.id}:${st?.updated_at ?? ''}`} onChange={setLegal} />}
         {!may && s.status === '확인 대기' && <p className="rv-sub">검수자의 확인을 기다립니다.</p>}
       </div>
     </Modal>
