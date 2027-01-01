@@ -12,7 +12,7 @@ import { commaInput } from '../lib/moneyInput'
 import { NET_STAGE, NET_STORE_NAMES, accountView, lineDate, lineDraft, netStoreName, type ListDef, type ListGroup } from '../lib/vendorList'
 import { payeeKey } from '../lib/payeeMemory'
 import { docLabel } from '../lib/vendorDocs'
-import { LABOR_TYPES, type Payment } from '../lib/types'
+import { LABOR_TYPES, contractLabel, type Payment } from '../lib/types'
 import { openLink } from './WebSearch'
 import { LaborPanel } from './LaborPanel'
 
@@ -188,7 +188,7 @@ function ListPanel({ group, projectId, onOpen, pickProof, proofUp, pickReceipts,
                   <td className="vl-c-type">
                     <select className="vl-in" defaultValue={p.contract_type ?? ''} aria-label="계약형태" onChange={e => save(p, { contract_type: (e.target.value || null) as Payment['contract_type'] })}>
                       <option value="">–</option>
-                      {[...new Set([...LABOR_TYPES, '세금계산서', ...(p.contract_type ? [p.contract_type] : [])])].map(t => <option key={t}>{t}</option>)}
+                      {[...new Set([...LABOR_TYPES, '세금계산서', ...(p.contract_type ? [p.contract_type] : [])])].map(t => <option key={t} value={t}>{contractLabel(t)}</option>)}
                     </select>
                   </td>
                 )}

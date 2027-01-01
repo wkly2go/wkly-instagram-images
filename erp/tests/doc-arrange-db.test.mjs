@@ -23,6 +23,21 @@ before(async () => {
   await db.exec(sql); await db.exec(sql) // 두 번 돌려도 같아야 함
 })
 after(() => db.close())
+test('사업계획서 묶음: 탭에 지어 둔 이름을 이어 쓰고, 두 번 돌려도 하나 · 나중에 바꾼 이름을 덮지 않는다', async () => {
+  const sql = await readFile(new URL('../supabase/migrations/20270101140000_company_plans_group.sql', import.meta.url), 'utf8')
+  const q = "select name,sort from company_doc_groups where tab='docs' and auto='사업계획서'"
+  await db.exec("update company_doc_groups set name='내년 계획' where tab='plans' and auto='PDF'"); await db.exec(sql)
+  assert.deepEqual((await db.query(q)).rows, [{ name: '내년 계획', sort: 5 }])
+  await db.exec("update company_doc_groups set name='바꾼 이름',sort=1 where tab='docs' and auto='사업계획서'"); await db.exec(sql)
+  assert.deepEqual((await db.query(q)).rows, [{ name: '바꾼 이름', sort: 1 }])
+})
+test('양식 탭은 묶음을 따로 가지고 관리자만 바꾼다', async () => {
+  const G = randomUUID()
+  await arrange(ADMIN, 'forms', [{ id: G, name: '계약서 양식', sort: 1 }], [], [])
+  assert.deepEqual((await as(ADMIN, "select name from company_doc_groups where tab='forms' order by sort,name")).map(x => x.name).sort(), ['PDF', '계약서 양식', '문서 파일'])
+  await assert.rejects(arrange(A, 'forms', [], [], []), e => e.code === '42501')
+  await assert.rejects(arrange(ADMIN, 'x', [], [], []), /모르는 탭/)
+})
 async function as(user, q, args = [], role = 'authenticated') {
   await db.query("select set_config('request.jwt.claim.sub',$1,false)", [user ?? '']); await db.exec('set role ' + role)
   try { return (await db.query(q, args)).rows } finally { await db.exec('reset role') }

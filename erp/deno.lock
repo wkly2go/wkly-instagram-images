@@ -3372,6 +3372,7 @@
         "npm:@types/three@0.169",
         "npm:@vitejs/plugin-react@^4.3.4",
         "npm:fflate@~0.8.2",
+        "npm:ical.js@^2.2.1",
         "npm:jsdom@26.1.0",
         "npm:lucide-react@0.460",
         "npm:mediabunny@^1.66.8",

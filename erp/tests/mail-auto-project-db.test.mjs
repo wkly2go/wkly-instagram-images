@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
 
 const db = new PGlite()
+let topic = ''
 const ME = randomUUID()
 const P = { gamma: randomUUID(), sol: randomUUID(), pine: randomUUID(), space: randomUUID(), done: randomUUID() }
 const read = f => readFile(new URL(`../supabase/migrations/${f}`, import.meta.url), 'utf8')
@@ -50,6 +51,12 @@ before(async () => {
   const m = await read('20261230160000_mail_auto_project.sql')
   await db.exec(m)
   await db.exec(m) // 두 번 적용해도 같아야 함
+  const box = await read('20270101020000_naver_mail_own.sql')
+  await db.exec(box)
+  await db.exec(box)
+  topic = await read('20270101120000_mail_thread_topic.sql')
+  await db.exec(topic)
+  await db.exec(topic)
   await db.query(`insert into projects(id,code,name,status,description,drive_url) values
     ('${P.gamma}','AR2612-91','성수 향수 팝업 - 가온누리미디어','진행','담당 lead@gaonnuri.example','https://drive.google.com/drive/folders/gammaFolder01'),
     ('${P.sol}','AR2612-92','솔빛제과 한옥 카페 팝업','문의',null,'https://drive.google.com/drive/folders/solFolder0001'),
@@ -63,7 +70,7 @@ beforeEach(() => db.exec('delete from mail_index;delete from mail_sender_rules;d
 
 let seq = 0
 async function mail(subject, from = 'someone@else.example', more = {}) {
-  const id = `m${++seq}`
+  const id = `${more.naver ? 'naver:' : ''}m${++seq}`
   await db.query('insert into mail_index(id,thread_id,from_name,from_addr,to_addr,subject,snippet,attachments,sent_at) values($1,$2,$3,$4,$5,$6,$7,$8,$9)',
     [id, more.thread ?? `t-${id}`, more.name ?? '', from, more.to ?? 'info@thewklyn.com', subject, more.snippet ?? '', more.files ?? [], more.at ?? new Date().toISOString()])
   return get(id)
@@ -259,4 +266,77 @@ test('같은 파일이 여러 메일에 붙어 있으면 한 프로젝트에 하
   }
   const q = (await db.query('select mail_files_drive_queue(10) q')).rows[0].q
   assert.deepEqual(q.map(x => x.file_id), ['F-2026-12-20'])
+})
+
+test('회사 네이버 메일함에서 보낸 메일은 받는 사람으로 거래처와 프로젝트를 찾는다', async () => {
+  await crowd()
+  const OUR = 'ourbox@naver.com', LEAD = 'lead@gaonnuri.example'
+  const C = randomUUID()
+  await db.query("insert into clients(id,name,email) values($1,'가온누리','boss@gaonnuri.example')", [C])
+  await refresh()
+  const own = async a => (await db.query('select private.mail_own($1) v', [a])).rows[0].v
+  const client = async id => (await db.query('select client_id from mail_index where id=$1', [id])).rows[0].client_id
+  // 연결 전: 그냥 네이버 주소
+  assert.equal(await own(OUR), false)
+  assert.deepEqual((await mail('도면 보내드립니다', OUR, { to: LEAD })).pids, [])
+  for (const account of ['ourbox', 'OurBox@naver.com']) {
+    await db.query("insert into app_settings(key,value) values('naver_mail_sync',$1) on conflict(key) do update set value=excluded.value", [JSON.stringify({ account })])
+    assert.equal(await own(OUR), true)
+    assert.equal(await own('xourbox@naver.com'), false)
+    assert.deepEqual((await mail('도면 보내드립니다', OUR, { to: LEAD })).pids, [P.gamma])
+    assert.equal(await client((await mail('안녕하세요', OUR, { to: 'boss@gaonnuri.example' })).id), C)
+    // 받은 메일은 그대로 · 회사 메일과 회사 네이버 사이에 오간 것도 이름이 있으면 붙음
+    assert.deepEqual((await mail('회신드립니다', LEAD, { to: OUR })).pids, [P.gamma])
+    assert.deepEqual((await mail('AR2612-92 견적', 'info@thewklyn.com', { to: OUR })).pids, [P.sol])
+    assert.deepEqual((await mail('AR2612-92 견적', OUR, { to: 'info@thewklyn.com' })).pids, [P.sol])
+  }
+  // 연결을 끊거나 아직 계정이 없으면 아무 주소도 우리 것이 아님
+  await db.exec("update app_settings set value='{}' where key='naver_mail_sync'")
+  assert.equal(await own(OUR), false)
+  assert.equal(await own('@naver.com'), false)
+  await db.exec("delete from app_settings where key='naver_mail_sync'")
+  await db.query('delete from clients where id=$1', [C])
+})
+
+test('네이버 메일: 답장하며 제목만 새 일로 바꾸면 앞 프로젝트에는 후보로만 · 제목이 이어지거나 그 프로젝트의 말이 있으면 붙인다', async () => {
+  await crowd()
+  const t = { thread: 'N1', naver: true }, v = 'v@free.example'
+  await mail('[가온누리미디어] 시안 송부의 건 - 20250721', v, t)
+  for (const s of ['RE: [가온누리미디어] 시안 송부의 건 - 20250722', '향수 도면', '']) assert.deepEqual([(await mail(s, v, t)).pids, s], [[P.gamma], s])
+  const other = await mail('다른 행사 부스 제작 견적 요청의 건', v, t)
+  assert.deepEqual([other.pids, other.how, other.maybe], [[], null, [P.gamma]])
+  // 잘못 붙을 뻔한 제목의 답장도 · 다시 봐도 그대로
+  const reply = await mail('RE: 다른 행사 부스 제작 견적 요청의 건', v, t)
+  await db.query('update mail_index set subject=subject')
+  assert.deepEqual([(await get(other.id)).pids, (await get(reply.id)).pids], [[], []])
+  // 새 제목이 다른 프로젝트를 가리키면 그쪽으로
+  assert.deepEqual((await mail('솔빛제과 이동형 매대 도면', v, t)).pids, [P.pine])
+  // 그렇게 한 대화에 프로젝트가 둘이 되어도 앞 일의 답장은 앞 프로젝트에
+  assert.deepEqual((await mail('RE: [가온누리미디어] 시안 송부의 건 - 20250723', v, t)).pids, [P.gamma])
+  await db.query("insert into mail_index(id,thread_id,from_addr,to_addr,subject,attachments,sent_at) values('naver:f1','N9',$1,'info@thewklyn.com','회의 자료','{가온누리미디어_시안.pdf}',now())", [v])
+  await mail('솔빛제과 이동형 매대 도면', v, { thread: 'N9', naver: true })
+  assert.deepEqual((await mail('RE: 회의 자료', v, { thread: 'N9', naver: true })).pids, [P.gamma])
+  // 지메일은 제목이 바뀌면 대화를 스스로 나누므로 지금처럼
+  await mail('[가온누리미디어] 시안', v, { thread: 'G1' })
+  assert.deepEqual((await mail('다른 행사 부스 제작 견적 요청의 건', v, { thread: 'G1' })).pids, [P.gamma])
+  // 사람이 붙인 대화는 제목이 달라도 따라감
+  await as(ME, 'select mail_project_set($1,$2,true,false)', [other.id, P.done])
+  assert.deepEqual((await mail('또 다른 이야기', v, t)).pids, [P.done])
+})
+
+test('이미 대화만 보고 붙은 네이버 메일은 한 번 다시 보고 앞 상태를 남긴다', async () => {
+  await crowd()
+  const t = { thread: 'N2', naver: true }, v = 'w@free.example'
+  await mail('[가온누리미디어] 시안', v, t)
+  const ok = await mail('RE: [가온누리미디어] 시안', v, t), a = await mail('다른 행사 부스 견적의 건', v, t), b = await mail('RE: 다른 행사 부스 견적의 건', v, t), hand = await mail('손으로 붙인 것', 'x@free.example', { thread: 'N3', naver: true })
+  await as(ME, 'select mail_project_set($1,$2,true)', [hand.id, P.sol])
+  await db.query("update mail_index set project_ids=$1,link_how='thread',link_why='같은 대화',link_maybe='{}' where id=any($2)", [[P.gamma], [ok.id, a.id, b.id]])
+  await db.exec(topic)
+  assert.deepEqual([(await get(ok.id)).pids, (await get(a.id)).pids, (await get(b.id)).pids, (await get(hand.id)).pids], [[P.gamma], [], [], [P.sol]])
+  assert.deepEqual((await get(a.id)).maybe, [P.gamma])
+  assert.deepEqual((await db.query('select project_ids p from private.mail_link_backup_20270101 where id=$1', [b.id])).rows[0].p, [P.gamma])
+  // 두 번째부터는 다시 비우지 않음
+  await db.query("update mail_index set project_ids=$1,link_how='thread' where id=$2", [[P.gamma], a.id])
+  await db.exec(topic)
+  assert.deepEqual((await get(a.id)).pids, [P.gamma])
 })

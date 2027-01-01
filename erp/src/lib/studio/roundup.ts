@@ -23,6 +23,11 @@ export function roundText(title: string): [string, string] {
 }
 /** 이름 앞에 적어 둔 표시 (예: 디자인 고치는 중) */
 export const roundMark = (title: string) => /^\[([^\]]+)\]/.exec(title)?.[1] ?? ''
+/** 같은 결산의 홈페이지 글. 이름의 연도와 매체 표시만 빼고 견줌 (없으면 null) */
+export function homeOfRound<R extends Pick<Review, 'id' | 'title' | 'kind' | 'status'>>(title: string, reviews: R[]): R | null {
+  const key = (t: string) => roundText(t).join(' ').replace(/\d{4}년|인스타그램|홈페이지|글$/g, '').replace(/[^0-9A-Za-z가-힣]/g, ''), want = key(title)
+  return reviews.find(r => r.status !== '내림' && placeOf(r) === '홈페이지' && isRoundup(r) && key(r.title) === want) ?? null
+}
 /** 누르면 바로 올라가는지, 정한 시각에 올라가는지 */
 export function howOut(slot: Pick<AutoSlot, 'status'> | null, r: Pick<Review, 'title' | 'kind' | 'status'> | null): string {
   if (slot) return slot.status === '승인' ? '적힌 시각에 올라감' : slot.status === '확인 대기' ? '확인하면 적힌 시각에 올라감' : ''

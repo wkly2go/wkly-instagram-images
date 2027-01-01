@@ -1,6 +1,6 @@
 // 원고 자동 작성 (2026-12-26 대표 '제작소 원고작성 자동화도 만들어' · DB 20261226233000_auto_drafts · 규칙 rules.ts · 화면 DraftDesk)
 //  15분마다 예약(x-sync-key). '자동 만들기'가 켜져 있으면 트렌드 원고 한 편과 홈페이지 글 한 편을 한 단계씩 쓴다
-//  홈페이지 글은 자료를 정해진 짜임으로 옮긴다(template.ts · AI 없음). AI 는 사람이 맡긴 것(asked_at)과, 글쓰기를 '예전처럼' 둔 때의 트렌드 원고에만 쓴다
+//  홈페이지 글은 자료를 정해진 짜임으로 옮긴다(template.ts · AI 없음). AI 는 트렌드 원고에만: 사람이 맡긴 것(asked_at)과, 'AI 팀·비용'에서 저절로 쓰기를 켜 둔 때(ai_budget.self · 20270101090000 · 그달 원고 몫까지)
 //  다 쓴 트렌드 원고는 trend_articles 에 넣고(캐러셀은 auto-make 가 만든다), 홈페이지 글은 '확인 대기'로 둔다
 //  쓰는 데까지만 한다. 검수에 보내거나 홈페이지 · 매체에 올리는 호출을 넣지 말 것
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
@@ -15,7 +15,7 @@ import { MODEL } from '../ad-creative-week/week.ts'
 import { writeCards } from '../trend-cards/write.ts'
 import { page } from './page.ts'
 import { postByRule, postHelp } from './template.ts'
-import { ARTICLE_TOOL, hostOf, makePack, POST, POST_TOOL, postIssues, postRequest, RESEARCH, researchRequest, short, toPost, toTopic, toTrend, TOPIC_TOOL, TOPIC_TRIES, trendIssues, trendRough, verify, WEB_MAX, WRITE, writeRequest, type Fact, type PostDoc, type Shot, type Topic } from './rules.ts'
+import { addTopic, ARTICLE_TOOL, hostOf, makePack, nextTopic, POST, POST_TOOL, postIssues, postRequest, RESEARCH, researchRequest, short, toPost, toTopic, toTrend, TOPIC_TOOL, TOPIC_TRIES, trendIssues, trendRough, verify, WEB_MAX, WRITE, writeRequest, type Fact, type PostDoc, type Shot, type Topic } from './rules.ts'
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } })
 const HOME = 'https://qtfxdqvrqtwuswjriosj.supabase.co/rest/v1/rpc/wkly_auto_week'
@@ -35,7 +35,7 @@ function rows<T>(r: { data: unknown; error: unknown }, what: string): T {
   return r.data as T
 }
 type Stage = '조사' | '확인' | '쓰기' | '카드' | '끝'
-interface Draft { id: string; kind: 'trend' | 'post'; day: string; line: Line; form: string; slot_id: string | null; stage: Stage; topic: (Topic & { failed?: string[] }) | null; doc: TrendDoc | PostDoc | null; note: string; tries: number; /** 사람이 AI 에게 맡긴 때 */ asked_at: string | null }
+interface Draft { id: string; kind: 'trend' | 'post'; day: string; line: Line; form: string; slot_id: string | null; stage: Stage; topic: Topic | null; doc: TrendDoc | PostDoc | null; note: string; tries: number; /** 사람이 AI 에게 맡긴 때 */ asked_at: string | null }
 /** 쓰는 중인 줄만 고친다. 그사이 사람이 내렸거나 다시 쓰라고 했으면 건드리지 않는다 */
 const save = async (d: Draft, more: Record<string, unknown>) => {
   const r = await sb.from('auto_drafts').update({ ...more, updated_at: new Date().toISOString() }).eq('id', d.id).eq('status', '쓰는 중').select('id')
@@ -98,38 +98,44 @@ async function read(facts: Fact[]): Promise<Record<string, string>> {
 // ── 트렌드 원고: 한 번에 한 단계. 다음 단계를 돌려준다
 const wednesday = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay() === 3
 const shotsOf = (items: Item[]): Shot[] => items.filter(x => x.images.length).slice(0, 120).map(x => ({ idx: x.idx, title: x.title, by: creditOf(x.summary).replace(/^사진 (?:제공 )?/, ''), images: x.images.filter(u => u.startsWith('https://cdn.imweb.me/')).slice(0, 6) }))
+/** 확인한 사실로 원고를 쓴다. 저장하지 않는다 */
+async function writeTrend(d: Draft, t: Topic, until: number) {
+  const shots = shotsOf((await home().catch(() => ({ items: [] as Item[] }))).items)
+  // 앞 차례에 쓰다 만 원고가 있으면 거기서 고친다
+  // issues 는 막는 것, rough 는 한 번만 고쳐 보는 것 (남아도 넘긴다)
+  type Try = { doc: TrendDoc; issues: string[]; rough: string[] }
+  const look = (doc: TrendDoc): Try => ({ doc, issues: trendIssues(doc, t.facts), rough: trendRough(doc) })
+  let best: Try | null = d.doc ? look(d.doc as TrendDoc) : null
+  for (let i = 0; i < 2 && (!best || best.issues.length || (i > 0 && best.rough.length)) && (!i || Date.now() < until); i++) {
+    const doc: TrendDoc | null = toTrend(await ask(d, WRITE, ARTICLE_TOOL, writeRequest(d.day, t, t.facts, shots, best ? { doc: best.doc, issues: [...best.issues, ...best.rough] } : undefined) + (d.note ? `\n\n검수자의 요청: ${d.note}` : '')), { today: today(), facts: t.facts, shots })
+    if (!doc) continue
+    const got = look(doc)
+    if (!best || got.issues.length < best.issues.length || (got.issues.length === best.issues.length && got.rough.length <= best.rough.length)) best = got
+  }
+  return best
+}
 async function trendStep(d: Draft, until: number): Promise<Partial<Draft> | null> {
   if (d.stage === '조사') {
     const [posts, drafts, items] = await Promise.all([
       sb.from('search_index_pages').select('title').eq('kind', 'trend').eq('lang', 'ko').limit(300), sb.from('auto_drafts').select('title,topic').eq('kind', 'trend').neq('id', d.id).limit(200), home().then(h => h.items).catch(() => [] as Item[])])
     const used = [...rows<{ title: string | null }[]>(posts, '지난 트렌드 글').map(x => x.title), ...rows<{ title: string; topic: Topic | null }[]>(drafts, '지난 원고').map(x => x.topic?.topic ?? x.title)].filter((t): t is string => !!t)
-    const failed = d.topic?.failed ?? []
-    const t = toTopic(await ask(d, RESEARCH, TOPIC_TOOL, researchRequest({ day: d.day, today: today(), used, ours: shotsOf(items).slice(0, 60).map(x => x.title), meme: wednesday(d.day), failed }) + (d.note ? `\n\n검수자의 요청: ${d.note}` : ''), true))
+    const old = d.topic, failed = old?.failed ?? [], more = old?.lack ? old : null
+    const t = toTopic(await ask(d, RESEARCH, TOPIC_TOOL, researchRequest({ day: d.day, today: today(), used, ours: shotsOf(items).slice(0, 60).map(x => x.title), meme: wednesday(d.day), failed, blocked: old?.blocked, more }) + (d.note ? `\n\n검수자의 요청: ${d.note}` : ''), true))
     if (!t) throw new Told('주제를 정하지 못했습니다.')
-    return { stage: '확인', topic: { ...t, failed } }
+    return { stage: '확인', topic: { ...(more ? addTopic(more, t) : t), failed, blocked: old?.blocked ?? [], calls: (old?.calls ?? failed.length) + 1 } }
   }
   const t = d.topic
   if (!t) return { stage: '조사' }
   if (d.stage === '확인') {
-    const pages = await read(t.facts), facts = verify(t.facts, pages), why = short(t, facts), failed = t.failed ?? []
-    if (why) console.error('auto-writer', '확인', why, '열지 못한 곳', Object.keys(pages).filter(u => !pages[u]).map(hostOf).join(' '))
+    const pages = await read(t.facts), facts = verify(t.facts, pages), why = short(t, facts), shut = [...new Set(Object.keys(pages).filter(u => !pages[u]).map(hostOf))]
+    if (why) console.error('auto-writer', '확인', why, '열지 못한 곳', shut.join(' '))
     if (!why) return { stage: '쓰기', topic: { ...t, facts }, doc: null }
-    if (failed.length + 1 >= TOPIC_TRIES) throw new Told(`주제를 ${TOPIC_TRIES}번 찾았지만 근거가 모자랍니다. 마지막 주제 '${t.topic}': ${why}`, true)
-    return { stage: '조사', topic: { ...t, facts: [], failed: [...failed, t.topic] } }
+    const next = nextTopic(t, facts, why, shut)
+    if (!next) throw new Told(`자료를 ${TOPIC_TRIES}번 찾았지만 근거가 모자랍니다. 마지막 주제 '${t.topic}': ${why}`, true)
+    return { stage: '조사', topic: next }
   }
   if (d.stage === '쓰기') {
-    const shots = shotsOf((await home().catch(() => ({ items: [] as Item[] }))).items)
-    // 앞 차례에 쓰다 만 원고가 있으면 거기서 고친다
-    // issues 는 막는 것, rough 는 한 번만 고쳐 보는 것 (남아도 넘긴다)
-    type Try = { doc: TrendDoc; issues: string[]; rough: string[] }
-    const look = (doc: TrendDoc): Try => ({ doc, issues: trendIssues(doc, t.facts), rough: trendRough(doc) })
-    let best: Try | null = d.doc ? look(d.doc as TrendDoc) : null
-    for (let i = 0; i < 2 && (!best || best.issues.length || (i > 0 && best.rough.length)) && (!i || Date.now() < until); i++) {
-      const doc: TrendDoc | null = toTrend(await ask(d, WRITE, ARTICLE_TOOL, writeRequest(d.day, t, t.facts, shots, best ? { doc: best.doc, issues: [...best.issues, ...best.rough] } : undefined) + (d.note ? `\n\n검수자의 요청: ${d.note}` : '')), { today: today(), facts: t.facts, shots })
-      if (!doc) continue
-      const got = look(doc)
-      if (!best || got.issues.length < best.issues.length || (got.issues.length === best.issues.length && got.rough.length <= best.rough.length)) best = got
-    }
+    const best = await writeTrend(d, t, until)
     if (!best) throw new Told('원고를 끝까지 쓰지 못했습니다.')
     if (best.issues.length) { await save(d, { doc: best.doc, title: best.doc.title.slice(0, 200), checks: best.issues }); throw new Told('원고에 고칠 것이 남아 다시 씁니다.') }
     return { stage: '카드', doc: best.doc }
@@ -204,6 +210,16 @@ Deno.serve(async req => {
   try {
     const want = await rpc<string | null>('comment_secret_get', { p_name: 'GDRIVE_SYNC_KEY' })
     if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
+    const b = await req.json().catch(() => ({})) as { action?: string; id?: string; check?: boolean }
+    // 앞서 쓴 트렌드 원고의 확인한 사실로 새로 써서 돌려준다. 저장하지 않는다 (규칙을 고친 뒤 견주기용 · 예약에서 부르지 말 것)
+    if (b.action === 'rehearse') {
+      const d = rows<Draft | null>(await sb.from('auto_drafts').select('*').eq('id', String(b.id ?? '')).eq('kind', 'trend').maybeSingle(), '원고')
+      if (!d?.topic?.facts.length || !d.doc) throw new Told('견줄 원고가 없습니다.')
+      const facts = d.topic.facts, before = { doc: d.doc as TrendDoc, issues: trendIssues(d.doc as TrendDoc, facts), rough: trendRough(d.doc as TrendDoc) }
+      if (b.check) return json({ before }) // AI 없이 검사만
+      got = null
+      return json({ before, after: await writeTrend({ ...d, doc: null, asked_at: new Date().toISOString() }, d.topic, Date.now() + 45_000) })
+    }
     if (!await rpc<boolean>('auto_week_on', { p_kind: 'make' })) return json({ n: 0 })
     // 홈페이지 글은 AI 를 못 쓰는 동안에도 쓴다
     const [self, asked] = await Promise.all([closed(false), closed(true)])

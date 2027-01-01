@@ -10,6 +10,7 @@ import { Link, useRouter } from '../../lib/router'
 import { emptyPopup, openItems, readPopups, shortRange, shownName, type Found } from '../../lib/studio/popup'
 import type { PopupHead, PopupPart } from '../../lib/studio/popupApi'
 import { Badge, Button, Empty } from '../ui'
+import { PermitList } from './PermitSend'
 import { PopupPlan } from './PopupPlan'
 import { PostedItems } from './PostedItems'
 import { RecentResults } from './RecentResults'
@@ -72,6 +73,7 @@ export function PopupDesk({ part, reviews }: { part: PopupPart; reviews: Review[
         {part === 'item' ? <PostedItems /> : <RecentResults kind="feed" reviews={reviews} count={6} />}
       </section>
       <aside className="iva-side">
+        {part === 'home' && !loading && !error && <PermitList rows={data} />}
         {part === 'home' && <section>
           <h3>자동 섭외</h3>
           <p className="rv-sub">새 팝업 찾기와 이미지 허락, 인터뷰, 현장 취재 요청은 인트라넷이 합니다.</p>
@@ -81,7 +83,7 @@ export function PopupDesk({ part, reviews }: { part: PopupPart; reviews: Review[
           <h3>만드는 순서</h3>
           {part === 'item'
             ? <ol className="iva-steps"><li>팝업 정보를 채웁니다.</li><li>현장 사진을 한꺼번에 넣고 자르기와 밝기를 맞춥니다.</li><li>사진마다 분류, 소제목, 설명을 적습니다.</li><li>배포로 보내고, 승인되면 금요일과 토요일에 올라갑니다.</li></ol>
-            : <ol className="iva-steps"><li>인트라넷이 매일 새 팝업을 찾아 이름, 장소, 기간을 채웁니다.</li><li>글과 공식 이미지를 원본 그대로 넣고, 이미지 출처를 적어 배포로 보냅니다.</li><li>&apos;확인하고 배포&apos;를 누르면 홈페이지에 올라갑니다. 이미지 허락을 기다리지 않습니다.</li><li>올린 뒤 이미지 허락을 받습니다. 거절하면 바로 내립니다.</li></ol>}
+            : <ol className="iva-steps"><li>인트라넷이 매일 새 팝업을 찾아 이름, 장소, 기간을 채웁니다.</li><li>글과 공식 이미지를 원본 그대로 넣고, 이미지 출처를 적어 배포로 보냅니다.</li><li>&apos;확인하고 배포&apos;를 누르면 홈페이지에 올라갑니다. 이미지 허락을 기다리지 않습니다.</li><li>올린 뒤 &apos;허락하기&apos;를 눌러 이미지 허락을 받습니다. 거절하면 바로 내립니다.</li></ol>}
         </section>
         <details className="pop-manual" open={part === 'item' || undefined}><summary>직접 넣기</summary>
         <section>

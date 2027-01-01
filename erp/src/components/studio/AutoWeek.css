@@ -124,12 +124,12 @@
   .aw-sum { margin-left: 0; width: 100%; }
 }
 @media (pointer: coarse) { .aw-permits .btn { min-height: 44px; } }
-/* 제작 메뉴: 준비 2 · SNS 3 · 홈페이지 7 칸. 넓으면 열두 칸 한 줄, 좁으면 두 줄(홈페이지가 아래 한 줄), 휴대폰은 묶음마다 줄을 꽉 채움 */
+/* 제작 메뉴: 준비 3 · 콘텐츠 9 칸. 넓으면 열두 칸 한 줄, 좁으면 묶음마다 줄을 나누고 콘텐츠는 5 · 4, 휴대폰은 셋씩 세 줄 */
 .mk { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px 6px; margin-bottom: 14px; }
 .st > .mk { margin-bottom: 0; }
 .mk section { display: grid; grid-template-columns: subgrid; grid-column: span 3; align-content: start; gap: 6px; min-width: 0; }
-.mk section.n2 { grid-column: span 2; }
-.mk section.n7 { grid-column: span 7; }
+.mk section.n3 { grid-column: span 3; }
+.mk section.n9 { grid-column: span 9; }
 .mk h3 { grid-column: 1 / -1; margin: 0; padding: 5px 10px; background: var(--nm-flat); font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
 .mk ul { display: contents; list-style: none; }
 .mk li { display: flex; min-width: 0; margin: 0; }
@@ -146,14 +146,33 @@
 .mk-help:hover { border-color: var(--fx-stroke-strong); }
 .mk-help:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 1px; }
 @container rv (max-width: 1040px) {
-  .mk { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
-  .mk section { grid-column: auto; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .mk section.n2 { grid-column: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .mk section.n7 { grid-column: 1 / -1; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .mk { grid-template-columns: minmax(0, 1fr); }
+  .mk section.n3 { grid-column: auto; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mk section.n9 { grid-column: auto; grid-template-columns: repeat(20, minmax(0, 1fr)); }
+  .mk section.n9 li { grid-column: span 5; }
+  .mk section.n9 li:nth-child(-n + 5) { grid-column: span 4; }
 }
 @container rv (max-width: 640px) {
-  .mk { grid-template-columns: minmax(0, 1fr); }
-  .mk section.n7 { grid-template-columns: repeat(12, minmax(0, 1fr)); }
-  .mk section.n7 li { grid-column: span 4; }
-  .mk section.n7 li:nth-child(-n + 4) { grid-column: span 3; }
+  .mk section.n9 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mk section.n9 li, .mk section.n9 li:nth-child(-n + 5) { grid-column: auto; }
 }
+
+/* 승인만 남은 것: 종류마다 몇 건인지 (누르면 그것부터) */
+.aw-ready { display: flex; flex-wrap: wrap; gap: 6px; }
+.aw-ready .btn { white-space: nowrap; }
+@media (max-width: 640px) {
+  .aw-ready { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .aw-ready .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+/* 편 창의 홈페이지 글과 한 주 편성의 배포 상태 한 줄 */
+.aw-home { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--fx-stroke); min-width: 0; }
+.aw-home > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.aw-home > header h3 { margin: 0; margin-right: auto; font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
+/* 인터뷰 글에서 사람이 고르는 두 가지: 분류와 사진 */
+.aw-homefix { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.aw-homefix label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.aw-homefix select { width: auto; min-width: 120px; }
+.aw-homeline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0; padding: 7px 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font-size: var(--fs-body); }
+.aw-homeline b { font-weight: 600; color: var(--tx-title); }
+.aw-homeline > * { white-space: nowrap; }
+.aw-homeline a:first-of-type { margin-left: auto; }

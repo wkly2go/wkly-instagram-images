@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { outletPosts } from '../src/lib/studio/backlinkList.ts'
 import type { BacklinkArticle } from '../src/lib/studio/backlinkApi.ts'
-import { blocked, call, copied, dueOutlet, endsIn, inspect, linkFor, linkState, pageText, pickArea, pickLead, pickSpace, pickTrend, popupPeriod, postedUrl, signed, systemPrompt, toHtml, writeRequest, type Fact, type Outlet, type Page, type Past, type Popup } from '../supabase/functions/backlink-writer/rules.ts'
+import { blocked, call, copied, dueOutlet, endsIn, headRead, inspect, linkFor, linkState, pageText, pickArea, pickLead, pickSpace, pickTrend, popupPeriod, postedUrl, signed, systemPrompt, toHtml, writeRequest, type Fact, type Outlet, type Page, type Past, type Popup } from '../supabase/functions/backlink-writer/rules.ts'
 
 const LINK = 'https://www.thewklyn.com/trend/?bmode=view&idx=1'
 const FACT: Fact = { url: LINK, title: '소원 화면', text: '가나 광장 화면은 폭 40m다. 다라 백화점은 12월 1일부터 27일까지, 17:00부터 연다.' }
@@ -51,6 +51,9 @@ test('홈페이지 글 읽기: 머리의 설명 칸과 기간', () => {
   assert.deepEqual(popupPeriod(p.text), { area: '서울 성동구', start: '2026-12-04', end: '2027-02-01' })
   assert.equal(popupPeriod('일정경기 양평군 | 2026.12.05(토) – 2027.03.07(일)'), null)
   assert.equal(pageText('<title>x</title>'), null)
+  // 머리가 1.2MB 라 제목과 설명이 다 온 데까지만 읽는다
+  assert.equal(headRead('<head><title>겨울</title><meta name="description" content="일정'), false)
+  assert.equal(headRead('<head><title>겨울</title><meta name="description" content="일정"'), true)
 })
 
 const NOW = Date.parse('2026-12-25T03:00:00Z'), ago = (d: number) => new Date(NOW - d * 86_400_000).toISOString()
@@ -119,6 +122,12 @@ test('거절하는 글 · 자료 이야기 · 서로 같은 사례는 막음', (
   const two = LAST.replace('화면 폭은', '가나 광장 화면 폭은').replace('12월 27일까지', '다라 백화점은 12월 27일까지')
   assert.deepEqual(trend(two, ['가나 광장', '다라 백화점']), [])
   assert.ok(trend(two, ['가나 광장 화면', '가나 광장 무대']).includes('cases'))
+})
+test('본문 첫 줄에 다시 적은 제목은 뺌', () => {
+  assert.equal(signed('# 제목\n\n첫 문단\n\n## 소제목', 'ko'), signed('첫 문단\n\n## 소제목', 'ko'))
+})
+test('방문을 권하지 않는다는 말은 독자에게 보이지 않게 막음', () => {
+  assert.ok(trend(LAST + '\n\n곧 끝나므로 방문을 권하지 않고 참고용으로 적는다.').includes('inside'))
 })
 test('기준 숫자: 자료에 없으면 막고, 우리 제안이나 한 사례의 값이면 밝히게 함', () => {
   const add = (x: string) => trend(LAST.replace('## 백화점', `${x}\n\n## 백화점`))

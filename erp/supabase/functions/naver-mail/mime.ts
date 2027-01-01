@@ -194,6 +194,15 @@ export function snippet(raw: string, part: Pick<Part, 'encoding' | 'charset' | '
   return t.length > max ? t.slice(0, max) : t
 }
 
+/** DB 가 받지 않는 글자 지우기: 빈 글자(NUL)와 반으로 잘린 이모지 — 하나만 있어도 그 묶음(40통)이 통째로 거절됨 (2027-01-01) */
+export function cleanText(s: string): string {
+  return s.replace(/\u0000/g, '').replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '')
+}
+export function cleanRow<T>(v: T): T {
+  if (typeof v === 'string') return cleanText(v) as T
+  return Array.isArray(v) ? v.map(cleanRow) as T : v
+}
+
 /** IMAP modified UTF-7 mailbox name → text (for display only; commands keep the raw name) */
 export function mailboxName(raw: string): string {
   return raw.replace(/&([^-]*)-/g, (_m, s: string) => {
@@ -209,7 +218,8 @@ export function mailboxName(raw: string): string {
 export function skipFolder(flags: string[], raw: string): boolean {
   const f = flags.map(x => x.toLowerCase())
   if (f.some(x => ['\\trash', '\\junk', '\\drafts', '\\noselect', '\\nonexistent', '\\all'].includes(x))) return true
-  return /^(deleted messages|trash|junk|spam|drafts|휴지통|스팸메일함|스팸|임시보관함|임시 ?저장)$/i.test(mailboxName(raw).trim())
+  // 묶음 메일함 안의 휴지통('회사/Deleted Items')도 — 맨 끝 이름으로 봄
+  return /^(deleted (messages|items)|trash|junk|spam|drafts|휴지통|스팸메일함|스팸|임시보관함|임시 ?저장)$/i.test((mailboxName(raw).split('/').pop() ?? '').trim())
 }
 export function isSentFolder(flags: string[], raw: string): boolean {
   return flags.some(x => x.toLowerCase() === '\\sent') || /^(sent( messages)?|보낸 ?메일함)$/i.test(mailboxName(raw).trim())

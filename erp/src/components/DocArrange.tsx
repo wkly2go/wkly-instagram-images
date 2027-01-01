@@ -42,7 +42,7 @@ export default function DocArrange({ tab, name, docs, groups, onClose }: { tab: 
             <button type="button" className="icon-btn" title="묶음을 아래로" aria-label={`${g.name} 묶음을 아래로`} disabled={gi === d.groups.length - 1} onClick={() => setD(p => stepGroup(p, g.id, 1))}><ArrowDown size={15} /></button>
             {!g.auto && <button type="button" className="icon-btn" title="묶음 지우기 (자료는 남습니다)" aria-label={`${g.name} 묶음 지우기`} onClick={() => setD(p => dropGroup(p, g.id, all))}><Trash2 size={14} /></button>}
           </div>
-          {!g.docs.length ? <p className="doc-arr-none">{g.auto ? `비어 있어 자료실에는 보이지 않습니다. 새로 올린 ${g.auto === 'PDF' ? 'PDF' : g.auto === '사진' ? '사진' : g.auto === '문서 파일' ? '문서' : '효과 버전'} 파일이 여기로 들어옵니다.` : '카드를 여기로 끌어다 놓거나, 카드의 ‘묶음’ 칸에서 이 묶음을 고르세요.'}</p>
+          {!g.docs.length ? <p className="doc-arr-none">{g.auto ? `비어 있어 자료실에는 보이지 않습니다. 새로 올린 ${g.auto === 'PDF' ? 'PDF' : g.auto === '문서 파일' ? '문서' : g.auto === '사업계획서' ? '사업계획서' : '효과 버전'} 파일이 여기로 들어옵니다.` : '카드를 여기로 끌어다 놓거나, 카드의 ‘묶음’ 칸에서 이 묶음을 고르세요.'}</p>
             : <div className={`doc-cards${g.docs.length > 2 ? ' fill' : ''}`}>{g.docs.map((id, i) => {
               const doc = all.find(x => x.id === id)!, title = d.titles[id] ?? doc.title
               return (

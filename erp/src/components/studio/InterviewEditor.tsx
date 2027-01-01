@@ -9,7 +9,7 @@ import { filesOf, uploadProblem, type Review, type ReviewFile } from '../../lib/
 import { inquiryMailUrl } from '../../lib/inquiryThreads'
 import { mdWithDay } from '../../lib/interviews'
 import { Link, useRouter } from '../../lib/router'
-import { ARTICLE_CATEGORIES, articleHtml, articleText, CAPTION_MAX, changed, draftCaption, emptyArticle, issues, putBack, questionLabel, unanswered, unused, type ArticleDoc, type ArticleQa, type Place } from '../../lib/studio/interviewArticle'
+import { ARTICLE_CATEGORIES, articleHtml, articleText, CAPTION_MAX, changed, draftCaption, issues, putBack, questionLabel, seedArticle, unanswered, unused, type ArticleDoc, type ArticleQa, type Place } from '../../lib/studio/interviewArticle'
 import type { ArticleRow } from '../../lib/studio/interviewArticleApi'
 import type { MailFile, SalesInterview } from '../../lib/types'
 import { ask } from '../Ask'
@@ -50,7 +50,7 @@ function Editor({ iv, row, reviews, onReload }: { iv: SalesInterview; row: Artic
   const { api, bump, toast } = useApp()
   const { query, navigate } = useRouter()
   const [tab, setTab] = useState<Tab>(query.get('t') === 'feed' ? 'feed' : 'home')
-  const [doc, setDocState] = useState<ArticleDoc>(() => row?.doc ?? emptyArticle(iv))
+  const [doc, setDocState] = useState<ArticleDoc>(() => row?.doc ?? seedArticle(iv))
   const [saved, setSaved] = useState<Saved>(row ? '저장됨' : '시작 전')
   const [work, setWork] = useState<string | null>(null)
   const [picks, setPicks] = useState<Record<Place, File[] | null>>({ home: null, feed: null })

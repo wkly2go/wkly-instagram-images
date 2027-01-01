@@ -1,4 +1,5 @@
 import type { AfterContractApi } from './afterContract'
+import type { CompanyKey } from './company'
 import type { MailSendApi } from './mailApi'
 import type { WaitingApi } from './waiting'
 import type { FollowApi } from './followApi'
@@ -35,6 +36,7 @@ import type { TrafficApi } from './trafficApi'
 import type { SearchIndexApi } from './searchIndexApi'
 import type { SeoDeskApi } from './seoDeskApi'
 import type { ConnectApi } from './connectApi'
+import type { AiTeamApi } from './aiTeamApi'
 import type { StudioApi } from './studio/studioApi'
 import type { TrashApi } from './studio/trashApi'
 import type { TemplateApi } from './studio/templateApi'
@@ -238,7 +240,7 @@ export type AgentDraft = { agent_id: string; seq: number; text: string; status: 
  * - supabaseApi: 실제 운영 (Supabase)
  * - demoApi: 환경변수가 없을 때 브라우저 저장소로 동작하는 체험판
  */
-export interface Api extends AfterContractApi, MailSendApi, WaitingApi, FollowApi, AutoWeekApi, HomePostApi, DraftApi, OutreachApi, SalesStrategyApi, SalesApi, GrowthApi, SalesReportApi, DesignApi, IlwiApi, GovApi, AcctApi, CollabApi, BoardApi, FigmaApi, NaverMailApi, PersonalAccountsApi, BoardAiApi, AdminConsoleApi, CompanyApi, PlansApi, AdAutopilotApi, VideoEditsApi, CompetitorApi, ApiAgentsApi, EstimateShareApi, ContentReviewApi, ContentPerfApi, AdPlanApi, AbTestApi, ContentPlansApi, AdPhotosApi, AdBatchApi, ReelPublishApi, CommentApi, BacklinkApi, TrafficApi, SearchIndexApi, SeoDeskApi, ConnectApi, StudioApi, InterviewArticleApi, LetterApi, TrendApi, StoryApi, PopupApi, PopupItemApi, TrashApi, TemplateApi {
+export interface Api extends AfterContractApi, MailSendApi, WaitingApi, FollowApi, AutoWeekApi, HomePostApi, DraftApi, OutreachApi, SalesStrategyApi, SalesApi, GrowthApi, SalesReportApi, DesignApi, IlwiApi, GovApi, AcctApi, CollabApi, BoardApi, FigmaApi, NaverMailApi, PersonalAccountsApi, BoardAiApi, AdminConsoleApi, CompanyApi, PlansApi, AdAutopilotApi, VideoEditsApi, CompetitorApi, ApiAgentsApi, EstimateShareApi, ContentReviewApi, ContentPerfApi, AdPlanApi, AbTestApi, ContentPlansApi, AdPhotosApi, AdBatchApi, ReelPublishApi, CommentApi, BacklinkApi, TrafficApi, SearchIndexApi, SeoDeskApi, ConnectApi, AiTeamApi, StudioApi, InterviewArticleApi, LetterApi, TrendApi, StoryApi, PopupApi, PopupItemApi, TrashApi, TemplateApi {
   newsroom(): Promise<import('./studio/newsApi').NewsApi>
   mode: 'supabase' | 'demo'
 
@@ -404,7 +406,8 @@ export interface Api extends AfterContractApi, MailSendApi, WaitingApi, FollowAp
   ledgerUnlock(pw: string): Promise<string>
   ledgerLock(): Promise<void>
   ledgerTouch(): Promise<string | null>
-  listLedger(from: string, to: string): Promise<LedgerEntry[]>
+  /** company 를 주면 고른 회사와 상관없이 그 회사 장부 */
+  listLedger(from: string, to: string, company?: CompanyKey): Promise<LedgerEntry[]>
   saveLedger(e: Draft<LedgerEntry>): Promise<LedgerEntry>
   deleteLedger(id: number): Promise<void>
   /** 회계 자료 폴더 자동 기입 (0106) */
@@ -414,8 +417,8 @@ export interface Api extends AfterContractApi, MailSendApi, WaitingApi, FollowAp
   saveLedgerFile(f: Omit<LedgerFile, 'processed_at'>): Promise<void>
   /** 같은 source_ref 는 건너뜀 */
   importLedgerRows(rows: Partial<LedgerEntry>[]): Promise<{ added: number; skipped: number }>
-  listLedgerOpening(year: number): Promise<{ account: string; amount: number }[]>
-  setLedgerOpening(year: number, account: string, amount: number): Promise<void>
+  listLedgerOpening(year: number, company?: CompanyKey): Promise<{ account: string; amount: number }[]>
+  setLedgerOpening(year: number, account: string, amount: number, company?: CompanyKey): Promise<void>
   listRecurring(): Promise<LedgerRecurring[]>
   saveRecurring(r: Draft<LedgerRecurring>): Promise<LedgerRecurring>
   deleteRecurring(id: number): Promise<void>

@@ -30,6 +30,9 @@ export interface SheetOut {
 }
 
 
+/** 그 줄에 실제로 쓴 공제율 (지급한 해마다 다름 — 2026년 0.9% · 3% · 2027년 1.0% · 2%) */
+const usedRate = (gross: number, held: number, den: number, rates: number[]) => rates.find(x => Math.floor((gross * x) / den / 10) * 10 === held) ?? rates[1]
+
 /** 사업소득 · 일용근로 두 표를 회사 양식 칸 위치 그대로 (수식 포함) */
 export function ledgerSheet(rows: LaborRow[], projectName: (id: string) => string, title = '사업소득대장'): SheetOut {
   const cells: Record<string, Cell> = {}
@@ -69,13 +72,13 @@ export function ledgerSheet(rows: LaborRow[], projectName: (id: string) => strin
       put(`M${r}`, l.rate)
       fx(`N${r}`, `M${r}*L${r}`)
       if (daily) {
-        fx(`S${r}`, `ROUNDDOWN(N${r}*0.9%,-1)`)
+        fx(`S${r}`, `ROUNDDOWN(N${r}*${usedRate(l.gross, l.ins, 1000, [9, 10]) / 10}%,-1)`)
         fx(`T${r}`, `IF(L${r}=0,0,L${r}*IF(ROUNDDOWN(MAX(M${r}-150000,0)*2.7%,-1)<1000,0,ROUNDDOWN(MAX(M${r}-150000,0)*2.7%,-1)))`)
         fx(`U${r}`, `IF(L${r}=0,0,L${r}*ROUNDDOWN(T${r}/L${r}*10%,-1))`)
         put(`AB${r}`, l.other)
         fx(`V${r}`, `SUM(S${r}:U${r})+AB${r}`)
       } else {
-        fx(`S${r}`, `ROUNDDOWN(N${r}*3%,-1)`)
+        fx(`S${r}`, `ROUNDDOWN(N${r}*${usedRate(l.gross, l.tax, 100, [3, 2])}%,-1)`)
         fx(`T${r}`, `ROUNDDOWN(S${r}*10%,-1)`)
         put(`U${r}`, l.other)
         fx(`V${r}`, `SUM(S${r}:U${r})`)

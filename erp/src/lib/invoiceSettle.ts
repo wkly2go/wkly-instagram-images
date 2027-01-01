@@ -11,6 +11,9 @@
 //  8) 늦게 받은 계산서: 이름이 맞는 거래가 발행 200일 전까지 있으면 (한 번 또는 두 번 합)
 //  9) 여러 번 합계: 카드 2 ~ 3번(광고비처럼 월말 정산 · 이름 앞 두 글자) · 통장 3번(같은 상대)이 남은 돈과 같음
 // 10) 끝전 차이: 남은 돈이 계산서의 1% 이하이면서 20만 원 이하 (끝자리 떼고 보냄 · 수수료)
+import { COMPANY_KEYS, companyOfInvoice, type CompanyKey } from './company.ts'
+import type { TaxInvoice } from './types'
+
 interface SettleInvoice {
   id: string
   direction: '매출' | '매입'
@@ -230,13 +233,24 @@ function settleInvoices(invoices: SettleInvoice[], rows: SettleRow[], staff: str
 
 /** 운영 데이터로 대사를 다시 돌려 바뀐 계산서만 저장 (계산서 기준 탭 '다시 대사' · 자료를 새로 올린 뒤 자동) */
 export async function runSettlement(api: import('./api').Api): Promise<{ changed: number; open: number }> {
-  const [invoices, people] = await Promise.all([api.listTaxInvoices(), api.listProfiles().catch(() => [])])
+  const [all, people] = await Promise.all([api.listTaxInvoices(), api.listProfiles().catch(() => [])])
+  // 회사마다 그 회사 장부하고만 맞춤 (2027-01-01 — 더위클리를 고른 채 돌리면 아트리어 계산서의 대사가 모두 풀릴 수 있었음)
+  const out = { changed: 0, open: 0 }
+  for (const company of COMPANY_KEYS) {
+    const r = await settleCompany(api, company, all.filter(i => companyOfInvoice(i) === company), people.map(p => p.name).filter(Boolean))
+    out.changed += r.changed
+    out.open += r.open
+  }
+  return out
+}
+
+async function settleCompany(api: import('./api').Api, company: CompanyKey, invoices: TaxInvoice[], staff: string[]): Promise<{ changed: number; open: number }> {
   if (!invoices.length) return { changed: 0, open: 0 }
   const first = invoices.reduce((m, i) => (i.write_date < m ? i.write_date : m), '9999-12-31')
   const last = invoices.reduce((m, i) => (i.write_date > m ? i.write_date : m), '0000-01-01')
   const shift = (s: string, n: number) => new Date(Date.parse(`${s}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10)
-  const rows = (await api.listLedger(shift(first, -200), shift(last, 120))).filter(r => !r.is_transfer && (r.method === '계좌' || r.method === '카드'))
-  const res = settleInvoices(invoices, rows, people.map(p => p.name).filter(Boolean))
+  const rows = (await api.listLedger(shift(first, -200), shift(last, 120), company)).filter(r => !r.is_transfer && (r.method === '계좌' || r.method === '카드'))
+  const res = settleInvoices(invoices, rows, staff)
   const changed = invoices
     .filter(i => i.total)
     .map(i => {

@@ -48,6 +48,9 @@ before(async () => {
   const only = await readFile(new URL('../supabase/migrations/20261230320000_outreach_tour_only.sql', import.meta.url), 'utf8')
   assert.equal(only.split(clock).length, 2)
   for (let i = 0; i < 2; i++) await db.exec(only.replace(clock, "coalesce(current_setting('t.shut',true),'')='1'"))
+  const permit = await readFile(new URL('../supabase/migrations/20270101045000_schedule_permit.sql', import.meta.url), 'utf8')
+  assert.equal(permit.split(clock).length, 2)
+  for (let i = 0; i < 2; i++) await db.exec(permit.replace(clock, "coalesce(current_setting('t.shut',true),'')='1'"))
 })
 after(() => db.close())
 beforeEach(() => db.exec("delete from auto_slots;delete from auto_popups;delete from reel_posts;delete from popups;delete from sales_interviews;delete from notifications;delete from brand_contacts;delete from private.sales_contact_suppressions;delete from acct_holidays;delete from called;update app_settings set value='{\"read\":true}' where key='auto_outreach'"))
@@ -225,4 +228,31 @@ test('찾은 팝업은 지운 것도 다시 넣지 않는다', async () => {
   const p = title => server('select outreach_popup_add($1,$2) id', [JSON.stringify({ title, start: DAY(1), end: DAY(30) }), '{}']).then(r => r[0].id)
   const id = await p('새 팝업'); assert.ok(id)
   await db.query('update popups set removed_at=now() where id=$1', [id]); assert.equal(await p('새팝업'), null)
+})
+
+test("팝업 스케줄 '허락하기': 검수자가 본 글 그대로 이미지 허락만 묻고, 취소할 수 있고, 두 번 나가지 않는다", async () => {
+  const HOME = 'https://www.thewklyn.com/schedule/?bmode=view&idx=7', subject = '[더위클리] 가 팝업 이미지 사용 허가 요청', body = '안녕하세요. '.repeat(10) + HOME
+  const home = async (title, more = {}) => { const id = await add(title, '', { out: true, ...more }); await db.query('update popups set links=$2 where id=$1', [id, JSON.stringify(more.links ?? { home: HOME })]); return id }
+  const ask = (user, id, email = 'a@ga.kr', s = subject, b = body) => as(user, 'select popup_permit_mail($1,$2,$3,$4) at', [id, email, s, b])
+  const no = (p, re) => assert.rejects(p, e => re.test(e.message))
+  const id = await home('가 팝업', { ends: DAY(4) })
+  await assert.rejects(ask(MAKER, id), code('42501')); await assert.rejects(ask(null, id), code('42501')); await assert.rejects(as(LEAD, 'select popup_permit_mail($1,$2,$3,$4)', [id, 'a@ga.kr', subject, body], 'anon'), code('42501'))
+  await no(ask(LEAD, id, '주소'), /주소/); await no(ask(LEAD, id, 'a@ga.kr', subject, '안녕하세요. '.repeat(10)), /내용이 바뀌/)
+  assert.ok((await ask(LEAD, id))[0].at)
+  let r = await get(id); assert.deepEqual([r.stage, r.email, r.asks, r.subject, r.body, r.by_hand, r.approved_by], ['보낼 차례', 'a@ga.kr', ['image'], subject, body, true, LEAD])
+  await no(ask(LEAD, id), /섭외 화면/)
+  await seed(); assert.equal((await get(id)).body, body) // 예약이 글을 바꾸지 않음
+  await set(LEAD, id, 'back'); await due(); assert.deepEqual(await take(), [])
+  await ask(LEAD, id); await due()
+  await no(ask(LEAD, await home('나 팝업')), /같은 주소/)
+  assert.deepEqual((await take()).map(x => x.popup_id), [id]); assert.deepEqual(await take(), []) // 나흘 뒤 끝나도 이미지 허락은 물음
+  await server('select outreach_sent($1,$2,$3)', [id, 'm1', 't1']); r = await get(id); assert.deepEqual([r.stage, r.permit], ['답 기다림', '요청함'])
+  await no(ask(LEAD, id), /이미 요청/)
+})
+test("'허락하기'를 누를 수 없는 팝업", async () => {
+  const HOME = 'https://www.thewklyn.com/schedule/?bmode=view&idx=8', body = '안녕하세요. '.repeat(10) + HOME
+  const no = async (re, links, more = {}) => { const id = await add('가 팝업', '', { out: true, ...more }); await db.query('update popups set links=$2 where id=$1', [id, JSON.stringify(links)]); await assert.rejects(as(LEAD, 'select popup_permit_mail($1,$2,$3,$4)', [id, 'z@ga.kr', '[더위클리] 가', body]), e => re.test(e.message)); assert.equal(await get(id), undefined) }
+  await no(/주소가 아직/, { home: 'https://www.thewklyn.com/schedule' }); await no(/섭외 화면/, { home: HOME, tour: TOUR }); await no(/이미 요청/, { home: HOME }, { permit: '거절' })
+  await no(/따로 나갑니다/, { home: HOME }, { note: '허락 메일이 1월 4일 10시에 따로 나갑니다' }); await no(/끝나는 팝업/, { home: HOME }, { ends: DAY(-1) })
+  await db.exec("insert into brand_contacts values('Z@ga.kr',true)"); await no(/연락하지 않기로/, { home: HOME })
 })

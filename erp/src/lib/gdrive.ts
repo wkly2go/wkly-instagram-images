@@ -96,7 +96,7 @@ let client: TokenClient | null = null
 export async function googleLogin(clientId: string, email?: string | null): Promise<string> {
   const g = await gisReady()
   return new Promise((resolve, reject) => {
-    client ??= g.accounts.oauth2.initTokenClient({ client_id: clientId, scope: DRIVE_SCOPES, hint: email ?? undefined, hd: 'thewklyn.com', callback: () => undefined })
+    client ??= g.accounts.oauth2.initTokenClient({ client_id: clientId, scope: DRIVE_SCOPES, hint: email ?? undefined, hd: 'thewklyn.com', include_granted_scopes: false, callback: () => undefined })
     client.callback = r => {
       if (!r.access_token) return reject(new Error('구글 로그인을 마치지 못했습니다.'))
       try {
@@ -125,6 +125,8 @@ export async function googleConnectCode(clientId: string): Promise<string> {
       scope: `${DRIVE_SCOPES} https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/calendar.readonly`,
       ux_mode: 'popup',
       access_type: 'offline',
+      // 적지 않으면 구글이 같은 계정에 먼저 허락한 권한(내 일정 고치기 등)까지 회사 열쇠에 얹음
+      include_granted_scopes: false,
       prompt: 'consent',
       callback: (r: { code?: string; error?: string }) => (r.code ? resolve(r.code) : reject(new Error('구글 연결을 마치지 못했습니다.'))),
       error_callback: () => reject(new Error('구글 연결 창이 닫혔습니다.')),
@@ -133,13 +135,16 @@ export async function googleConnectCode(clientId: string): Promise<string> {
   })
 }
 
-/** 대표 개인 구글 계정 넣기 (2026-12-20) — 계정 고르기 창 · 읽기만(캘린더 · 지메일 · 드라이브) · 회사 연결과 따로 저장 */
+/** 내 구글 일정 만들기 · 고치기 · 지우기 (2027-01-01) — 내 계정 연결에만. 회사 드라이브 · 메일 연결(googleConnectCode)에는 넣지 않음 */
+const CALENDAR_EDIT = 'https://www.googleapis.com/auth/calendar.events'
+
+/** 대표 개인 구글 계정 넣기 (2026-12-20) — 계정 고르기 창 · 지메일과 드라이브는 읽기만 · 일정은 내가 누를 때만 고침 · 회사 연결과 따로 저장 */
 export async function googlePersonalCode(clientId: string): Promise<string> {
   const g = await gisReady()
   return new Promise((resolve, reject) => {
     const c = g.accounts.oauth2.initCodeClient({
       client_id: clientId,
-      scope: 'openid email https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/drive.readonly',
+      scope: `openid email https://www.googleapis.com/auth/calendar.readonly ${CALENDAR_EDIT} https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/drive.readonly`,
       ux_mode: 'popup',
       access_type: 'offline',
       prompt: 'select_account consent',
@@ -150,13 +155,13 @@ export async function googlePersonalCode(clientId: string): Promise<string> {
   })
 }
 
-/** 달력에 보일 내 구글 계정 고르기 (2026-12-28 · 개인 메일 · 회사 메일 모두) — 캘린더 읽기만. 먼저 허락한 권한은 그대로 이어 둠 */
+/** 달력에 보일 내 구글 계정 고르기 (2026-12-28 · 개인 메일 · 회사 메일 모두) — 일정 보기와, 내가 누를 때만 고치기. 먼저 허락한 권한은 그대로 이어 둠 */
 export async function googleCalendarCode(clientId: string): Promise<string> {
   const g = await gisReady()
   return new Promise((resolve, reject) => {
     const c = g.accounts.oauth2.initCodeClient({
       client_id: clientId,
-      scope: 'openid email https://www.googleapis.com/auth/calendar.readonly',
+      scope: `openid email https://www.googleapis.com/auth/calendar.readonly ${CALENDAR_EDIT}`,
       ux_mode: 'popup',
       access_type: 'offline',
       include_granted_scopes: true,

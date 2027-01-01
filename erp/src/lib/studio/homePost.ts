@@ -5,16 +5,18 @@ import { articleHtml, type ArticleDoc } from './interviewArticle.ts'
 import { homeHtml, itemText, lines, mapUrl, queueRows, type PopupDoc } from './popup.ts'
 import { storyHtml, storyShots, type StoryDoc } from './story.ts'
 import { articleHtml as trendHtml, type TrendDoc } from './trendArticle.ts'
+import { lineName, type Line } from './weekPlan.ts'
+import type { PostDoc } from '../../../supabase/functions/auto-writer/rules.ts'
 
 export type HomeBoard = 'feature' | 'schedule' | 'POPUP-ITEMS' | 'trend' | 'interview'
 export type HomeStatus = '승인' | '올리는 중' | '올림' | '확인 필요' | '실패' | '취소'
 /** 홈페이지 일정표에 함께 넣을 칸 (팝업 스케줄만) */
 export interface HomePop { slug: string; region: string; tag: string; start_date: string; end_date: string; hours: string; district: string; address: string; venue: string; naver_map_url: string; reservation_url: string; instagram: string; intro: string; sources: string[] }
-export interface HomeRow { key: string; source: 'popup' | 'item' | 'trend' | 'interview' | 'story'; source_id: string; board: HomeBoard; category: string; title: string; html: string; /** content_review_files 번호 */ photos: string[]; pop: HomePop | null }
+export interface HomeRow { key: string; source: 'popup' | 'item' | 'trend' | 'interview' | 'story' | 'draft'; source_id: string; board: HomeBoard; category: string; title: string; html: string; /** content_review_files 번호 */ photos: string[]; pop: HomePop | null }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 export const slot = (n: number) => `<p>[[사진 ${n}]]</p>`
-export const BOARD_NAME: Record<HomeBoard, string> = { feature: '특집기사', schedule: '팝업 스케줄', 'POPUP-ITEMS': '팝업 아이템', trend: '트렌드', interview: '인터뷰' }
+export const BOARD_NAME: Record<HomeBoard, string> = { feature: '기사', schedule: '팝업 스케줄', 'POPUP-ITEMS': '팝업 아이템', trend: '트렌드', interview: '인터뷰' }
 
 export const popSlug = (d: PopupDoc) => `${d.start}-${d.title.toLowerCase().replace(/[^0-9a-z가-힣]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)}`
 const popOf = (d: PopupDoc): HomePop => ({
@@ -39,6 +41,44 @@ export const trendRow = (id: string, d: TrendDoc, photos: string[]): HomeRow => 
 export const storyRow = (id: string, d: StoryDoc, photos: string[]): HomeRow => ({
   key: 'home', source: 'story', source_id: id, board: 'feature', category: '특집기사', title: d.title.trim(), html: storyHtml(d), photos: photos.slice(0, storyShots(d)), pop: null,
 })
+/** 시리즈 편(순례 · 루트 · 큐레이션 · 팁스 · 스팟 · 베뉴 · 하우투)의 홈페이지 글: 승인할 때의 사본 (auto_drafts.home_doc)
+ *  series: 홈페이지가 묶는 이름. 팝업순례는 'WHAT’S ROUTE' 로 두어야 '팝업 순례' 칸에 모임 (supabase/homepage/wk-story.js tour) */
+export interface SeriesDoc extends PostDoc { series: string; region: string; photoBy: string }
+export const seriesDoc = (d: { line: Line; form: string }, doc: PostDoc, photos: PostDoc['photos'], photoBy: string): SeriesDoc => ({
+  ...doc, photos, photoBy, series: d.line === 'tour' ? 'WHAT’S ROUTE' : lineName(d.line, d.line === 'howto' ? d.form : ''), region: d.line === 'tour' || d.line === 'route' ? d.form : '',
+})
+const inline = (s: string) => esc(s.trim()).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+/** '## ' 소제목 · '- ' 목록 · 나머지는 문단. 소제목마다 한 덩이 */
+function parts(body: string): string {
+  const out: string[] = []; let list: string[] = [], open = false
+  const flush = () => { if (list.length) out.push(`<ul>${list.map(x => `<li>${inline(x)}</li>`).join('')}</ul>`); list = [] }
+  for (const line of body.split('\n').map(x => x.trim()).filter(Boolean)) {
+    const item = line.match(/^[-•]\s+(.+)$/), head = line.match(/^#{1,4}\s+(.+)$/)
+    if (item) { if (!open) { out.push('<div class="wka-part">'); open = true } list.push(item[1]); continue }
+    flush()
+    if (head) { if (open) out.push('</div>'); out.push(`<div class="wka-part"><h2>${inline(head[1])}</h2>`); open = true; continue }
+    if (!open) { out.push('<div class="wka-part">'); open = true }
+    out.push(`<p>${inline(line)}</p>`)
+  }
+  flush()
+  return out.join('') + (open ? '</div>' : '')
+}
+/** 특집기사와 같은 모양(wka). 첫 사진은 가로판 [[사진 1]] 과 원본 [[사진 2]] 두 장, 나머지는 넘기는 칸 하나에. h1 을 넣지 말 것 */
+export function seriesHtml(d: SeriesDoc): string {
+  // 방문 정보가 없는 글(HOW TO)은 그 자리에 소제목 차례를
+  const heads = d.body.split('\n').flatMap(x => x.trim().match(/^#{1,4}\s+(.+)$/)?.[1] ?? []).map((h, i) => [String(i + 1), h.replaceAll('**', '')])
+  const facts = d.info.filter(x => x[0].trim() && x[1].trim()), info = facts.length ? facts : heads, rest = d.photos.slice(1), chip = d.series === 'WHAT’S ROUTE' && d.region ? '팝업 순례' : d.series
+  return '<div class="wka">'
+    + `<div class="wka-cover wka-y50"><p class="wka-wide">[[사진 1]]</p><p class="wka-tall">[[사진 2]]</p><h2><span class="wka-t1">${esc(d.title.trim())}</span></h2></div>`
+    + `<div class="wka-head"><div class="wka-lead"><p class="wka-chips"><span>${esc(chip)}</span>${d.region.trim() ? ` <span>${esc(d.region.trim())}</span>` : ''}</p><p>${inline(d.lead)}</p><p class="wka-by">글 더위클리</p></div>`
+    + `${info.length ? `<div class="wka-side"><table class="wka-info"><tbody>${info.map(([k, v]) => `<tr><th>${esc(k.trim())}</th><td>${esc(v.trim())}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`
+    + `<div class="wka-text">${parts(d.body)}</div>`
+    + (rest.length ? `<div class="wka-slide">${rest.map((p, i) => `<div class="wka-fig"><p>[[사진 ${i + 3}]]</p><p class="wka-cap">사진 ${i + 1}${p.alt.trim() ? `. ${esc(p.alt.trim())}` : ''}</p></div>`).join('')}</div>` : '')
+    + `<div class="wka-foot"><div class="wka-src"><p><b>글</b> 더위클리</p><p><b>사진</b> ${esc(d.photoBy.trim())}</p></div></div></div>`
+}
+export const draftRow = (id: string, d: SeriesDoc, photos: string[]): HomeRow => ({
+  key: 'home', source: 'draft', source_id: id, board: 'feature', category: d.series, title: d.title.trim(), html: seriesHtml(d), photos: photos.slice(0, d.photos.length + 1), pop: null,
+})
 /** 첫 사진은 맨 위(대표), 나머지는 요약 표 아래 */
 export const interviewRow = (id: string, d: ArticleDoc, photos: string[]): HomeRow => ({
   key: 'home', source: 'interview', source_id: id, board: 'interview', category: d.category, title: d.title.trim(),
@@ -57,4 +97,4 @@ export const photoIds = (r: Review) => filesOf(r, r.version).filter(f => f.mime.
 /** 화면에서 보는 모양: 사진 자리에 그 사진 */
 export const preview = (html: string, urls: string[]) => html.replace(/\[\[사진 (\d+)\]\]/g, (_, n) => (urls[Number(n) - 1] ? `<img src="${esc(urls[Number(n) - 1])}" alt="">` : ''))
 /** 트렌드는 공개하기로 한 날 오전 10시, 나머지는 바로(서버가 10~21시에만 올림) */
-export const publishAt = (day: string | null | undefined, now = Date.now()): string | null => { const t = day ? Date.parse(`${day}T10:00:00+09:00`) : NaN; return t > now ? new Date(t).toISOString() : null }
+export const publishAt = (day: string | null | undefined, now = Date.now(), /** 시리즈 편은 SNS 와 같은 시각 */ hm = '10:00'): string | null => { const t = day ? Date.parse(`${day}T${hm}:00+09:00`) : NaN; return t > now ? new Date(t).toISOString() : null }

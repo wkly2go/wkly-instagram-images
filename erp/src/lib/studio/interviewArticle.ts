@@ -61,6 +61,17 @@ export function emptyArticle(r: Source): ArticleDoc {
   return { ...doc, caption: draftCaption(doc, r.brand) }
 }
 
+/** 편 창에서 바로 보는 첫 원고: 비어 있던 제목 · 한 마디 · 기간을 받은 자료의 글자로만 채운다. 새 말은 짓지 않고, 분류는 사람이 고른다 */
+export function seedArticle(r: Source): ArticleDoc {
+  const d = emptyArticle(r), at = d.location.split(' · '), when = at.length > 1 && /^\d[\d./() 월일년화수목금토~-]*$/.test(at[at.length - 1]) ? at.pop()! : ''
+  const location = at.join(' · '), spot = location.replace(/\(.*?\)/g, ' ').replace(/\s(?:지하\s?\d*층?|B?\d+층|B\d+)(?=\s|$).*$/, '').replace(/\s+/g, ' ').trim()
+  // 행사 이름에 이미 있는 낱말은 브랜드 이름에서 뺀다
+  const name = [...r.brand.split(/\s+/).filter(w => !bare(d.name).includes(bare(w)) || !bare(w)), d.name].join(' ').trim()
+  const said = PUBLIC.flatMap(q => sentences(answer(r, q.no))).filter(s => s.length <= 90 && !/안녕하|감사/.test(s))
+  const doc = { ...d, location, date: when, quote: said.find(x => x.length >= 20) ?? [...said].sort((a, b) => b.length - a.length)[0] ?? '', title: `${spot ? `[${spot}] ` : ''}${name} 인터뷰`.slice(0, 80), seo: `${name} 기획 인터뷰${spot ? `, ${spot}` : ''}` }
+  return { ...doc, caption: draftCaption(doc, r.brand) }
+}
+
 /** 지금 인스타그램에 올라가는 글의 뼈대. 소개 문단은 사람이 채운다 */
 export function draftCaption(d: ArticleDoc, brand: string): string {
   return ['THE WEEKLY POP-UP NEWS | BRAND INTERVIEW', `이번 주 더위클리가 주목한 팝업은 바로 ${brand}의 <${d.name || brand}>!`, `더위클리가 ${brand} 담당자에게 직접 물어봤습니다. 🎤`,
@@ -106,9 +117,12 @@ export function issues(d: ArticleDoc, r: Source, place: Place): Issue[] {
   const warn = (text: string) => out.push({ text, block: false })
   const all = place === 'home' ? articleText(d) : d.caption
   if (place === 'home') {
-    const need: [string, string][] = [[d.title, '제목'], [d.seo, '검색용 제목'], [d.category, '분류'], [d.quote, '담당자의 한 마디'], [d.target, 'CORE TARGET'], [d.format, 'EXPERIENCE FORMAT'], [d.main, '주요 콘텐츠'], [d.date, '기간'], [d.location, '장소']]
-    const empty = need.filter(([v]) => !v.trim()).map(([, k]) => k)
-    if (empty.length) stop(`비어 있는 칸: ${empty.join(', ')}`)
+    const need: [string, string][] = [[d.title, '제목'], [d.seo, '검색용 제목'], [d.category, '분류'], [d.quote, '담당자의 한 마디'], [d.location, '장소']]
+    // 아래 넷은 답변에 없을 수 있는 칸이라 지어내지 않고, 비면 그 줄 없이 올린다
+    const extra: [string, string][] = [[d.target, 'CORE TARGET'], [d.format, 'EXPERIENCE FORMAT'], [d.main, '주요 콘텐츠'], [d.date, '기간']]
+    const blank = (list: [string, string][]) => list.filter(([v]) => !v.trim()).map(([, k]) => k).join(', ')
+    if (blank(need)) stop(`비어 있는 칸: ${blank(need)}`)
+    if (blank(extra)) warn(`비어 있어 글에서 빠지는 칸: ${blank(extra)}`)
     if (!filled(d).length) stop('실을 답변이 없습니다.')
     if (d.quote.trim() && changed(d.quote, r).length) stop('담당자의 한 마디가 답변에 없는 문장입니다. 답변에 있는 말로 적어 주세요.')
     if (all.length > HOME_MAX) stop(`기사가 ${HOME_MAX.toLocaleString('ko-KR')}자를 넘습니다.`)
@@ -136,10 +150,11 @@ const quoted = (d: ArticleDoc) => `“${d.quote.trim().replace(/^[“"']+|[”"'
 /** 검수자가 읽는 기사 전문 */
 export function articleText(d: ArticleDoc): string {
   const out = [`제목: ${d.title.trim()}`, `검색용 제목: ${d.seo.trim()}`, `분류: ${d.category}`, '', 'SUMMARY VIEW', '', '📢 브랜드 담당자의 한 마디', quoted(d), `*${d.who.trim()}🔍`, '',
-    '✔️ CORE TARGET', ...lines(d.target).map(x => `· ${x}`), '', '✔️ EXPERIENCE FORMAT', ...lines(d.format).map(x => `· ${x}`), '']
+    ...[['✔️ CORE TARGET', d.target], ['✔️ EXPERIENCE FORMAT', d.format]].flatMap(([k, v]) => (lines(v).length ? [k, ...lines(v).map(x => `· ${x}`), ''] : []))]
   for (const p of filled(d)) { out.push(p.title, ''); for (const x of p.qa) out.push(`Q${x.n}. ${x.q}`, '', '• Answer', x.a.replace(/\*\*/g, ''), '') }
   if (lines(d.forecast).length) out.push(forecastTitle(d), 'AI ANSWER', ...lines(d.forecast).map((x, i) => `${i + 1}. ${x}`), forecastNote, '')
-  out.push('💡MAIN CONTENTS', '▪︎ 주요 콘텐츠', ...lines(d.main).map(x => `✔️ ${x}`), '', '💡SPACE INFO', ...space(d).map(([k, v]) => `${k}: ${v}`), '', d.tags.trim())
+  if (lines(d.main).length) out.push('💡MAIN CONTENTS', '▪︎ 주요 콘텐츠', ...lines(d.main).map(x => `✔️ ${x}`), '')
+  out.push('💡SPACE INFO', ...space(d).map(([k, v]) => `${k}: ${v}`), '', d.tags.trim())
   return out.join('\n').trim()
 }
 
@@ -151,7 +166,8 @@ export function articleHtml(d: ArticleDoc): string {
   const list = (s: string) => lines(s).map(rich).join('<br>')
   const body = filled(d).map(p => `<h2>${rich(p.title)}</h2>${p.qa.map(x => `<h3>Q${x.n}. ${rich(x.q)}</h3><p>• Answer</p>${paras(x.a).map(t => `<p>${rich(t)}</p>`).join('')}`).join('')}`).join('')
   const later = lines(d.forecast)
-  return `<h2>SUMMARY VIEW</h2><table><tbody>${row('📢 브랜드 담당자의 한 마디', `${rich(quoted(d))}<br>*${rich(d.who.trim())}🔍`)}${row('✔️ CORE TARGET', list(d.target))}${row('✔️ EXPERIENCE FORMAT', list(d.format))}</tbody></table>${body}`
+  return `<h2>SUMMARY VIEW</h2><table><tbody>${row('📢 브랜드 담당자의 한 마디', `${rich(quoted(d))}<br>*${rich(d.who.trim())}🔍`)}${d.target.trim() && row('✔️ CORE TARGET', list(d.target))}${d.format.trim() && row('✔️ EXPERIENCE FORMAT', list(d.format))}</tbody></table>${body}`
     + (later.length ? `<h2>${rich(forecastTitle(d))}</h2><p>AI ANSWER</p>${later.map((x, i) => `<p>${i + 1}. ${rich(x)}</p>`).join('')}<p>${forecastNote}</p>` : '')
-    + `<h2>💡MAIN CONTENTS</h2><p>▪︎ 주요 콘텐츠</p><p>${lines(d.main).map(x => `✔️ ${rich(x)}`).join('<br>')}</p><h2>💡SPACE INFO</h2><p>${space(d).map(([k, v]) => `<strong>${k}</strong> ${rich(v)}`).join('<br>')}</p><p>${rich(d.tags.trim())}</p>`
+    + (lines(d.main).length ? `<h2>💡MAIN CONTENTS</h2><p>▪︎ 주요 콘텐츠</p><p>${lines(d.main).map(x => `✔️ ${rich(x)}`).join('<br>')}</p>` : '')
+    + `<h2>💡SPACE INFO</h2><p>${space(d).map(([k, v]) => `<strong>${k}</strong> ${rich(v)}`).join('<br>')}</p><p>${rich(d.tags.trim())}</p>`
 }

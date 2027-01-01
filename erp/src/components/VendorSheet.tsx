@@ -28,7 +28,7 @@ import { PURCHASE_LIST_ACCEPT, PURCHASE_LIST_FILE, purchaseLinesFromFile, purcha
 import { VendorListPanel } from './VendorListPanel'
 import { SALES_CATEGORY, categoryForDirection, isDone, withSalesCategory } from '../lib/finance'
 import { payeeKey, payeeMemory } from '../lib/payeeMemory'
-import { CONTRACT_TYPES, type BudgetLine, type Payment, type ProjectFinance } from '../lib/types'
+import { CONTRACT_TYPES, contractLabel, type BudgetLine, type Payment, type ProjectFinance } from '../lib/types'
 import { Button } from './ui'
 import { openVendor } from './RightSchedule'
 import { openLink, showPanel } from './WebSearch'
@@ -991,7 +991,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                     <select className="input" defaultValue={v.contractType ?? ''} onChange={e => saveVendor(v, { contract_type: (e.target.value || null) as Payment['contract_type'] })} disabled={!v.items.length}>
                       <option value="">선택</option>
                       {CONTRACT_TYPES.map(t => (
-                        <option key={t}>{t}</option>
+                        <option key={t} value={t}>{contractLabel(t)}</option>
                       ))}
                     </select>,
                   )}
@@ -1198,7 +1198,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     const key = `list:${g.key}`
     const open = openKey === key
     const left = g.total - g.paid
-    const types = [...new Set(g.lines.map(p => p.contract_type).filter(Boolean))]
+    const types = [...new Set(g.lines.map(p => p.contract_type && contractLabel(p.contract_type)).filter(Boolean))]
     const count = `${g.lines.length}건`
     const stores = g.kind === 'net' ? storeMix(g) : ''
     return (
@@ -1402,7 +1402,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
               <select className="input" value={d.contractType} onChange={e => setD({ ...d, contractType: e.target.value })}>
                 <option value="">선택</option>
                 {CONTRACT_TYPES.map(t => (
-                  <option key={t}>{t}</option>
+                  <option key={t} value={t}>{contractLabel(t)}</option>
                 ))}
               </select>,
             )}

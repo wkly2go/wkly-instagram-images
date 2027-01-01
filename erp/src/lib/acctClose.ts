@@ -111,7 +111,7 @@ export function closeReport(input: { month: string; ledger: LedgerEntry[]; invoi
       title: '적격증빙 미확인 (3만 원 넘는 지출)',
       ok: noEvidence.length === 0,
       summary: noEvidence.length ? `${noEvidence.length}건 · ${won(sumOf(noEvidence, r => r.amount))} · 가산세 위험 최대 ${won(Math.round(sumOf(noEvidence, r => r.amount) * 0.02))}` : '없음',
-      detail: '계좌 · 현금으로 낸 3만 원 넘는 지출 중 세금계산서 · 계산서 · 카드 · 현금영수증을 찾지 못한 줄입니다 (법인세법 제116조 · 증빙불비 가산세 2% — 제75조의5). 3.3% 원천징수한 인적용역 등은 예외 — 세무대리인 확인.',
+      detail: '계좌 · 현금으로 낸 3만 원 넘는 지출 중 세금계산서 · 계산서 · 카드 · 현금영수증을 찾지 못한 줄입니다 (법인세법 제116조 · 증빙불비 가산세 2% — 제75조의5). 원천징수한 인적용역 등은 예외 — 세무대리인 확인.',
       rows: noEvidence,
     },
     { key: 'dup', title: '두 통장에 같은 거래 (중복 의심)', ok: dups.length === 0, summary: dups.length ? `${dups.length}건 · ${won(sumOf(dups, r => r.amount))}` : '없음', detail: '같은 날 · 같은 금액 · 같은 거래처가 다른 통장에도 있습니다. 같은 파일을 다른 통장 이름으로 두 번 올렸는지 확인해 주세요 (지우지 않음).', rows: dups },

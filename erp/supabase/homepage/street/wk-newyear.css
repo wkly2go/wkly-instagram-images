@@ -1,0 +1,8 @@
+/* 홈 오른쪽 '팝업 현황' 지도 위 노란 칸(.wk-nym)과 레터 구독 창 머리. 상단 메뉴의 인사는 대표가 뺌(2027-01-01 10:37 '이거는 빼자' · 되살리지 말 것). 지도 크기는 바꾸지 않음. --sc 와 !important 를 빼면 사이트의 색 정리 코드가 노란 바탕을 회색으로 바꿈 */
+#wkv2 #wkv2-stat.wk-nyon>span:nth-of-type(1){margin:-52px 0 0 44px;height:38px;line-height:38px!important;width:max-content;pointer-events:none}
+#wkv2 #wkv2-stat .wk-nym{--sc:#ffe100!important;background:#ffe100!important;border:1.25px solid #000;border-bottom:0;box-sizing:border-box;padding:12px;margin:0 0 -14px}
+#wkv2 #wkv2-stat .wk-nym::before{content:"";display:block;width:100%;aspect-ratio:var(--wk-nypair-r);background:var(--wk-nypair) center/contain no-repeat}
+@media(min-width:768px) and (max-width:990px){#wkv2 #wkv2-stat .wk-nym::before{aspect-ratio:var(--wk-nyline-r);background-image:var(--wk-nyline)}}
+/* 레터 구독 창(모달) 머리: 팝업 거리 위에 각진 새해 인사 */
+.wk-sub-dim .wk-sub-box::before{height:166px;background:var(--wk-nypair) 24px 20px/min(calc(100% - 84px),356px) auto no-repeat,#ffe100 var(--wk-street-band) center bottom/auto 84px repeat-x}
+@media(max-height:700px){.wk-sub-dim .wk-sub-box::before{height:88px;background:#ffe100 var(--wk-nypair) 24px center/min(calc(100% - 84px),356px) auto no-repeat}}

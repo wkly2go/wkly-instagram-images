@@ -6,9 +6,9 @@
 // - 메일 id 는 Message-ID 기반('naver:…')이라 메일함을 옮겨도 두 번 들어가지 않음. 네이버 메일함은 읽기만(EXAMINE) — 읽음 표시도 안 바꿈.
 // - 열쇠: 금고 NAVER_MAIL_USER · NAVER_MAIL_APP_PASSWORD(네이버 2단계 인증의 애플리케이션 비밀번호 · 관리자가 화면에서 넣음).
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { Imap, quote } from './imap.ts'
+import { Imap, loginId, quote, retryAt } from './imap.ts'
 import {
-  type Val, decodeWords, fetchMap, imapDate, internalDate, isSentFolder, mailboxName, mailId, parseAddress,
+  type Val, cleanRow, decodeWords, fetchMap, imapDate, internalDate, isSentFolder, mailboxName, mailId, parseAddress,
   parseHeaders, previewPart, skipFolder, snippet, threadId, walkStructure,
 } from './mime.ts'
 
@@ -29,6 +29,7 @@ interface FolderState { v?: string; hi?: number; lo?: number; done?: boolean; na
 interface SyncState {
   since?: string; skip?: string[]; folders?: Record<string, FolderState>; list?: { raw: string; name: string; skipped: boolean; sent: boolean }[]
   account?: string; synced_at?: string; ok_at?: string; error?: string | null; fetched?: number; saved?: number; running_until?: string; total?: number
+  retry_at?: string // 로그인이 거절된 뒤 예약이 쉬는 때까지
 }
 
 async function secret(name: string): Promise<string | null> {
@@ -51,7 +52,7 @@ async function connect(user: string, pass: string): Promise<Imap> {
   const conn = await Deno.connectTls({ hostname: 'imap.naver.com', port: 993 })
   const imap = new Imap(conn)
   await imap.greeting()
-  await imap.cmd(`LOGIN ${quote(user)} ${quote(pass)}`, true)
+  await imap.cmd(`LOGIN ${quote(loginId(user))} ${quote(pass)}`, true)
   return imap
 }
 
@@ -107,7 +108,7 @@ async function readMails(imap: Imap, uids: number[], folder: { raw: string; name
     const from = parseAddress(h['from'])
     const to = parseAddress(h['to'])
     const fallback = `${folder.raw}:${uidv}:${uid}`
-    rows.push({
+    const row: Record<string, unknown> = {
       id: mailId(h, fallback), thread_id: threadId(h, fallback),
       from_name: from.name, from_addr: from.email, to_addr: to.email,
       subject: h['subject'] ? decodeWords(h['subject']).slice(0, 500) : null,
@@ -117,7 +118,9 @@ async function readMails(imap: Imap, uids: number[], folder: { raw: string; name
       has_attachment: att.length > 0, attachments: att.slice(0, 30),
       synced_at: new Date().toISOString(),
       files_done_at: new Date().toISOString(), // the Gmail attachment saver must not pick these up (they are not Gmail ids)
-    })
+    }
+    for (const k of Object.keys(row)) row[k] = cleanRow(row[k])
+    rows.push(row)
   }
   return rows
 }
@@ -131,13 +134,21 @@ async function save(rows: Record<string, unknown>[]): Promise<number> {
   const fresh = uniq.filter(r => !seen.has(r.id as string))
   if (!fresh.length) return 0
   const { error } = await sb.from('mail_index').upsert(fresh, { onConflict: 'id', ignoreDuplicates: true })
-  if (error) throw new Error('메일 기록 저장 실패: ' + error.message)
-  return fresh.length
+  if (!error) return fresh.length
+  // 한 통이 잘못돼 묶음이 거절됐으면 한 통씩 — 그래도 모두 안 되면 DB 쪽 문제이니 멈춰 다음 예약에 다시
+  let ok = 0
+  for (const r of fresh) {
+    const one = await sb.from('mail_index').upsert([r], { onConflict: 'id', ignoreDuplicates: true })
+    if (one.error) console.warn('naver-mail 건너뜀', r.id, one.error.message); else ok++
+  }
+  if (!ok) throw new Error('메일 기록 저장 실패: ' + error.message)
+  return ok
 }
 
 async function run(manual = false): Promise<SyncState> {
   const st = await readState()
   if (st.running_until && Date.parse(st.running_until) > Date.now()) return st
+  if (!manual && st.retry_at && Date.parse(st.retry_at) > Date.now()) return st
   const [user, pass] = await Promise.all([secret('NAVER_MAIL_USER'), secret('NAVER_MAIL_APP_PASSWORD')])
   if (!user || !pass) { st.error = '네이버 메일 계정이 아직 연결되지 않았습니다.'; return st }
   const t0 = Date.now()
@@ -152,6 +163,7 @@ async function run(manual = false): Promise<SyncState> {
     const list = await listFolders(imap, st.skip ?? [])
     st.list = list.map(f => ({ raw: f.raw, name: f.name, skipped: f.skipped, sent: f.sent }))
     st.account = user
+    await writeState(st) // 메일을 넣기 전에 적어야 '우리 주소'(private.mail_box)로 보고 상대를 제대로 찾음
     const live = list.filter(f => !f.skipped)
     // 1) new mail in every folder
     const opened: Record<string, { v: string; next: number }> = {}
@@ -200,9 +212,11 @@ async function run(manual = false): Promise<SyncState> {
     }
     try { await imap.cmd('LOGOUT') } catch { /* ignore */ }
     st.error = null
+    st.retry_at = undefined
     st.ok_at = new Date().toISOString()
   } catch (e) {
     st.error = (e instanceof Error ? e.message : String(e)).replace(pass, '***').slice(0, 300)
+    st.retry_at = retryAt(st.error, Date.now())
   } finally {
     imap?.close()
     st.synced_at = new Date().toISOString()
@@ -255,7 +269,7 @@ Deno.serve(async req => {
       if (pass.length < 8 || pass.length > 64 || /\s/.test(pass)) return json({ ok: false, error: '애플리케이션 비밀번호 형식을 확인해 주세요.' })
       if (!user.includes('@')) user += '@naver.com'
       try {
-        const imap = await connect(user.replace(/@naver\.com$/, ''), pass)
+        const imap = await connect(user, pass)
         try { await imap.cmd('LOGOUT') } catch { /* ignore */ }
         imap.close()
       } catch (e) {
@@ -272,10 +286,11 @@ Deno.serve(async req => {
       try {
         const folders = await test(user, pass)
         const st = await readState()
-        await writeState({ ...st, list: folders, account: user, error: null })
+        await writeState({ ...st, list: folders, account: user, error: null, retry_at: undefined })
         return json({ ok: true, folders })
       } catch (e) {
-        const msg = (e instanceof Error ? e.message : String(e)).replace(pass, '***')
+        const msg = (e instanceof Error ? e.message : String(e)).replace(pass, '***').slice(0, 300)
+        await writeState({ ...(await readState()), error: msg, retry_at: retryAt(msg, Date.now()) }) // 화면의 '상태'에도 남김
         return json({ ok: false, error: msg })
       }
     }

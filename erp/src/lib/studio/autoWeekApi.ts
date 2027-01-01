@@ -15,8 +15,11 @@ export interface AutoSlot {
   job: { preview_path: string | null; status: string; /** 릴스 커버 그림의 보관함 자리 */ cover?: string | null } | null
   /** ROUTE: 다녀온 사람이 적은 맛집 */
   meal: Meal | null
+  /** 이 편을 만든 자료의 번호 (인터뷰는 첫 번째가 그 인터뷰) */
+  used?: string[]
 }
-export interface AutoDesk { make: boolean; publish: boolean; admin: boolean; reviewer: boolean }
+/** trend: 트렌드 원고를 지금 저절로 쓰는지 (끄거나 이번 달 몫을 다 쓰면 아님) */
+export interface AutoDesk { make: boolean; publish: boolean; admin: boolean; reviewer: boolean; trend?: boolean }
 export interface AutoPopup { slug: string; title: string; region: string; start_on: string; end_on: string; ok: boolean | null }
 export interface AutoWeekApi {
   autoDesk(): Promise<AutoDesk | null>
@@ -40,7 +43,7 @@ export interface AutoWeekApi {
   saveMeal(id: string, meal: Meal): Promise<void>
 }
 
-const SLOT = 'id,day,hm,line,form,status,title,wait,services,studio_id,job_id,review_id,meal,studio:studio_items(series,doc,title,review_id,updated_at),job:video_edit_jobs(preview_path,status,cover:plan->cover->>path)'
+const SLOT = 'id,day,hm,line,form,status,title,wait,services,studio_id,job_id,review_id,meal,used,studio:studio_items(series,doc,title,review_id,updated_at),job:video_edit_jobs(preview_path,status,cover:plan->cover->>path)'
 
 export function createSupabaseAutoWeekApi(sb: SupabaseClient): AutoWeekApi {
   const fail = (e: { message: string } | null) => { if (e) throw new ApiError(e.message) }

@@ -30,6 +30,7 @@ import { createDemoTrafficApi } from './trafficApi'
 import { createDemoSearchIndexApi } from './searchIndexApi'
 import { createDemoSeoDeskApi } from './seoDeskApi'
 import { createDemoConnectApi } from './connectApi'
+import { createDemoAiTeamApi } from './aiTeamApi'
 import { createDemoStudioApi } from './studio/studioApi'
 import { createDemoTrashApi } from './studio/trashApi'
 import { createDemoTemplateApi } from './studio/templateApi'
@@ -902,12 +903,13 @@ export function createDemoApi(): Api {
     ...createDemoSearchIndexApi(),
     ...createDemoSeoDeskApi(),
     ...createDemoConnectApi(),
+    ...createDemoAiTeamApi(),
     ...lazyApi<CommentApi>(() => import('./commentApi').then(m => m.createDemoCommentApi()), { commentDesk: 1, listComments: 1, switchCommentReply: 1, checkComments: 1, sendComment: 1, skipComment: 1, caredComment: 1, hideComment: 1, connectYoutubeComments: 1 }),
     ...lazyApi<BacklinkApi>(() => import('./studio/backlinkDemo').then(m => m.createDemoBacklinkApi()), { backlinkState: 1, listBacklinks: 1, listBacklinkOutlets: 1, listBacklinkRules: 1, switchBacklinks: 1, writeBacklink: 1, reviseBacklink: 1, saveBacklink: 1, approveBacklink: 1, postBacklink: 1, lookBacklink: 1, dropBacklink: 1, setBacklinkOutlet: 1, addBacklinkRule: 1, setBacklinkRule: 1 }),
     ...createDemoReelPublishApi(async () => 'demo-reel', (id, url) => reviews.postedReview(id, url)),
     ...studio,
-    ...lazyApi<DraftApi>(() => import('./studio/draftDemo').then(m => m.createDemoDraftApi()), { listDrafts: 1, saveDraft: 1, setDraft: 1, askTrend: 1 }),
-    ...lazyApi<OutreachApi>(() => import('./studio/outreachDemo').then(m => m.createDemoOutreachApi()), { outreachDesk: 1, listOutreach: 1, switchOutreach: 1, findPopups: 1, approveOutreach: 1, setOutreach: 1 }),
+    ...lazyApi<DraftApi>(() => import('./studio/draftDemo').then(m => m.createDemoDraftApi()), { listDrafts: 1, draft: 1, draftOfReview: 1, linkDraftHome: 1, saveDraft: 1, setDraft: 1, askTrend: 1 }),
+    ...lazyApi<OutreachApi>(() => import('./studio/outreachDemo').then(m => m.createDemoOutreachApi()), { outreachDesk: 1, listOutreach: 1, switchOutreach: 1, findPopups: 1, approveOutreach: 1, setOutreach: 1, permitMails: 1, sendPermitMail: 1 }),
     ...lazyApi<AutoWeekApi>(() => import('./studio/autoWeekDemo').then(m => m.createAutoWeekDemo(() => studio)), { autoDesk: 1, autoSlots: 1, autoRoundups: 1, autoPopups: 1, setPermit: 1, switchAuto: 1, makeAuto: 1, rewriteHowto: 1, approveAuto: 1, setAuto: 1, readyAuto: 1, saveMeal: 1 }),
     ...createDemoTrashApi(),
     ...createDemoTemplateApi(() => requireMe()),
@@ -1750,10 +1752,10 @@ export function createDemoApi(): Api {
       store.ledger_until = new Date(Date.now() + 30 * 60_000).toISOString()
       return store.ledger_until
     },
-    async listLedger(from, to) {
+    async listLedger(from, to, company) {
       requireAdmin()
       if (!store.ledger_until || store.ledger_until < now()) throw new ApiError('장부가 잠겨 있습니다.')
-      return clone((store.ledger ?? []).filter(x => x.entry_date >= from && x.entry_date <= to).sort((a, b) => b.entry_date.localeCompare(a.entry_date) || b.id - a.id))
+      return clone((store.ledger ?? []).filter(x => x.entry_date >= from && x.entry_date <= to && (!company || (x.company ?? 'AR') === company)).sort((a, b) => b.entry_date.localeCompare(a.entry_date) || b.id - a.id))
     },
     async saveLedger(e) {
       requireAdmin()
@@ -1821,13 +1823,14 @@ export function createDemoApi(): Api {
       }
       return { added, skipped: rows.length - added }
     },
-    async listLedgerOpening(year) {
-      const st = store as unknown as { ledgerOpening?: { year: number; account: string; amount: number }[] }
-      return (st.ledgerOpening ?? []).filter(x => x.year === year).map(({ account, amount }) => ({ account, amount }))
+    async listLedgerOpening(year, company) {
+      const st = store as unknown as { ledgerOpening?: { year: number; account: string; amount: number; company?: string }[] }
+      return (st.ledgerOpening ?? []).filter(x => x.year === year && (!company || (x.company ?? 'AR') === company)).map(({ account, amount }) => ({ account, amount }))
     },
-    async setLedgerOpening(year, account, amount) {
-      const st = store as unknown as { ledgerOpening?: { year: number; account: string; amount: number }[] }
-      st.ledgerOpening = [...(st.ledgerOpening ?? []).filter(x => !(x.year === year && x.account === account)), { year, account, amount }]
+    async setLedgerOpening(year, account, amount, company) {
+      const st = store as unknown as { ledgerOpening?: { year: number; account: string; amount: number; company?: string }[] }
+      const co = company ?? 'AR'
+      st.ledgerOpening = [...(st.ledgerOpening ?? []).filter(x => !(x.year === year && x.account === account && (x.company ?? 'AR') === co)), { year, account, amount, company: co }]
       persist()
     },
     async deleteLedger(id) {
