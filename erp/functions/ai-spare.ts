@@ -5,7 +5,7 @@ import { PUBLIC_SUPABASE_ANON_KEY, PUBLIC_SUPABASE_URL } from '../src/lib/health
 // 아무나 부르지 못하게: DB 가 준 일회용 표(x-spare-ticket · 2분 · 한 번)가 맞을 때만. 모델도 DB 가 정한 것만. 내용은 저장하지도 기록하지도 않는다.
 interface Env { AI?: { run(model: string, input: Record<string, unknown>): Promise<unknown> } }
 const MAX_BYTES = 6_000_000
-const KEYS = ['messages', 'tools', 'tool_choice', 'max_completion_tokens', 'temperature', 'chat_template_kwargs', 'response_format'] as const
+const KEYS = ['messages', 'tools', 'tool_choice', 'max_tokens', 'max_completion_tokens', 'temperature', 'chat_template_kwargs', 'response_format'] as const
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff' } })
 
 export async function onRequest({ request, env }: { request: Request; env: Env }) {

@@ -11,7 +11,8 @@ import { useApp, useAsync } from '../lib/app'
 import { shortDate } from '../lib/date'
 import type { CommentDeskState } from '../lib/commentApi'
 import type { Connection } from '../lib/connectApi'
-import { KEY_SITES, LOGIN_SITES, keyOf, type KeyId } from '../lib/connectCatalog'
+import { AI_SITES, aiKeyOf, KEY_SITES, LOGIN_SITES, keyOf, type KeyId } from '../lib/connectCatalog'
+import type { AiMember } from '../lib/aiTeam'
 import { connectGoogleStats, connectYoutube, connectYoutubeComments } from '../lib/googleConnect'
 import type { PublishLinks } from '../lib/reelPublish'
 import { Link, useRouter } from '../lib/router'
@@ -47,6 +48,7 @@ function Hub() {
   const now = useAsync(() => load(api), [api, version], null as Now | null).data
   const visits = useAsync(() => quiet(api.trafficMetrics(4)), [api, version], null as TrafficRow[] | null).data
   const mine = useAsync(() => api.listConnections(), [api, version], [] as Connection[])
+  const ais = useAsync(() => api.aiMembers(), [api, version], [] as AiMember[])
   const [busy, setBusy] = useState('')
   const [url, setUrl] = useState('')
   // 새로 고침해도 지난 결과가 다시 나오지 않게 주소를 비움
@@ -64,6 +66,9 @@ function Hub() {
   const instagram = () => run('insta', async () => { location.href = await api.instagramOauthStart() })
   const off = async (c: Connection) => {
     if (await ask(`${c.name} 연결을 끊을까요? 그 사이트의 자료는 그대로입니다.`)) await run(c.id, async () => { await api.removeConnection(c.id); return `${c.name} 연결을 끊었습니다.` })
+  }
+  const dropAi = async (id: (typeof AI_SITES)[number]['id'], name: string) => {
+    if (await ask(`${name} 연결을 끊을까요? 금고에서 열쇠를 지웁니다.`)) await run(id, async () => { await api.removeAiKey(id); return `${name} 연결을 끊었습니다.` })
   }
   const g = now?.traffic, bad = [g?.info?.ga4, g?.info?.gsc].find(r => r && !r.ok)
   const expires = now?.figma?.expires_at ? Math.ceil((Date.parse(now.figma.expires_at) - Date.now()) / 86400000) : null
@@ -115,8 +120,23 @@ function Hub() {
         <SectionHead title="열쇠로 연결" />
         <p className="cn-lead">로그인 연결을 받지 않는 곳입니다. 열쇠 화면에서 만든 열쇠를 복사하고 돌아와 붙여 넣기를 누르면 바로 연결됩니다.</p>
         {now && <ul className="cn-list">
-          {KEY_SITES.map(k => <KeyRow key={k.id} site={k} on={keys[k.id].on} bad={keys[k.id].bad} busy={busy} run={run} />)}
+          {KEY_SITES.map(k => <KeyRow key={k.id} site={k} read={t => keyOf(k.id, t)} save={v => SAVE[k.id](api, v)} on={keys[k.id].on} bad={keys[k.id].bad} busy={busy} run={run} />)}
           <Row name="네이버 검색광고" use="광고 성과와 집행" on={!!now.ads?.naver_token}><Link to="/review?s=ads&tab=autopilot" className="btn btn-outline btn-sm">광고 설정</Link></Row>
+        </ul>}
+      </section>
+
+      <section className="section" aria-label="AI 회사">
+        <SectionHead title="AI 회사" right={<Link to="/agents?tab=together">함께 묻기 ›</Link>} />
+        <p className="cn-lead">연결한 AI끼리 답을 검토하고 한 답으로 정리합니다. 회사마다 한 달 한도를 따로 두고, 닿으면 그 AI만 쉽니다.</p>
+        {ais.error && <p className="cn-bad">{ais.error}</p>}
+        {ais.data.length > 0 && <ul className="cn-list">
+          <Row name="Claude" use="인트라넷이 지금 쓰는 AI입니다" on><Link to="/agents?tab=console" className="btn btn-outline btn-sm">한도 보기</Link></Row>
+          {AI_SITES.map(k => {
+            const m = ais.data.find(x => x.provider === k.id)
+            return <KeyRow key={k.id} site={k} read={aiKeyOf} save={v => api.connectAi(k.id, v)} on={!!m?.key || !!m?.shared} state={m?.free ? '무료로 연결' : undefined} bad={m?.error ?? undefined} busy={busy} run={run}
+              also={k.id === 'openai' && !m?.key && !m?.shared ? <Button kind="outline" size="sm" disabled={!!busy} onClick={() => void run('share', async () => { await api.shareAiKey(); return '제작실에 등록한 ChatGPT 열쇠를 함께 씁니다.' })}>{busy === 'share' ? '확인하는 중' : '제작실 열쇠 같이 쓰기'}</Button> : undefined}
+              off={m?.key || m?.shared ? () => void dropAi(k.id, k.name) : undefined} />
+          })}
         </ul>}
       </section>
 
@@ -158,14 +178,14 @@ function Mine({ c, use, busy, run, again, off }: { c: Connection; use: string; b
   )
 }
 
-function KeyRow({ site, on, bad, busy, run }: { site: (typeof KEY_SITES)[number]; on: boolean; bad?: string; busy: string; run: Run }) {
-  const { api, toast } = useApp()
+function KeyRow({ site, read, save: put, on, state, bad, busy, run, also, off }: { site: { id: string; name: string; use: string; page: string; steps: string }; /** 복사한 글에서 열쇠만 */ read: (text: string) => string | null; save: (v: string) => Promise<unknown>; on: boolean; state?: string; bad?: string; busy: string; run: Run; also?: ReactNode; off?: () => void }) {
+  const { toast } = useApp()
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState<string | null>(null)
   const save = (text: string) => {
-    const v = keyOf(site.id, text)
+    const v = read(text)
     if (!v) { toast(`복사한 글이 ${site.name} 열쇠가 아닙니다. 열쇠를 다시 복사해 주세요.`); return }
-    void run(site.id, async () => { await SAVE[site.id](api, v); setOpen(false); setTyped(null); return `${site.name} 열쇠를 등록했습니다.` })
+    void run(site.id, async () => { await put(v); setOpen(false); setTyped(null); return `${site.name} 열쇠를 등록했습니다.` })
   }
   // 브라우저가 붙여 넣기를 막으면 직접 붙여 넣는 칸을 보여 준다
   const paste = async () => {
@@ -174,19 +194,21 @@ function KeyRow({ site, on, bad, busy, run }: { site: (typeof KEY_SITES)[number]
     save(text)
   }
   return (
-    <Row name={site.name} use={site.use} on={on} bad={bad}
+    <Row name={site.name} use={site.use} on={on} state={state} bad={bad}
       below={open && <div className="cn-key">
         <p>{site.steps}</p>
         <div className="cn-acts">
           <a className="btn btn-outline btn-sm" href={site.page} target="_blank" rel="noreferrer"><ExternalLink size={14} /> 열쇠 화면 열기</a>
           {typed === null && <Button kind="blue" size="sm" disabled={!!busy} onClick={() => void paste()}><ClipboardPaste size={14} /> {busy === site.id ? '확인하는 중' : '붙여 넣고 연결'}</Button>}
+          {also}
         </div>
         {typed !== null && <form className="cn-add" autoComplete="off" onSubmit={e => { e.preventDefault(); save(typed) }}>
           <input className="input" type="password" autoComplete="new-password" value={typed} autoFocus aria-label={`${site.name} 열쇠`} placeholder="열쇠 붙여 넣기" onChange={e => setTyped(e.target.value)} />
           <Button kind="blue" type="submit" disabled={!!busy || !typed.trim()}>{busy === site.id ? '확인하는 중' : '연결'}</Button>
         </form>}
       </div>}>
-      <Button kind={on || open ? 'outline' : 'blue'} size="sm" disabled={!!busy} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '닫기' : on ? '열쇠 바꾸기' : '연결'}</Button>
+      <Button kind={on || open ? 'outline' : 'blue'} size="sm" disabled={!!busy} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '닫기' : on ? '열쇠 바꾸기' : state ? '열쇠 넣기' : '연결'}</Button>
+      {off && !open && <Button kind="outline" size="sm" disabled={!!busy} onClick={off}>끊기</Button>}
     </Row>
   )
 }
