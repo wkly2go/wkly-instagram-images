@@ -15,7 +15,7 @@ before(async () => {
   create table content_reviews(id uuid primary key,kind text,status text,version int,removed_at timestamptz,updated_at timestamptz default now());create table video_edit_jobs(id uuid,look jsonb,plan jsonb,faces_ok_at timestamptz,finished_at timestamptz,created_at timestamptz);create table auto_slots(id uuid,line text,review_id uuid,studio_id uuid,job_id uuid,status text,day date,hm text);create table studio_items(id uuid,review_id uuid,updated_at timestamptz);create table auto_drafts(slot_id uuid,home_review_id uuid);create table popups(id uuid primary key default gen_random_uuid(),home_review_id uuid);
   create table private.growth_ig_publish(item_id uuid);create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);grant usage on schema auth,public to authenticated;`)
   await db.exec(await readFile(new URL('../supabase/migrations/20270101150000_content_legal_check.sql', import.meta.url), 'utf8'))
-  const old = await readFile(new URL('../supabase/migrations/20270101160000_legal_old_instagram.sql', import.meta.url), 'utf8'); await db.exec(old); await db.exec(old)
+  const old = await readFile(new URL('../supabase/migrations/20270101180000_legal_old_instagram.sql', import.meta.url), 'utf8'); await db.exec(old); await db.exec(old)
   const claude = await readFile(new URL('../supabase/migrations/20270101170000_legal_by_claude.sql', import.meta.url), 'utf8'); await db.exec(claude); await db.exec(claude)
 })
 after(() => db.close())
