@@ -2,6 +2,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from './api'
 import { demoTrash } from './studio/trashApi'
+import { LEGAL_STOP, legalDone, type Answers } from './studio/legalRules'
 import type { PostStatus, Service } from './reelPublish'
 import { linksOf, mediaOf, reviewPath, type Review, type ReviewFile, type ReviewKind, type ReviewNote, type ReviewRoles, type ReviewUpload } from './contentReview'
 
@@ -12,6 +13,8 @@ export interface ContentReviewApi {
   reviewRoles(): Promise<ReviewRoles>
   saveReviewRoles(roles: ReviewRoles): Promise<void>
   submitReview(input: ReviewUpload, onStep?: (done: number, total: number) => void): Promise<void>
+  /** 지금 판의 법률 검토를 마침. 이 기록이 없으면 DB 가 승인을 막음 */
+  legalOk(id: string, version: number, answers: Answers): Promise<void>
   decideReview(id: string, version: number, ok: boolean, body: string): Promise<void>
   noteReview(id: string, version: number, body: string, fileId: string | null, atSec: number | null): Promise<void>
   postedReview(id: string, url: string): Promise<void>
@@ -71,6 +74,7 @@ export function createSupabaseContentReviewApi(sb: SupabaseClient): ContentRevie
       // 원본을 드라이브로 — 기다리지 않음(못 보내면 10분마다 도는 예약이 다시 보냄)
       void sync().catch(() => undefined)
     },
+    async legalOk(id, version, answers) { fail((await sb.rpc('content_legal_put', { p_review: id, p_version: version, p_answers: answers })).error) },
     async decideReview(id, version, ok, body) {
       fail((await sb.rpc('content_review_decide', { p_id: id, p_version: version, p_ok: ok, p_body: body })).error)
       if (!ok) void sync().catch(() => undefined)
@@ -109,6 +113,7 @@ export function createDemoContentReviewApi(me: DemoMe, people: () => { id: strin
   const base = (id: string, title: string, kind: ReviewKind, caption: string, status: Review['status'], version: number, h: number): Review => ({ id, title, kind, caption, status, version, created_by: null, drive_folder_id: `demo-${id}`, posted_url: null, posted_at: null, created_at: ago(h + 2), updated_at: ago(h), files: [], notes: [] })
   let seeded: Review[] | null = null
   let roles: ReviewRoles = { makers: [], reviewers: [] }
+  const legal = new Set<string>()
   const all = () => {
     if (seeded) return seeded
     const staff = people().filter(p => p.active && !p.is_agent && p.role !== 'admin').map(p => p.id)
@@ -178,11 +183,19 @@ export function createDemoContentReviewApi(me: DemoMe, people: () => { id: strin
       x.files.forEach((f, i) => { const path = reviewPath(x.id, x.version, String(i), f.type); urls.set(path, URL.createObjectURL(f)); r.files.push({ id: `${x.id}-${x.version}-${i}`, version: x.version, sort: i + 1, name: f.name, mime: f.type, size: f.size, path, drive_file_id: null }) })
       touch(r); add(r, '올림', '')
     },
+    async legalOk(id, version, answers) {
+      reviewer()
+      const r = get(id)
+      if (r.version !== version) throw new ApiError('그사이 내용이 바뀌었습니다. 화면을 새로 고쳐 주세요.')
+      if (!legalDone(r.kind, answers)) throw new ApiError('법률 검토의 항목에 모두 답해 주세요.')
+      legal.add(`${id}:${version}`)
+    },
     async decideReview(id, version, ok, body) {
       reviewer()
       const r = get(id)
       if (r.version !== version || !(r.status === '검수 대기' || (r.status === '승인' && !ok))) throw new ApiError('그사이 내용이 바뀌었습니다. 화면을 새로 고쳐 주세요.')
       if (!ok && !body.trim()) throw new ApiError('고칠 점을 적어 주세요.')
+      if (ok && !legal.has(`${id}:${version}`)) throw new ApiError(LEGAL_STOP)
       r.status = ok ? '승인' : '수정 요청'; touch(r); add(r, ok ? '승인' : '수정 요청', body.trim())
     },
     async noteReview(id, _v, body, file, at) { if (!body.trim()) throw new ApiError('의견을 적어 주세요.'); add(get(id), '의견', body.trim(), file, at) },

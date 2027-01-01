@@ -10,6 +10,7 @@ import { useRouter } from '../../lib/router'
 import { filmNotes } from '../../lib/studio/weekTodo'
 import type { VideoPlan } from '../../lib/videoEdits'
 import { FacesCheck } from './FacesCheck'
+import { LEGAL_EMPTY, LegalCheck } from './LegalCheck'
 import { filesOf, type Review } from '../../lib/contentReview'
 import { bodyFor, busyPost, lastPosts, publishProblem, publishTo, slotText, SERVICE_NAME, type Channel, type PublishLinks, type ReelPost, type Service } from '../../lib/reelPublish'
 
@@ -68,6 +69,8 @@ function Form({ item, left, onClose, onSent }: { item: Review; left: Service[]; 
   const [typed, setTitle] = useState<string | null>(null)
   const [off, setOff] = useState<Service[]>([])
   const [busy, setBusy] = useState(false)
+  // 이미 승인된 것은 승인할 때 검토를 마쳤음
+  const waits = item.status === '검수 대기', [legal, setLegal] = useState(LEGAL_EMPTY)
   // AI 가 얼굴을 다시 보지 않은 릴스는 사람이 영상을 보고 눌러야 올릴 수 있다
   const faces = useAsync(async () => (item.reel_job_id ? api.videoFaces(item.reel_job_id) : { open: false, plan: null }), [api, item.reel_job_id], null as { open: boolean; plan: VideoPlan | null } | null)
   const [seen, setSeen] = useState(false), notes = faces.data?.open ? filmNotes(faces.data.plan) : []
@@ -80,7 +83,7 @@ function Form({ item, left, onClose, onSent }: { item: Review; left: Service[]; 
     setBusy(true)
     try {
       if (faces.data?.open) await api.videoFacesOk(item.reel_job_id!)
-      if (item.status === '검수 대기') await api.decideReview(item.id, item.version, true, '')
+      if (waits) { await api.legalOk(item.id, item.version, legal.answers); await api.decideReview(item.id, item.version, true, '') }
       await api.publishReel(item.id, item.version, { caption, title, services: use, later: Object.fromEntries(use.flatMap(s => (of(s)!.at ? [[s, of(s)!.at!]] : []))) })
       onSent()
     } catch (e) { toast(friendlyError(e)); setBusy(false) }
@@ -100,9 +103,10 @@ function Form({ item, left, onClose, onSent }: { item: Review; left: Service[]; 
       {notes.length > 0 && <ul className="rp-note" aria-label="올리기 전에 볼 것">{notes.map(n => <li key={n}>{n}</li>)}</ul>}
       {faces.error && <p className="rp-bad" role="alert">{faces.error} <Button kind="outline" size="sm" onClick={faces.reload}>다시 확인</Button></p>}
       {faces.data?.open && <FacesCheck checked={seen} disabled={busy} onChange={setSeen} />}
+      {waits && <LegalCheck kinds={[item.kind]} text={caption} seen={`${item.id}:${item.version}`} onChange={setLegal} />}
       {problem && <p className="rp-bad" role="status">{problem}</p>}
       <div className="rp-btns"><Button kind="outline" disabled={busy} onClick={onClose}>닫기</Button>
-        <Button kind="primary" disabled={busy || !!problem || !faces.data || (faces.data.open && !seen)} onClick={() => void send()}><Send size={15} /> {busy ? '보내는 중' : `${item.status === '검수 대기' ? '승인하고 ' : ''}${photos ? '인스타그램' : `${use.length || ''}개 채널`}에 올리기`}</Button></div>
+        <Button kind="primary" disabled={busy || !!problem || !faces.data || (faces.data.open && !seen) || (waits && !legal.ready)} onClick={() => void send()}><Send size={15} /> {busy ? '보내는 중' : `${item.status === '검수 대기' ? '승인하고 ' : ''}${photos ? '인스타그램' : `${use.length || ''}개 채널`}에 올리기`}</Button></div>
       <ul className="rp-note">
         <li>누르면 바로 공개됩니다. 올린 뒤에는 각 채널에서 지워야 합니다.</li>
         {photos > 0 ? <li>{photos > 1 ? `사진 ${photos}장이 보이는 순서대로 한 게시물에 들어갑니다.` : '사진 한 장짜리 게시물로 올라갑니다.'} 음악은 넣지 않습니다.</li> : <>

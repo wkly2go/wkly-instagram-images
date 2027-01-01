@@ -22,7 +22,9 @@ import { dayBoard, editedAfterOk, emptyPhotos, filled, filmNotes, gathering, ope
 import { nextReady, type Ready } from '../../lib/studio/readyLine'
 import { ask } from '../Ask'
 import { Badge, Button, Empty, Modal, ViewTabs, type Tone } from '../ui'
+import { homeText } from '../../lib/studio/legalRules'
 import { FacesCheck } from './FacesCheck'
+import { LEGAL_EMPTY, LegalCheck } from './LegalCheck'
 import { CommentField } from './FirstComment'
 import { PageCanvas } from './PageCanvas'
 import { ReadyCounts, useReadyLine } from './ReadyLine'
@@ -239,6 +241,7 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
     return { caption: had?.caption || grow(s.line, d.caption, !!until && until < s.day), title: d.title, notes: filmNotes(j?.plan), faces: !!j && facesOpen(j) }
   }, [api, s.id], null as { caption: string; title: string; notes: string[]; faces: boolean } | null)
   // AI 가 얼굴을 다시 보지 않은 릴스는 영상을 보고 눌러야 배포할 수 있다
+  const [legal, setLegal] = useState(LEGAL_EMPTY)
   const [seen, setSeen] = useState(false), unseen = !!draft.data?.faces && !seen
   const [text, setText] = useState<string | null>(null), [head, setHead] = useState<string | null>(null)
   const [off, setOff] = useState<Service[]>([]), [step, setStep] = useState('')
@@ -270,11 +273,11 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
       }
       if (first.trim() !== (had?.comment?.body ?? '')) await api.saveFirstComment(id, first.trim())
       if (draft.data?.faces) await api.videoFacesOk(job!)
-      if (!ok) await api.decideReview(id, v, true, '')
+      if (!ok) { await api.legalOk(id, v, legal.answers); await api.decideReview(id, v, true, '') }
       await api.approveAuto(s.id, id, { caption, title, services })
       // SNS 는 이미 승인됐으니 홈페이지 글만 안 되면 그렇게 알림. 글은 '준비된 N건'에 그대로 남아 다시 누를 수 있음
       let also = ''
-      if (home.pack) try { await (await import('../../lib/studio/homeSend')).sendHome(api, home.pack, setStep); also = ' 홈페이지 글도 함께 보냈습니다.' } catch (e) { also = ` 홈페이지 글은 보내지 못했습니다. ${friendlyError(e)}` }
+      if (home.pack) try { await (await import('../../lib/studio/homeSend')).sendHome(api, home.pack, setStep, legal.answers); also = ' 홈페이지 글도 함께 보냈습니다.' } catch (e) { also = ` 홈페이지 글은 보내지 못했습니다. ${friendlyError(e)}` }
       toast(`${when(s)}에 올라갑니다.${also}`)
       onDone()
     } catch (e) { toast(friendlyError(e)); setStep('') }
@@ -295,7 +298,7 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
       {(s.studio_id || job) && !['올리는 중', '올림', '승인'].includes(s.status) && <Button kind="outline" disabled={busy} onClick={() => navigate(s.studio_id ? `/review?edit=${s.studio_id}` : `/review?m=video&reel=${job}`)}><Pencil size={14} /> 고치기</Button>}
       {linked && <Button kind="outline" disabled={busy} onClick={() => navigate(`/review?id=${linked.id}`)}>검수 화면 열기</Button>}
       {onSkip && <Button kind="outline" disabled={busy} onClick={onSkip}>다음 {place} <ChevronRight size={14} /></Button>}
-      {can && <Button kind="primary" disabled={busy || !draft.data || !!problem || unseen || home.busy} onClick={() => void send()}><Send size={15} /> {step || `확인하고 ${when(s)} 배포`}</Button>}
+      {can && <Button kind="primary" disabled={busy || !draft.data || !!problem || unseen || home.busy || !legal.ready} onClick={() => void send()}><Send size={15} /> {step || `확인하고 ${when(s)} 배포`}</Button>}
     </>}>
       <div className="aw-look">
         {s.wait.length > 0 && <ul className="aw-need">{s.wait.map(w => <li key={w}>{w}</li>)}</ul>}
@@ -321,6 +324,7 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
         </div>}
         {linked && s.status !== '쉼' && !can && linked.caption && <p className="rv-cap">{linked.caption}</p>}
         {withHome && <Suspense fallback={null}><HomePart s={s} may={may} along={can} onPack={setHome} onDone={onDone} /></Suspense>}
+        {can && draft.data && !home.busy && <LegalCheck kinds={[reel ? '릴스' : '피드', ...(home.pack ? ['홈페이지'] : [])]} film={clip >= 0} text={`${caption}\n${homeText(home.pack)}`} seen={`${s.id}:${st?.updated_at ?? ''}`} onChange={setLegal} />}
         {!may && s.status === '확인 대기' && <p className="rv-sub">검수자의 확인을 기다립니다.</p>}
       </div>
     </Modal>
