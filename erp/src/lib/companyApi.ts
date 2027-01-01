@@ -11,7 +11,7 @@ import { newShareToken, shareTokenHash } from './estimateShare'
 import { DOC_SHARE_COLS, isWeb, type DocShare } from './docShare'
 import { MAX_FILE, docPath, defaultGroups, driveWanted, isBought, subProblem, type CompanyDoc, type CompanyDocInput, type CompanyName, type CompanySub, type CompanySubInput, type DocGroupRow, type DocKind, type DocTab } from './companyRules'
 import type { ArrangeSave } from './docArrange'
-export { COMPANIES, CYCLES, DOC_KINDS, DOC_CATEGORIES, MAX_FILE, SUB_GROUPS, daysLeft, isAccountOnly, isBought, money, fileSize, docPath, subGroup, subProblem, subTotal, docsFilter, docsGrouped, defaultGroups, docsOfTab, PLAN_CATEGORY, driveWanted } from './companyRules'
+export { COMPANIES, CYCLES, DOC_KINDS, DOC_CATEGORIES, MAX_FILE, SUB_GROUPS, daysLeft, isAccountOnly, isBought, money, fileSize, docPath, subGroup, subProblem, subTotal, docsFilter, docsGrouped, defaultGroups, homeGroup, isPlan, looksLikePlan, docsOfTab, groupsOfTab, tabOf, PLAN_CATEGORY, driveWanted } from './companyRules'
 export type { CompanyName, DocGroupRow, DocTab, DocKind, SubGroup, CompanySub, CompanySubInput, CompanyDoc, CompanyDocInput } from './companyRules'
 
 export interface CompanyApi extends CompanySubsApi {
@@ -141,7 +141,7 @@ export function createDemoCompanyApi(): CompanyApi {
     const shares: DocShare[] = []
     const docs = [pf('매거진'), pf('누끼'), pf('사진 전면'), ...(import.meta.env.VITE_COMPANY_WEB ? ['매거진', '누끼', '사진 전면'].map(t => ({ ...pf(t), id: `web-${t}`, file_name: 'sample.web.zip', pdf_doc_id: pf(t).id })) : []), doc('[시험] 사업자등록증', '자료', '사업자등록증', '아트리어', 'sample.pdf', 210000, true), doc('[시험] IR 자료 (벤처투자사용)', '자료', '사업계획서', '공통', 'sample.pdf', 940000, true), doc('[시험] IR 자료 (벤처투자사용) 발표 파일', '자료', '사업계획서', '공통', 'sample.pptx', 710000, true), doc('[시험] 회사 소개서 2026', '자료', '회사 소개서', '더위클리', 'sample.pdf', 5400000),
       doc('[시험] 견적서 양식', '양식', '견적서', '아트리어', 'sample.xlsx', 48000), doc('[시험] 용역 계약서 양식', '양식', '계약서', '공통', 'sample.docx', 36000)]
-    let groups: DocGroupRow[] = [...defaultGroups('docs'), ...defaultGroups('plans')].map(g => ({ ...g, id: `${g.tab}-${g.auto}` }))
+    let groups: DocGroupRow[] = [...defaultGroups('docs'), ...defaultGroups('forms')].map(g => ({ ...g, id: `${g.tab}-${g.auto}` }))
     return { ...createDemoCompanySubsApi(), async listDocGroups() { return groups },
       async arrangeCompanyDocs(tab, s) {
         groups = [...groups.filter(g => !s.removed.includes(g.id) && !s.groups.some(x => x.id === g.id)), ...s.groups.map(g => ({ ...g, tab, auto: groups.find(x => x.id === g.id)?.auto ?? null }))]
