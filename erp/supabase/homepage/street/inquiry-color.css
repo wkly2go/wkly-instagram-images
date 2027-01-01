@@ -1,8 +1,11 @@
 /* 문의하기 쪽에 키컬러(2027-01-01 21:05 대표 '이페이지도 색을 넣어 키컬러를 적용해' · 어느 쪽인지는 이 스레드의 문의하기로 해석): 배치 · 글 · 크기는 그대로, 색만. 노랑 #ffe100 = 바탕과 강조, 파랑 #2340e8 = 비즈니스의 글자 · 단추 · 선(넓은 파란 바탕은 쓰지 말 것, 13:22 대표) */
 @Q #wkz-a .hero{--sc:#ffe100!important;background:#ffe100!important;color:#000!important;border:1px solid #000!important}
 @Q #wkz-a .hero :is(h1,p,.qs,.qs *){color:#000!important;-webkit-text-fill-color:#000!important;border-color:#000!important}
-@Q #wkz-a .hero .qk>div>button{--sc:#fff!important;background:#fff!important;color:#000!important;-webkit-text-fill-color:#000!important;border:2px solid #000!important}
-@Q #wkz-a .hero .qk>div>button:is(:hover,:focus-visible,[aria-pressed=true]){--sc:#2340e8!important;background:#2340e8!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
+/* 단추의 흰 바탕과 테두리는 ::before 로: 단추에 직접 바탕을 주면 사이트의 폭 맞춤 코드가 휴대폰에서 단추를 바깥 상자로 보고 넓혀 노란 상자 밖으로 나감 */
+@Q #wkz-a .hero .qk>div>button{position:relative!important;isolation:isolate;color:#000!important;-webkit-text-fill-color:#000!important}
+@Q #wkz-a .hero .qk>div>button::before{content:""!important;display:block!important;position:absolute!important;inset:0;z-index:-1;background:#fff!important;border:2px solid #000!important;pointer-events:none}
+@Q #wkz-a .hero .qk>div>button:is(:hover,:focus-visible,[aria-pressed=true]){color:#fff!important;-webkit-text-fill-color:#fff!important}
+@Q #wkz-a .hero .qk>div>button:is(:hover,:focus-visible,[aria-pressed=true])::before{background:#2340e8!important}
 /* 구역 제목: 노란 형광펜. 사이트 코드가 제목의 그림자를 인라인 none 으로, 담기 단추의 테두리를 바탕과 같은 색으로 덮어써서 ::after 로 그림(요소에 직접 주지 말 것) */
 @Q :is(#wkz-a .sh h2,#wkz-b .sh h2,.text-table>div>h3){width:fit-content;position:relative!important;isolation:isolate}
 @Q :is(#wkz-a .sh h2,#wkz-b .sh h2,.text-table>div>h3)::after{content:""!important;display:block!important;position:absolute!important;left:0;right:0;bottom:0;height:.42em;background:#ffe100!important;z-index:-1;pointer-events:none}
