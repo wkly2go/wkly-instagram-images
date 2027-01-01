@@ -5,6 +5,7 @@ import {
   bin, decodeWords, fetchMap, imapDate, internalDate, isSentFolder, mailId, mailboxName, parseAddress,
   parseHeaders, previewPart, skipFolder, snippet, threadId, walkStructure,
 } from '../supabase/functions/naver-mail/mime.ts'
+import { naverPwHint } from '../src/lib/naverPw.ts'
 
 const enc = (s: string) => new TextEncoder().encode(s)
 const latin = (u: Uint8Array) => String.fromCharCode(...u)
@@ -124,4 +125,11 @@ test('login: Naver takes the bare id, and a refused password rests the schedule'
   assert.equal(retryAt('로그인 실패: NO [UNAVAILABLE] try later', now), undefined)
   assert.equal(retryAt('네이버 메일 서버 응답이 없습니다.', now), undefined)
   assert.equal(retryAt(null, now), undefined)
+})
+
+test('password hint: warns about a usual login password but never about an app-style one', () => {
+  assert.equal(naverPwHint(''), '')
+  assert.equal(naverPwHint(' ABCD1234EFGH '), '')
+  assert.match(naverPwHint('mypassword1!'), /평소 로그인 비밀번호/)
+  assert.match(naverPwHint('ABCD 1234'), /빈칸/)
 })
