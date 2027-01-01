@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Imap, parseResponse, quote } from '../supabase/functions/naver-mail/imap.ts'
+import { Imap, loginId, parseResponse, quote, retryAt } from '../supabase/functions/naver-mail/imap.ts'
 import {
   bin, decodeWords, fetchMap, imapDate, internalDate, isSentFolder, mailId, mailboxName, parseAddress,
   parseHeaders, previewPart, skipFolder, snippet, threadId, walkStructure,
@@ -113,4 +113,15 @@ test('client: command round trip over a chunked stream, NO → error without the
   await assert.rejects(imap.cmd('LOGIN "u" "secret-pass"', true), (e: Error) => e.message.startsWith('로그인 실패') && !e.message.includes('secret-pass'))
   assert.equal(written[0], 'A1 UID SEARCH ALL\r\n')
   assert.equal(bin('ÿ')[0], 255)
+})
+
+test('login: Naver takes the bare id, and a refused password rests the schedule', () => {
+  assert.equal(loginId('someone@naver.com'), 'someone')
+  assert.equal(loginId(' Some.one@NAVER.com '), 'Some.one')
+  assert.equal(loginId('someone'), 'someone')
+  const now = Date.parse('2027-01-01T00:00:00Z')
+  assert.equal(retryAt('로그인 실패: NO [AUTH] "x": Authentication failed. (Please check your username, password)', now), '2027-01-01T06:00:00.000Z')
+  assert.equal(retryAt('로그인 실패: NO [UNAVAILABLE] try later', now), undefined)
+  assert.equal(retryAt('네이버 메일 서버 응답이 없습니다.', now), undefined)
+  assert.equal(retryAt(null, now), undefined)
 })

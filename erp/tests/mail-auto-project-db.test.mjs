@@ -50,6 +50,9 @@ before(async () => {
   const m = await read('20261230160000_mail_auto_project.sql')
   await db.exec(m)
   await db.exec(m) // 두 번 적용해도 같아야 함
+  const box = await read('20270101020000_naver_mail_own.sql')
+  await db.exec(box)
+  await db.exec(box)
   await db.query(`insert into projects(id,code,name,status,description,drive_url) values
     ('${P.gamma}','AR2612-91','성수 향수 팝업 - 가온누리미디어','진행','담당 lead@gaonnuri.example','https://drive.google.com/drive/folders/gammaFolder01'),
     ('${P.sol}','AR2612-92','솔빛제과 한옥 카페 팝업','문의',null,'https://drive.google.com/drive/folders/solFolder0001'),
@@ -259,4 +262,34 @@ test('같은 파일이 여러 메일에 붙어 있으면 한 프로젝트에 하
   }
   const q = (await db.query('select mail_files_drive_queue(10) q')).rows[0].q
   assert.deepEqual(q.map(x => x.file_id), ['F-2026-12-20'])
+})
+
+test('회사 네이버 메일함에서 보낸 메일은 받는 사람으로 거래처와 프로젝트를 찾는다', async () => {
+  await crowd()
+  const OUR = 'ourbox@naver.com', LEAD = 'lead@gaonnuri.example'
+  const C = randomUUID()
+  await db.query("insert into clients(id,name,email) values($1,'가온누리','boss@gaonnuri.example')", [C])
+  await refresh()
+  const own = async a => (await db.query('select private.mail_own($1) v', [a])).rows[0].v
+  const client = async id => (await db.query('select client_id from mail_index where id=$1', [id])).rows[0].client_id
+  // 연결 전: 그냥 네이버 주소
+  assert.equal(await own(OUR), false)
+  assert.deepEqual((await mail('도면 보내드립니다', OUR, { to: LEAD })).pids, [])
+  for (const account of ['ourbox', 'OurBox@naver.com']) {
+    await db.query("insert into app_settings(key,value) values('naver_mail_sync',$1) on conflict(key) do update set value=excluded.value", [JSON.stringify({ account })])
+    assert.equal(await own(OUR), true)
+    assert.equal(await own('xourbox@naver.com'), false)
+    assert.deepEqual((await mail('도면 보내드립니다', OUR, { to: LEAD })).pids, [P.gamma])
+    assert.equal(await client((await mail('안녕하세요', OUR, { to: 'boss@gaonnuri.example' })).id), C)
+    // 받은 메일은 그대로 · 회사 메일과 회사 네이버 사이에 오간 것도 이름이 있으면 붙음
+    assert.deepEqual((await mail('회신드립니다', LEAD, { to: OUR })).pids, [P.gamma])
+    assert.deepEqual((await mail('AR2612-92 견적', 'info@thewklyn.com', { to: OUR })).pids, [P.sol])
+    assert.deepEqual((await mail('AR2612-92 견적', OUR, { to: 'info@thewklyn.com' })).pids, [P.sol])
+  }
+  // 연결을 끊거나 아직 계정이 없으면 아무 주소도 우리 것이 아님
+  await db.exec("update app_settings set value='{}' where key='naver_mail_sync'")
+  assert.equal(await own(OUR), false)
+  assert.equal(await own('@naver.com'), false)
+  await db.exec("delete from app_settings where key='naver_mail_sync'")
+  await db.query('delete from clients where id=$1', [C])
 })
