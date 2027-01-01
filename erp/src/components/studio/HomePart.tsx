@@ -14,6 +14,8 @@ import type { HomePack, HomeTarget } from '../../lib/studio/homeSend'
 import { ARTICLE_CATEGORIES } from '../../lib/studio/interviewArticle'
 import { homeOfRound, isRoundup } from '../../lib/studio/roundup'
 import { Button } from '../ui'
+import { homeText } from '../../lib/studio/legalRules'
+import { LEGAL_EMPTY, LegalCheck } from './LegalCheck'
 import './HomeDesk.css'
 import './Story.css'
 
@@ -24,7 +26,7 @@ export type HomeWith = { pack: HomePack | null; busy: boolean }
 
 export default function HomePart({ s, may, along, onPack, onDone }: { s: AutoSlot; may: boolean; /** SNS 를 지금 이 창에서 배포할 수 있음: 글은 그 단추로 함께 나감 */ along: boolean; onPack: (v: HomeWith) => void; onDone: () => void }) {
   const { api, toast } = useApp()
-  const today = todayKst(), [step, setStep] = useState(''), [files, setFiles] = useState<File[]>([]), [round, setRound] = useState(0)
+  const today = todayKst(), [step, setStep] = useState(''), [legal, setLegal] = useState(LEGAL_EMPTY), [files, setFiles] = useState<File[]>([]), [round, setRound] = useState(0)
   const { data: found, loading, error } = useAsync(async (): Promise<Found | null> => {
     if (s.line === 'trend') {
       const all = await api.listTrends(), t = all.find(x => !!s.studio_id && x.studio_id === s.studio_id) ?? all.find(x => x.publish_on === s.day)
@@ -54,12 +56,13 @@ export default function HomePart({ s, may, along, onPack, onDone }: { s: AutoSlo
   const urls = useMemo(() => (pack?.files ?? []).map(f => URL.createObjectURL(f)), [pack])
   useEffect(() => () => urls.forEach(u => URL.revokeObjectURL(u)), [urls])
   const alone = async () => {
-    try { setStep('준비하는 중'); await (await sender()).sendHome(api, pack!, setStep); toast('홈페이지에 올릴 줄에 넣었습니다.'); onDone() } catch (e) { toast(friendlyError(e)); setStep('') }
+    try { setStep('준비하는 중'); await (await sender()).sendHome(api, pack!, setStep, legal.answers); toast('홈페이지에 올릴 줄에 넣었습니다.'); onDone() } catch (e) { toast(friendlyError(e)); setStep('') }
   }
   const setCategory = async (category: string) => {
     try { const mod = await import('../../lib/studio/interviewArticle'), row = await api.article(talk!.id), iv = (await api.listInterviews()).find(x => x.id === talk!.id)!; await api.saveArticle(iv.id, row?.revision ?? 0, { ...(row?.doc ?? mod.seedArticle(iv)), category }); setRound(n => n + 1) } catch (e) { toast(friendlyError(e)) }
   }
   const edit = found?.edit && <Link className="btn btn-outline btn-sm" to={found.edit}>{found.open ?? (found.why.length || pack?.block.length ? '글 고치기' : '글 열기')}</Link>
+  const solo = may && !along && pack && !pack.block.length && ['승인', '올리는 중', '올림'].includes(s.status)
   const why = found?.why.length ? found.why : pack?.block ?? []
   const say = error || bad || (busy ? '홈페이지 글을 모으는 중'
     : !found ? (s.line === 'trend' ? '아직 원고가 없습니다.' : s.day < '2027-01-01' ? '2027년 1월 1일부터의 편만 홈페이지 글을 저절로 씁니다.' : '아직 글이 없습니다. 콘텐츠가 만들어지면 15분 안에 자료의 문장으로 저절로 씁니다.')
@@ -70,7 +73,7 @@ export default function HomePart({ s, may, along, onPack, onDone }: { s: AutoSlo
   return (
     <section className="aw-home" aria-label="홈페이지 글">
       <header><h3>홈페이지 글</h3>{edit}{found?.url ? <a className="btn btn-outline btn-sm" href={found.url} target="_blank" rel="noreferrer">올린 글 보기</a> : found?.sent && <Link className="btn btn-outline btn-sm" to="/review?m=home">배포 상태</Link>}
-        {may && !along && pack && !pack.block.length && ['승인', '올리는 중', '올림'].includes(s.status) && <Button kind="primary" size="sm" disabled={!!step} onClick={() => void alone()}><Send size={13} /> {step || '홈페이지 글 확인하고 배포'}</Button>}</header>
+        {solo && <Button kind="primary" size="sm" disabled={!!step || !legal.ready} onClick={() => void alone()}><Send size={13} /> {step || '홈페이지 글 확인하고 배포'}</Button>}</header>
       <p className="rv-sub" role={error || bad ? 'alert' : 'status'}>{say}</p>
       {why.length > 0 && <ul className="aw-need">{why.map(x => <li key={x}>{x}</li>)}</ul>}
       {talk && pack && open && may && <div className="aw-homefix">
@@ -83,6 +86,7 @@ export default function HomePart({ s, may, along, onPack, onDone }: { s: AutoSlo
           {/* 글은 homePost.ts 가 모두 글자로 바꿔(esc) 만든 것이라 그대로 그려도 됨 */}
           <div className="hd-body" dangerouslySetInnerHTML={{ __html: preview(r.html, urls) }} /></article>)}
       </div>}
+      {solo && <LegalCheck kinds={['홈페이지']} later={s.line === 'tour'} text={homeText(pack)} seen={s.id} onChange={setLegal} />}
     </section>
   )
 }

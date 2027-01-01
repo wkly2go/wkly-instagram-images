@@ -26,6 +26,7 @@ import { PostList, ReelPublish } from '../components/studio/ReelPublish'
 import { publishTo } from '../lib/reelPublish'
 import { InterviewPost } from '../components/studio/InterviewPost'
 import { TrendPost } from '../components/studio/TrendPost'
+import { LEGAL_EMPTY, LegalCheck } from '../components/studio/LegalCheck'
 import '../components/studio/Studio.css'
 import '../components/studio/Interview.css'
 import './Review.css'
@@ -192,8 +193,9 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
     if (n.at_sec != null && i === at && video.current) { video.current.pause(); video.current.currentTime = n.at_sec } else { jump.current = n.at_sec; setAt(i) }
   }
   const slot = item.slots?.find(s => !s.studio_id && !s.job_id && ['확인 대기', '승인'].includes(s.status)), slotAt = slot ? `${slot.day.slice(5).replace('-', '.')} ${slot.hm}` : ''
+  const [legal, setLegal] = useState(LEGAL_EMPTY)
   const decide = async (ok: boolean) => {
-    if (await run(() => api.decideReview(item.id, item.version, ok, ok ? '' : fix), ok ? '승인했습니다.' : '수정 요청을 보냈습니다.')) { setFixing(false); setFix(''); onMoved(ok ? '승인' : '수정 요청') }
+    if (await run(async () => { if (ok) await api.legalOk(item.id, item.version, legal.answers); await api.decideReview(item.id, item.version, ok, ok ? '' : fix) }, ok ? '승인했습니다.' : '수정 요청을 보냈습니다.')) { setFixing(false); setFix(''); onMoved(ok ? '승인' : '수정 요청') }
   }
   const say = async () => {
     const t = file && isVideo(file) && spot ? Math.round(sec * 10) / 10 : null
@@ -346,6 +348,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
           </div>
         </div>
       </div>
+      {may && item.status === '검수 대기' && !pub && !books && <LegalCheck kinds={[item.kind]} text={item.caption} seen={`${item.id}:${item.version}`} onChange={setLegal} />}
       {may && (item.status === '검수 대기' || item.status === '승인') && (
         <footer className="rv-decide">
           {fixing ? (
@@ -357,7 +360,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
           ) : (
             <>
               <Button kind="outline" disabled={busy} onClick={() => setFixing(true)}>수정 요청</Button>
-              {item.status === '검수 대기' && !pub && !books && <Button kind="primary" disabled={busy} onClick={() => void decide(true)}><Check size={16} /> 승인</Button>}
+              {item.status === '검수 대기' && !pub && !books && <Button kind="primary" disabled={busy || !legal.ready} onClick={() => void decide(true)}><Check size={16} /> 승인</Button>}
             </>
           )}
         </footer>
