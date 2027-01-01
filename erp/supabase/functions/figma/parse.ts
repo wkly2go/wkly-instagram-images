@@ -86,10 +86,37 @@ export function cleanNodeIds(ids: unknown): string[] {
 // 피그마 노드 트리 → 화이트보드가 바로 쓸 수 있는 평평한 목록. 글 · 사각형 · 원 · 선 · 포스트잇 · 연결선은 그대로 요소로,
 // 벡터(아이콘 · 로고) · 사진 칠은 그림(raster)으로. 좌표는 피그마 절대 좌표(absoluteBoundingBox).
 
+const ROMAN = ['', 'i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi', 'xii', 'xiii', 'xiv', 'xv', 'xvi', 'xvii', 'xviii', 'xix', 'xx']
+const listMark = (n: number, level: number) => {
+  const k = (level - 1) % 3
+  if (k === 1 && n <= 26) return String.fromCharCode(96 + n)
+  if (k === 2 && ROMAN[n]) return ROMAN[n]
+  return String(n)
+}
+/** 피그마는 '1. ' 로 시작한 줄을 번호 목록으로 바꾸고 번호를 글자에서 뺌(characters 에 없음) → 보드에는 목록이 없으니 줄 앞에 되살림 (2027-01-01) */
+export function listText(text: string, types?: string[], indents?: number[]): string {
+  if (!types?.some(t => t === 'ORDERED' || t === 'UNORDERED')) return text
+  const count: number[] = []
+  // 피그마의 줄 = 줄바꿈 · 문단 구분으로 나눈 것 (구분 글자는 그대로 둠)
+  return text.split(/(\n|\u2029)/).map((part, i) => {
+    if (i % 2) return part
+    const type = types[i / 2] ?? 'NONE'
+    if (type !== 'ORDERED' && type !== 'UNORDERED') { count.length = 0; return part }
+    const level = Math.max(1, Math.round(indents?.[i / 2] ?? 1))
+    count.length = Math.min(count.length, level + 1)
+    if (type === 'ORDERED') count[level] = (count[level] ?? 0) + 1
+    else count[level] = 0
+    if (!part) return part
+    return `${'   '.repeat(level - 1)}${type === 'ORDERED' ? `${listMark(count[level], level)}.` : '•'} ${part}`
+  }).join('')
+}
+
 type Paint = { type?: string; visible?: boolean; opacity?: number; color?: { r: number; g: number; b: number; a?: number } }
 export type FNode = Node & {
   visible?: boolean; opacity?: number; fills?: Paint[]; strokes?: Paint[]; strokeWeight?: number; cornerRadius?: number
   style?: { fontSize?: number; textAlignHorizontal?: string; fontWeight?: number; lineHeightPx?: number; fontFamily?: string }
+  /** 글의 줄마다: 번호 목록 · 점 목록인지와 들여쓰기 단계 */
+  lineTypes?: string[]; lineIndentations?: number[]
   shapeType?: string; strokeCap?: string; absoluteBoundingBox?: { x?: number; y?: number; width?: number; height?: number } | null
   connectorStart?: { endpointNodeId?: string; position?: { x: number; y: number } }
   connectorEnd?: { endpointNodeId?: string; position?: { x: number; y: number } }
@@ -162,7 +189,7 @@ export function flattenFrame(root: FNode, max = 2500): { els: FlatEl[]; truncate
     const stroke = s && (n.strokeWeight ?? 0) > 0 ? s.color : null
     const sw = stroke ? Math.max(1, Math.min(8, Math.round(n.strokeWeight ?? 1))) : undefined
     if (t === 'TEXT') {
-      const txt = typeof n.characters === 'string' ? n.characters : ''
+      const txt = listText(typeof n.characters === 'string' ? n.characters : '', n.lineTypes, n.lineIndentations)
       const fs = Math.max(6, Math.round(n.style?.fontSize ?? 14))
       const lh = n.style?.lineHeightPx && n.style.fontSize ? Math.round(Math.max(0.8, Math.min(3, n.style.lineHeightPx / n.style.fontSize)) * 100) / 100 : undefined
       if (txt.trim()) push({ ...common, kind: 'text', text: txt.slice(0, 4000), fontSize: fs, ...(lh ? { lineHeight: lh } : {}), font: (n.style?.fontFamily ?? '').slice(0, 60), weight: n.style?.fontWeight ?? 400, align: alignOf(n.style?.textAlignHorizontal), color: f?.color ?? '#151d18', opacity: Math.round(op * (f?.alpha ?? 1) * 100) })

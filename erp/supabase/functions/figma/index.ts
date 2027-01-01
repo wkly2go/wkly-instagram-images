@@ -43,6 +43,12 @@ async function readCapped(r: Response, cap: number): Promise<string | null> {
 /** 실시간 살피기용 짧은 기억 (서버가 떠 있는 동안만) */
 const probeMemo = new Map<string, { at: number; v: string | null }>()
 let probeRest = 0
+/** 실시간 직접 읽기(2027-01-01): 파일마다 방금 읽은 구조 + 최근 1분에 피그마를 직접 읽은 때들 (서버가 떠 있는 동안만) */
+type LiveRead = { at: number; title: string; role: string; top: ReturnType<typeof framesOf>; modified: string | null }
+const liveMemo = new Map<string, LiveRead>()
+let liveAsked: number[] = []
+const LIVE_PER_MIN = 6
+const later = (a: string | null | undefined, b: string | null | undefined) => [a, b].filter((v): v is string => !!v).sort((x, y) => Date.parse(x) - Date.parse(y)).pop() ?? null
 async function token(): Promise<string> {
   const { data } = await sb.rpc('figma_secret_get')
   if (typeof data !== 'string' || !data) throw new Fail('피그마 읽기 열쇠가 아직 없습니다. 관리자가 관리 › 외부 연결 · 피그마 열쇠에서 넣어 주세요.', 409)
@@ -422,6 +428,27 @@ Deno.serve(async req => {
       if (!parsed) throw new Fail('피그마 · 피그잼 주소가 아닙니다. 파일에서 ‘링크 복사’한 주소를 넣어 주세요.')
       const tk = await token()
       if (action === 'content') return json({ ok: true, ...(await frameContent(tk, { file_key: parsed.key } as Row, cleanNodeIds(body.node_ids), body.have)) })
+      // 실시간 살피기: 가벼운 시각(probe)은 피그마가 편집을 저장하는 30 ~ 60초마다만 바뀌어 늦음 → 파일을 직접 읽음(지금 내용이 옴).
+      // 읽은 뒤의 시각까지 함께 봐서 늦은 쪽을 돌려줌. 여러 화면이 물어도 같은 파일은 4초에 한 번 · 모두 합쳐 분당 6번까지(넘으면 busy → 화면이 가벼운 시각으로 살핌).
+      if (body.live === true) {
+        const now = Date.now()
+        let got = liveMemo.get(parsed.key)
+        if (!got || now - got.at >= 4_000) {
+          liveAsked = liveAsked.filter(t => now - t < 60_000)
+          if (liveAsked.length >= LIVE_PER_MIN) return json({ ok: true, key: parsed.key, busy: true })
+          liveAsked.push(now)
+          const f = await figma<{ name?: string; role?: string; lastModified?: string; document?: unknown }>(tk, `files/${parsed.key}?geometry=omit&depth=${parsed.kind === 'slides' ? 4 : 2}`)
+          const m = await figma<{ file?: { last_touched_at?: string } }>(tk, `files/${parsed.key}/meta`).catch(() => null)
+          got = { at: now, title: (f.name ?? '').slice(0, 200), role: f.role ?? '', top: framesOf(f.document as Parameters<typeof framesOf>[0]), modified: later(f.lastModified, m?.file?.last_touched_at) }
+          if (liveMemo.size > 20) liveMemo.clear()
+          liveMemo.set(parsed.key, got)
+        }
+        const since = Date.parse(String(body.since ?? ''))
+        const same = !!got.modified && Number.isFinite(since) && Date.parse(got.modified) <= since + 1000
+        // 안 바뀌었으면 시각만 (섹션 안을 더 읽지 않음)
+        const frames = same ? [] : expandSections(got.top, await sectionKids(tk, parsed.key, got.top.filter(f => f.type === 'SECTION').map(f => f.id)))
+        return json({ ok: true, key: parsed.key, kind: parsed.kind, title: got.title, frames, node: parsed.nodeId, modified: got.modified, role: got.role })
+      }
       const file = await figma<{ name?: string; lastModified?: string; document?: unknown }>(tk, `files/${parsed.key}?geometry=omit&depth=${parsed.kind === 'slides' ? 4 : 2}`)
       const top = framesOf(file.document as Parameters<typeof framesOf>[0])
       const frames = expandSections(top, await sectionKids(tk, parsed.key, top.filter(f => f.type === 'SECTION').map(f => f.id)))
