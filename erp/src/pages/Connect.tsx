@@ -12,7 +12,7 @@ import { shortDate } from '../lib/date'
 import type { CommentDeskState } from '../lib/commentApi'
 import type { Connection } from '../lib/connectApi'
 import { AI_SITES, aiKeyOf, KEY_SITES, LOGIN_SITES, keyOf, type KeyId } from '../lib/connectCatalog'
-import type { AiMember } from '../lib/aiTeam'
+import { resting, type AiMember } from '../lib/aiTeam'
 import { connectGoogleStats, connectYoutube, connectYoutubeComments } from '../lib/googleConnect'
 import type { PublishLinks } from '../lib/reelPublish'
 import { Link, useRouter } from '../lib/router'
@@ -127,13 +127,13 @@ function Hub() {
 
       <section className="section" aria-label="AI 회사">
         <SectionHead title="AI 회사" right={<Link to="/agents?tab=together">함께 묻기 ›</Link>} />
-        <p className="cn-lead">연결한 AI끼리 답을 검토하고 한 답으로 정리합니다. 회사마다 한 달 한도를 따로 두고, 닿으면 그 AI만 쉽니다.</p>
+        <p className="cn-lead">{ais.data.length > 0 && ais.data.every(resting) ? '무료로 쓸 수 있는지 확인될 때까지 함께 묻기를 쉽니다. 지금은 열쇠를 등록해도 쓰지 않습니다.' : '연결한 AI끼리 답을 검토하고 한 답으로 정리합니다. 회사마다 한 달 한도를 따로 두고, 닿으면 그 AI만 쉽니다.'}</p>
         {ais.error && <p className="cn-bad">{ais.error}</p>}
         {ais.data.length > 0 && <ul className="cn-list">
           <Row name="Claude" use="인트라넷이 지금 쓰는 AI입니다" on><Link to="/agents?tab=console" className="btn btn-outline btn-sm">한도 보기</Link></Row>
           {AI_SITES.map(k => {
             const m = ais.data.find(x => x.provider === k.id)
-            return <KeyRow key={k.id} site={k} read={t => aiKeyOf(k.id, t)} save={v => api.connectAi(k.id, v)} on={!!m?.key || !!m?.shared} state={m?.free ? '무료로 연결' : undefined} bad={m?.error ?? undefined} busy={busy} run={run}
+            return <KeyRow key={k.id} site={k} read={t => aiKeyOf(k.id, t)} save={v => api.connectAi(k.id, v)} on={!!m?.key || !!m?.shared} state={m?.free ? '무료로 연결' : undefined} bad={m && !resting(m) ? m.error ?? undefined : undefined} busy={busy} run={run}
               also={k.id === 'openai' && !m?.key && !m?.shared ? <Button kind="outline" size="sm" disabled={!!busy} onClick={() => void run('share', async () => { await api.shareAiKey(); return '제작실에 등록한 ChatGPT 열쇠를 함께 씁니다.' })}>{busy === 'share' ? '확인하는 중' : '제작실 열쇠 같이 쓰기'}</Button> : undefined}
               off={m?.key || m?.shared ? () => void dropAi(k.id, k.name) : undefined} />
           })}

@@ -4,6 +4,8 @@ export type Provider = 'chatgpt' | 'claude'
 export type Task = 'draft' | 'check' | 'translate' | 'reel' | 'seo' | 'facts' | 'summary'
 export type ResponseText = {after:string; model:string; input:number; cached:number; output:number; usd:number}
 export type Statement = {until:string;limit:number;reserved:number;rows:{provider:Provider;model:string;ready:boolean;calls:number;usd:number;input:number;cached:number;output:number}[]}
+/** 무료로 쓸 수 있는지 확인될 때까지 멈춤 (2027-01-02). 막는 곳은 서버(DB wkly_editor_hold)이고 이 글은 화면 안내다. 서버가 열릴 때 함께 null 로 */
+export const PAIR_HOLD: string | null = '무료로 쓸 수 있는지 확인될 때까지 새 초안과 검토를 멈췄습니다. 글은 제작의 편집 화면에서 고쳐 주세요.'
 type Input = {ref:string; confirmed:boolean; confirmedFor?:Provider; provider:Provider; task:Task; before:string; instruction:string; prior?:string}
 
 let client: SupabaseClient | undefined

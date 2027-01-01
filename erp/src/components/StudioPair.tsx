@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { studioText, type Task, type ResponseText, type Provider } from '../lib/studioEditor'
+import { PAIR_HOLD, studioText, type Task, type ResponseText, type Provider } from '../lib/studioEditor'
 import type { Review } from '../lib/contentReview'
 import { StudioMeter } from './StudioMeter'
 import './StudioPair.css'
@@ -40,7 +40,7 @@ export default function StudioPair({reviews}:{reviews:Review[]}) {
    reset()
  }
  async function run(){
-   if(lock.current||!consent||stale||review||!before.trim()||!instruction.trim())return
+   if(PAIR_HOLD||lock.current||!consent||stale||review||!before.trim()||!instruction.trim())return
    lock.current=true; setBusy(true);setNote('')
    try{
     const result=await studioText({provider:target,task,ref:item||'example',confirmed:consent,confirmedFor:manual?target:undefined,before:before.trim(),instruction:(task==='translate'?language+' 번역. ':'')+instruction.trim(),prior:draft?.after})
@@ -52,7 +52,7 @@ export default function StudioPair({reviews}:{reviews:Review[]}) {
  const output=(r:ResponseText|null,p:Provider,first:boolean)=><article className="pair-col">
    <div className="pair-row"><h3>{first?'1. 초안':'2. 교차 검토'} · {names[p]}</h3>
     {r&&<button type="button" disabled={busy} onClick={()=>setChoice(selectedText(r.after,first))}>{first?'초안':'수정안'} 선택</button>}</div>
-   {r?<><div className="pair-output">{r.after}</div><small>{r.model} · 입력 {r.input} · 출력 {r.output} · ${r.usd.toFixed(9)}</small></>:<p className="pair-empty">{first?'자료와 작업을 선택한 뒤 전송 내용을 확인하세요.':'첫 답변을 확인하고 직접 요청하면 다른 모델이 원문과 대조합니다.'}</p>}
+   {r?<><div className="pair-output">{r.after}</div><small>{r.model} · 입력 {r.input} · 출력 {r.output} · ${r.usd.toFixed(9)}</small></>:<p className="pair-empty">{PAIR_HOLD?'지금은 새로 만들지 않습니다.':first?'자료와 작업을 선택한 뒤 전송 내용을 확인하세요.':'첫 답변을 확인하고 직접 요청하면 다른 모델이 원문과 대조합니다.'}</p>}
  </article>
  return <div className="pair-studio"><div className="pair-wrap">
    <div className="pair-row"><h2>AI 협업</h2><button type="button" disabled={busy} onClick={()=>load('')}>새 작업</button></div>
@@ -75,7 +75,7 @@ export default function StudioPair({reviews}:{reviews:Review[]}) {
       </div>
       <label>작업 지시<textarea rows={3} maxLength={470} value={instruction} readOnly={!manual||busy} onChange={e=>{setInstruction(e.target.value);reset()}}/></label>
       {stale&&<p className="pair-warn">원본 버전이 바뀌었습니다. 다시 선택하세요.</p>}
-      {!review?<><label><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/> 원문과 작업 지시{draft?', 첫 답변':''}에 민감한 정보가 없으며 {target==='chatgpt'?'OpenAI':'Anthropic'}에 보내도 됨을 확인했습니다.</label>
+      {PAIR_HOLD&&!review?<p className="pair-warn" role="status">{PAIR_HOLD}</p>:!review?<><label><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/> 원문과 작업 지시{draft?', 첫 답변':''}에 민감한 정보가 없으며 {target==='chatgpt'?'OpenAI':'Anthropic'}에 보내도 됨을 확인했습니다.</label>
       <button className="pair-primary" type="button" disabled={!consent||busy||stale||!before.trim()||!instruction.trim()||before.length>3000} onClick={()=>void run()}>{busy?'처리 중…':names[target]+(draft?' 교차 검토':' 초안 만들기')}</button></>:<p>두 결과 중 채택할 문구를 선택하세요.</p>}
       <p role="status" className={note&&!note.includes('마쳤습니다')?'pair-warn':'pair-hint'}>{note}</p>
     </div>

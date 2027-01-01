@@ -5,7 +5,7 @@ import { ask } from './Ask'
 import { Button, Empty, SectionHead } from './ui'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { usd } from '../lib/adminConsole'
-import { KINDS, NAMES, privateIn, progress, PROVIDERS, QUESTION_MAX, type AiAsk, type AiMember, type Kind, type Provider } from '../lib/aiTeam'
+import { KINDS, NAMES, privateIn, progress, PROVIDERS, resting, QUESTION_MAX, type AiAsk, type AiMember, type Kind, type Provider } from '../lib/aiTeam'
 import { dateTimeLabel } from '../lib/date'
 import { Link } from '../lib/router'
 import './AiTogether.css'
@@ -33,6 +33,9 @@ export function AiTogether() {
 
   const can = members.data.filter(m => m.ready && m.use).map(m => m.provider)
   const who = PROVIDERS.filter(p => can.includes(p) && !off.includes(p))
+  // 모두 쉬는 중이면 무료 AI(메타)의 까닭이 곧 다시 열리는 조건이다
+  const rest = members.data.length > 0 && !can.length ? members.data.find(m => m.provider === 'meta') : undefined
+  const why = rest && resting(rest) ? rest.error : null
   const secret = text && who.some(p => p !== 'claude') ? privateIn(text) : null
   const go = () => run(async () => {
     const id = await api.askAis({ question: text.trim(), kind, providers: who })
@@ -54,13 +57,14 @@ export function AiTogether() {
             <div className="ait-who" role="group" aria-label="함께 답할 AI">
               {PROVIDERS.map(p => {
                 const m = members.data.find(x => x.provider === p)
+                if (m && resting(m)) return <span key={p} className="ait-no">{NAMES[p]} 쉼</span>
                 if (m && !can.includes(p)) return m.ready ? <span key={p} className="ait-no">{NAMES[p]} 꺼 둠</span> : <Link key={p} to="/connect" className="ait-no">{NAMES[p]} 연결하기</Link>
                 return <label key={p}><input type="checkbox" checked={who.includes(p)} disabled={!m} onChange={() => setOff(off.includes(p) ? off.filter(x => x !== p) : [...off, p])} /> {NAMES[p]}</label>
               })}
             </div>
             {secret && <p className="ait-warn" role="alert">{secret}이(가) 들어 있어 다른 회사 AI에는 보내지 않습니다. 그 부분을 지우거나 Claude만 골라 주세요.</p>}
             <div className="ait-go">
-              <span className="ait-sub">{who.length > 1 ? `${who.length}곳이 답하고 서로 검토합니다. 1~2분 걸립니다.` : who.length ? '두 곳 이상 고르면 서로 검토합니다.' : '답할 AI를 골라 주세요.'}</span>
+              <span className="ait-sub">{who.length > 1 ? `${who.length}곳이 답하고 서로 검토합니다. 1~2분 걸립니다.` : who.length ? '두 곳 이상 고르면 서로 검토합니다.' : why ?? '답할 AI를 골라 주세요.'}</span>
               <Button type="submit" disabled={busy || going || !who.length || text.trim().length < 2 || !!secret}>{going ? '답하는 중' : '함께 묻기'}</Button>
             </div>
           </form>
@@ -99,10 +103,10 @@ function Member({ m, save, busy }: { m: AiMember; save: (v: { use?: boolean; lim
     <li>
       <span className="ait-name"><b>{NAMES[m.provider]}</b><small>{m.model}</small></span>
       <span className="ait-spent">{m.free ? '무료' : usd(m.spent)}</span>
-      {m.limit === null ? <span className="ait-limit">AI 한도 안</span> : m.free ? <span className="ait-limit">하루 몫 안</span>
+      {resting(m) ? <span className="ait-limit" /> : m.limit === null ? <span className="ait-limit">AI 한도 안</span> : m.free ? <span className="ait-limit">하루 몫 안</span>
         : <label className="ait-limit">한도 $<input inputMode="decimal" aria-label={`${NAMES[m.provider]} 한 달 한도(달러)`} value={limit} disabled={busy} onChange={e => setLimit(e.target.value)} onBlur={put} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} /></label>}
-      {m.ready ? <label className="ait-use"><input type="checkbox" checked={m.use} disabled={busy} onChange={e => void save({ use: e.target.checked })} /> 씀</label> : <Link to="/connect" className="ait-use">연결하기</Link>}
-      {m.error && <span className="ait-warn">{m.error}</span>}
+      {resting(m) ? <span className="ait-use ait-no">쉼</span> : m.ready ? <label className="ait-use"><input type="checkbox" checked={m.use} disabled={busy} onChange={e => void save({ use: e.target.checked })} /> 씀</label> : <Link to="/connect" className="ait-use">연결하기</Link>}
+      {m.error && <span className={resting(m) ? 'ait-why' : 'ait-warn'}>{m.error}</span>}
     </li>
   )
 }
