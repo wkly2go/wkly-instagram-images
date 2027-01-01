@@ -1,4 +1,5 @@
 // 여러 회사 AI 가 함께 답하는 규칙 — 서버 함수 · 화면 · 시험이 같이 쓴다 (2027-01-01 대표 '모든 ai들이 협업할 수 있는 구조를 만들어')
+import { DUTIES, TRACKS, type Assignment } from './roles.ts'
 export type Provider = 'claude' | 'openai' | 'google' | 'meta' | 'xai'
 export type Kind = 'opinion' | 'check' | 'idea'
 export const PROVIDERS: readonly Provider[] = ['claude', 'openai', 'google', 'meta', 'xai']
@@ -10,7 +11,7 @@ export const KINDS: Record<Kind, { label: string; hint: string; ask: string }> =
 }
 export const QUESTION_MAX = 6000
 
-/** 다른 회사 AI 에 보내면 안 되는 내용인지. 걸린 까닭을 돌려준다 (없으면 null) — Claude 만 고르면 물을 수 있다 */
+/** 다른 회사 AI 에 보내면 안 되는 내용인지. 걸린 까닭을 돌려준다 (없으면 null) */
 export function privateIn(text: string): string | null {
   const t = text.normalize('NFKC')
   if (/(?<!\d)\d{6}\s*[-–]?\s*[1-8]\d{6}(?!\d)|주민\s*(등록)?\s*번호|여권\s*번호/.test(t)) return '주민번호나 여권번호'
@@ -42,21 +43,28 @@ const COMMON = [
 const data = (name: string, text: string) => `<${name}>\n${text.replaceAll(`</${name}>`, '')}\n</${name}>`
 
 /** 첫 답: 서로 보지 않고 각자 */
-export const firstAsk = (kind: Kind, question: string) => ({ system: COMMON, prompt: `${KINDS[kind].ask}\n800자 안으로 쓰세요.\n\n${data('자료', question)}` })
+const instructions = (a?: Assignment) => a ? COMMON + '\n' + [
+  '함께 만들 결과는 ' + TRACKS[a.track].goal + '입니다.',
+  '맡은 일은 ' + DUTIES[a.duty].label + '입니다. ' + DUTIES[a.duty].brief,
+  '배정된 관점에서만 답하고 다른 담당자에게 넘길 핵심 조건 한 가지를 끝에 남기세요.',
+].join('\n') : COMMON
+export const firstAsk = (kind: Kind, question: string, assignment?: Assignment) => ({ system: instructions(assignment), prompt: `${KINDS[kind].ask}\n800자 안으로 쓰세요.\n\n${data('자료', question)}` })
 
 /** 둘째: 다른 AI 의 답을 읽고 틀린 곳을 짚는다. 어느 회사인지는 알리지 않는다 (이름을 보고 편들지 않게) */
-export function reviewAsk(question: string, mine: string, others: string[]) {
+export function reviewAsk(question: string, mine: string, others: string[], assignment?: Assignment) {
   const list = others.map((o, i) => `[답 ${String.fromCharCode(65 + i)}]\n${o}`).join('\n\n')
-  return { system: COMMON, prompt: `같은 물음에 다른 AI들이 낸 답입니다. 당신의 답과 견주어 보세요.\n1. 다른 답에서 틀렸거나 근거가 없는 곳\n2. 다른 답이 맞아서 당신 답에서 고칠 곳\n3. 그래서 지금 당신의 결론\n이 차례로 500자 안에 쓰세요. 많은 쪽을 따라가지 말고 근거가 나은 쪽을 고르세요.\n\n${data('자료', question)}\n\n${data('내답', mine)}\n\n${data('다른답', list)}` }
+  return { system: instructions(assignment), prompt: `같은 물음에 다른 AI들이 낸 답입니다. 당신의 답과 견주어 보세요.\n1. 다른 답에서 틀렸거나 근거가 없는 곳\n2. 다른 답이 맞아서 당신 답에서 고칠 곳\n3. 그래서 지금 당신의 결론\n이 차례로 500자 안에 쓰세요. 많은 쪽을 따라가지 말고 근거가 나은 쪽을 고르세요.\n\n${data('자료', question)}\n\n${data('내답', mine)}\n\n${data('다른답', list)}` }
 }
 
-export interface Turn { provider: Provider; model: string; first?: string; second?: string; error?: string }
+export interface Turn { assignment?: Assignment; provider: Provider; model: string; first?: string; second?: string; error?: string }
 export interface Merged { by: Provider; answer: string; agree: string[]; differ: string[]; check: string[] }
 
 /** 마지막: 한 답으로. 갈린 곳을 감추지 않는다 */
 export function mergeAsk(question: string, turns: Turn[]) {
-  const list = turns.filter(t => t.first).map(t => `[${NAMES[t.provider]}]\n처음 답: ${t.first}${t.second ? `\n검토한 뒤: ${t.second}` : ''}`).join('\n\n')
-  return { system: COMMON, prompt: `여러 AI가 같은 물음에 답하고 서로 검토했습니다. 이것을 한 답으로 정리하세요.\n많은 쪽을 따르지 말고 근거가 나은 쪽을 고르세요. 답끼리 갈린 곳은 숨기지 말고 누가 무엇이라고 했는지 적으세요. 아무 답에도 없는 내용을 새로 넣지 마세요.\n아래 모양의 JSON 하나만 쓰세요. 다른 글은 쓰지 마세요.\n{"answer": "한 답, 700자 안, 줄을 바꿀 곳에는 \\n", "agree": ["모두 같은 생각인 것, 세 개까지"], "differ": ["갈린 곳, 세 개까지"], "check": ["사람이 확인할 것, 세 개까지"]}\n\n${data('자료', question)}\n\n${data('답들', list)}` }
+  const track = turns[0]?.assignment?.track
+  const brief = track ? '최종 목표는 ' + TRACKS[track].goal + '입니다. 참여한 역할별 제안을 연결해 추천안과 실행 순서를 answer에 쓰세요. 남은 판단은 check에 넣으세요. 빠진 검토를 완료했다고 말하지 마세요.\n' : ''
+  const list = turns.filter(t => t.first).map(t => `[${NAMES[t.provider]}${t.assignment ? ' · ' + DUTIES[t.assignment.duty].label : ''}]\n처음 답: ${t.first}${t.second ? `\n검토한 뒤: ${t.second}` : ''}`).join('\n\n')
+  return { system: COMMON, prompt: brief + `여러 AI가 같은 물음에 답했습니다. 검토 기록이 있는 경우만 반영하세요. 이것을 한 답으로 정리하세요.\n많은 쪽을 따르지 말고 근거가 나은 쪽을 고르세요. 답끼리 갈린 곳은 숨기지 말고 누가 무엇이라고 했는지 적으세요. 아무 답에도 없는 내용을 새로 넣지 마세요.\n아래 모양의 JSON 하나만 쓰세요. 다른 글은 쓰지 마세요.\n{"answer": "한 답, 700자 안, 줄을 바꿀 곳에는 \\n", "agree": ["모두 같은 생각인 것, 세 개까지"], "differ": ["갈린 곳, 세 개까지"], "check": ["사람이 확인할 것, 세 개까지"]}\n\n${data('자료', question)}\n\n${data('답들', list)}` }
 }
 
 /** 꾸밈 기호를 걷어 낸다 */
