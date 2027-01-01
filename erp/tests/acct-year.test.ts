@@ -7,6 +7,7 @@ import { classify, datedRows, detectKind, dropRepeated, learnFrom, parseBank, se
 import { runSettlement } from '../src/lib/invoiceSettle.ts'
 import { bizRate, insRate, laborCalc, laborOf } from '../src/lib/laborPay.ts'
 import { contractLabel } from '../src/lib/types.ts'
+import { salesRefunds, taxKinds } from '../src/lib/taxKind.ts'
 import type { LedgerEntry, Payment, TaxInvoice } from '../src/lib/types.ts'
 
 let seq = 1
@@ -89,7 +90,7 @@ test('대출로 들어온 돈은 수익이 아니라 차입금 · 차변과 대�
   assert.equal(t.debit, t.credit)
   assert.equal(t.rows.find(r => r.account === '차입금')?.balance, -9_000_000)
   assert.equal(t.rows.find(r => r.account === '차입금')?.group, '부채')
-  assert.equal(t.revenue, 1_000_000)
+  assert.equal(t.revenue, 909_091) // 짝 없는 매출 입금은 부가세를 뺀 금액
   assert.equal(t.rows.find(r => /보통예금/.test(r.account))?.debit, 9_000_000) // 차액 줄은 통장을 건드리지 않음
 })
 
@@ -102,6 +103,46 @@ test('빠진 달을 알려 주고, 12월 중순 뒤까지 있는 통장만 새�
   const s = yearSheets(r, '검토용', '2027-01-01')
   assert.equal(s.length, 9)
   assert.ok(s.every(x => x.rows[0][0] === '검토용'))
+})
+
+const tax = (entry_date: string, counterparty: string, amount: number, over: Partial<LedgerEntry> = {}) => L({ entry_date, counterparty, amount, category: '세금 · 공과금', ...over })
+test('통장에 국세로만 찍힌 세금을 날짜와 금액으로 나눔', () => {
+  const rows = [
+    tax('2026-06-08', '국세_회사', 300_000), tax('2026-06-08', '국세_회사', 100_000), tax('2026-06-08', '서울특징회사', 40_000),
+    tax('2026-10-12', '국세_회사', 200_000),
+    tax('2026-04-24', '국세_회사', 5_000_400), tax('2026-05-19', '국세_회사', 5_000_000), tax('2026-06-22', '국세_회사', 5_000_000),
+    tax('2026-08-31', '국세_회사', 7_000_000), tax('2026-07-21', '서울세외회사', 600_000),
+    tax('2026-03-31', '국세_회사', 900_000, { memo: '법인세 납부' }),
+    tax('2026-05-20', '국세_회사', 5_000_000, { company: 'TW' }),
+  ]
+  const k = taxKinds(rows)
+  assert.deepEqual(rows.map(r => [k.get(r.id)?.kind, k.get(r.id)?.sure]), [
+    ['원천세', true], ['원천세', true], ['원천세', true], ['원천세', false],
+    ['부가세', false], ['부가세', false], ['부가세', false],
+    [null, false], ['세외수입', true], ['법인세', true], [null, false],
+  ])
+  const r = yearReport({ year: 2026, company: 'AR', today: '2027-01-01', ledger: rows, invoices: [], payments: [] })
+  // 부가세 · 법인세 미확인분 가운데 부가세만 비용에서 빠짐
+  assert.ok(!r.expense.some(x => x.amount >= 15_000_000))
+  assert.equal(r.todos.find(t => t.key === 'tax')?.count, 1)
+  assert.match(r.todos.find(t => t.key === 'taxguess')?.detail ?? '', /15,000,400/)
+  const t = trialBalance(r.journal)
+  assert.equal(t.debit, t.credit)
+})
+
+test('받은 매출을 돌려준 돈은 비용이 아니라 매출에서 뺌 · 사람이 정한 분류는 그대로', () => {
+  const came = L({ entry_date: '2026-03-26', direction: '입금', category: '매출 · 용역', counterparty: '(주)고객', amount: 44_000_000 })
+  const back = L({ entry_date: '2026-03-30', counterparty: '주식회사 고객', amount: 22_000_000, needs_review: true })
+  const year = (ledger: LedgerEntry[], invoices: TaxInvoice[] = []) => yearReport({ year: 2026, company: 'AR', today: '2027-01-01', ledger, invoices, payments: [] })
+  const r = year([came, back])
+  assert.deepEqual([r.revenueTotal, r.expenseTotal, r.noEvidence.length], [20_000_000, 0, 0])
+  assert.equal(trialBalance(r.journal).debit, trialBalance(r.journal).credit)
+  assert.equal(year([came, { ...back, needs_review: false }]).expenseTotal, 22_000_000)
+  assert.equal(year([came, { ...back, needs_review: false, category: '돌려준 매출' }]).revenueTotal, 20_000_000)
+  // 그곳에서 산 계산서가 있거나, 받은 것보다 많이 나갔거나, 두 달이 지났으면 짐작하지 않음
+  assert.equal(salesRefunds([came, back], ['고객']).size, 0)
+  assert.equal(salesRefunds([came, { ...back, amount: 50_000_000 }], []).size, 0)
+  assert.equal(salesRefunds([came, { ...back, entry_date: '2026-06-30' }], []).size, 0)
 })
 
 test('다른 회사 자료는 섞이지 않음', () => {
