@@ -133,7 +133,7 @@ function Hub() {
           <Row name="Claude" use="인트라넷이 지금 쓰는 AI입니다" on><Link to="/agents?tab=console" className="btn btn-outline btn-sm">한도 보기</Link></Row>
           {AI_SITES.map(k => {
             const m = ais.data.find(x => x.provider === k.id)
-            return <KeyRow key={k.id} site={k} read={aiKeyOf} save={v => api.connectAi(k.id, v)} on={!!m?.key || !!m?.shared} state={m?.free ? '무료로 연결' : undefined} bad={m?.error ?? undefined} busy={busy} run={run}
+            return <KeyRow key={k.id} site={k} read={t => aiKeyOf(k.id, t)} save={v => api.connectAi(k.id, v)} on={!!m?.key || !!m?.shared} state={m?.free ? '무료로 연결' : undefined} bad={m?.error ?? undefined} busy={busy} run={run}
               also={k.id === 'openai' && !m?.key && !m?.shared ? <Button kind="outline" size="sm" disabled={!!busy} onClick={() => void run('share', async () => { await api.shareAiKey(); return '제작실에 등록한 ChatGPT 열쇠를 함께 씁니다.' })}>{busy === 'share' ? '확인하는 중' : '제작실 열쇠 같이 쓰기'}</Button> : undefined}
               off={m?.key || m?.shared ? () => void dropAi(k.id, k.name) : undefined} />
           })}

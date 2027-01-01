@@ -120,7 +120,7 @@ begin
 end $$;
 
 create or replace function public.ai_team_key_get(p_provider text) returns jsonb language sql stable security definer set search_path to '' as $$
-  select jsonb_build_object('key', (select decrypted_secret from vault.decrypted_secrets where name = private.ai_team_secret(m.provider)), 'shared', m.shared, 'model', m.model, 'use', m.use)
+  select jsonb_build_object('key', (select decrypted_secret from vault.decrypted_secrets where name = private.ai_team_secret(m.provider)), 'shared', m.shared, 'model', m.model, 'use', m.use, 'in_usd', m.in_usd, 'out_usd', m.out_usd)
   from private.ai_team_members m where m.provider = p_provider
 $$;
 

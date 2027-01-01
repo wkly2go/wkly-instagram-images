@@ -5,8 +5,8 @@
 //  · 열쇠는 금고에만. 답 · 기록 · 오류 글에 넣지 않는다
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { ask, askLlama, checkKey, TeamError, type Reply } from './providers.ts'
-import { firstAsk, KINDS, mergeAsk, NAMES, plain, privateIn, PROVIDERS, QUESTION_MAX, readMerged, reviewAsk, type Kind, type Provider, type Turn } from './rules.ts'
+import { ask, askLlama, checkKey, FREE_DONE, TeamError, type Reply } from './providers.ts'
+import { firstAsk, keyFits, KINDS, mergeAsk, NAMES, plain, privateIn, PROVIDERS, QUESTION_MAX, readMerged, reviewAsk, type Kind, type Provider, type Turn } from './rules.ts'
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void }
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
@@ -22,7 +22,7 @@ async function db<T>(fn: string, args: Record<string, unknown> = {}): Promise<T>
   if (error) throw new Error(fn)
   return data as T
 }
-interface Member { key: string | null; shared: boolean; model: string; use: boolean }
+interface Member { key: string | null; shared: boolean; model: string; use: boolean; in_usd: number; out_usd: number }
 /** 제작실 시범에 쓰던 ChatGPT 열쇠는 관리자가 '같이 쓰기'를 누른 때만 */
 const keyOf = (p: Provider, m: Member) => m.key ?? (p === 'openai' && m.shared ? Deno.env.get('WKLY_OPENAI_PILOT_KEY') ?? null : null)
 
@@ -31,7 +31,11 @@ async function askClaude(q: { system: string; prompt: string }, ms: number): Pro
   const s = await sb.rpc('ai_budget_state', { p_source: 'ai-team', p_asked: true })
   const state = s.data as { ok?: boolean; say?: string } | null
   if (s.error || state?.ok !== true) throw new TeamError(state?.say || '한도를 확인하지 못해 부르지 않았습니다.')
-  const { model, use } = await db<Member>('ai_team_key_get', { p_provider: 'claude' })
+  const { model, use, in_usd, out_usd } = await db<Member>('ai_team_key_get', { p_provider: 'claude' })
+  const keep = async (u: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number }) => {
+    const { error } = await sb.rpc('ai_usage_record', { p_source: 'ai-team', p_agent: null, p_model: model, p_input: u.input_tokens ?? 0, p_output: u.output_tokens ?? 0, p_cache_read: u.cache_read_input_tokens ?? 0, p_cache_write: u.cache_creation_input_tokens ?? 0, p_web: 0 })
+    if (error) console.error('ai-team usage', error.message.slice(0, 120))
+  }
   if (!use) throw new TeamError('쓰지 않도록 정해 두었습니다.')
   const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY'), timeout: ms, maxRetries: 0 })
   // deno-lint-ignore no-explicit-any
@@ -42,14 +46,16 @@ async function askClaude(q: { system: string; prompt: string }, ms: number): Pro
     const said = e instanceof Error ? e.message : ''
     if (/credit balance|API usage limits/i.test(said)) { await sb.rpc('ai_console_blocked'); throw new TeamError('이번 달 AI 한도에 닿았습니다.') }
     console.error('ai-team claude', said.slice(0, 200))
+    // 거절(4xx)이 아니면 돈이 나갔을 수 있어, 가장 많이 나올 값으로 적어 한도가 새지 않게
+    const status = (e as { status?: number }).status
+    if (!status || status >= 500) await keep({ input_tokens: Math.ceil((q.system.length + q.prompt.length) * 1.5), output_tokens: MAX })
     throw new TeamError('제때 답이 오지 않았습니다.', 'unknown')
   }
   const u = r.usage ?? {}
-  const kept = await sb.rpc('ai_usage_record', { p_source: 'ai-team', p_agent: null, p_model: model, p_input: u.input_tokens ?? 0, p_output: u.output_tokens ?? 0, p_cache_read: u.cache_read_input_tokens ?? 0, p_cache_write: u.cache_creation_input_tokens ?? 0, p_web: 0 })
-  if (kept.error) console.error('ai-team usage', kept.error.message.slice(0, 120))
+  await keep(u)
   if (r.stop_reason === 'refusal') throw new TeamError('이 물음에는 답하지 않았습니다.')
   const text = r.content.filter((b: { type: string }) => b.type === 'text').map((b: { text: string }) => b.text).join('').trim()
-  return { text, input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cut: r.stop_reason === 'max_tokens', model, usd: Number((kept.data as { usage_usd?: number } | null)?.usage_usd ?? 0) }
+  return { text, input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cut: r.stop_reason === 'max_tokens', model, usd: ((u.input_tokens ?? 0) * Number(in_usd) + (u.output_tokens ?? 0) * Number(out_usd)) / 1e6 }
 }
 
 async function askLlamaOnce(q: { system: string; prompt: string }, ms: number): Promise<Said> {
@@ -60,7 +66,7 @@ async function askLlamaOnce(q: { system: string; prompt: string }, ms: number): 
     const r = await askLlama(t.ticket, { ...q, max: 1500 }, ms)
     await done(true, r)
     return { ...r, model: 'Llama 4 Scout', usd: 0 }
-  } catch (e) { await done(false, undefined, e instanceof TeamError ? e.message : 'error'); throw e }
+  } catch (e) { await done(false, undefined, !(e instanceof TeamError) ? 'error' : e.message === FREE_DONE ? 'daily allocation' : e.message); throw e }
 }
 
 async function askOne(id: string, p: Provider, q: { system: string; prompt: string }, ms: number): Promise<Said> {
@@ -72,17 +78,18 @@ async function askOne(id: string, p: Provider, q: { system: string; prompt: stri
   // 한글은 한 글자가 한 토큰보다 많이 나올 수 있어 넉넉히 잡는다
   const held = await db<{ call?: string; say?: string }>('ai_team_hold', { p_request: id, p_provider: p, p_in: Math.ceil((q.system.length + q.prompt.length) * 1.5), p_out: MAX })
   if (!held.call) throw new TeamError(held.say || '한도를 확인하지 못해 부르지 않았습니다.')
+  let r: Reply, usd: number | null
   try {
-    const r = await ask(p, key, { model: m.model, ...q, max: MAX }, ms)
-    const usd = await db<number | null>('ai_team_done', r.input + r.output > 0 ? { p_call: held.call, p_state: 'done', p_in: r.input, p_out: r.output } : { p_call: held.call, p_state: 'unknown', p_in: 0, p_out: 0 })
-    await sb.rpc('ai_team_problem', { p_provider: p, p_error: '' })
-    return good({ ...r, model: m.model, usd: Number(usd ?? 0) })
+    r = await ask(p, key, { model: m.model, ...q, max: MAX }, ms)
+    usd = await db<number | null>('ai_team_done', r.input + r.output > 0 ? { p_call: held.call, p_state: 'done', p_in: r.input, p_out: r.output } : { p_call: held.call, p_state: 'unknown', p_in: 0, p_out: 0 })
   } catch (e) {
     const known = e instanceof TeamError
     await sb.rpc('ai_team_done', { p_call: held.call, p_state: known ? e.state : 'unknown', p_in: 0, p_out: 0 })
-    if (known && e.state === 'rejected') await sb.rpc('ai_team_problem', { p_provider: p, p_error: e.message })
+    if (known && e.account) await sb.rpc('ai_team_problem', { p_provider: p, p_error: e.message })
     throw e
   }
+  await sb.rpc('ai_team_problem', { p_provider: p, p_error: '' })
+  return good({ ...r, model: m.model, usd: Number(usd ?? 0) })
 }
 const said = (e: unknown) => { if (e instanceof TeamError) return e.message; console.error('ai-team', e instanceof Error ? e.message.slice(0, 120) : 'error'); return '답을 받지 못했습니다.' }
 
@@ -116,7 +123,8 @@ async function work(id: string, kind: Kind, question: string, who: Provider[]) {
     for (const t of good) try {
       const r = await askOne(id, t.provider, q, 45_000)
       usd += r.usd
-      return await end({ status: '완료', merged: readMerged(r.text, t.provider) })
+      const merged = readMerged(r.text, t.provider)
+      if (merged) return await end({ status: '완료', merged })
     } catch (e) { said(e) }
     await end({ status: '실패', error: '답은 받았지만 한 답으로 정리하지 못했습니다. 아래에서 각자의 답을 볼 수 있습니다.' })
   } catch (e) {
@@ -141,7 +149,7 @@ Deno.serve(async req => {
       const shared = b.action === 'share'
       if (!['openai', 'google', 'meta', 'xai'].includes(p) || (shared && p !== 'openai')) return json({ error: '연결할 AI를 골라 주세요.' }, 400)
       const key = shared ? Deno.env.get('WKLY_OPENAI_PILOT_KEY') ?? '' : (b.key ?? '').trim()
-      if (!/^[\x21-\x7e]{20,400}$/.test(key)) return json({ error: shared ? '제작실에 등록한 열쇠가 없습니다.' : '복사한 글이 열쇠가 아닙니다. 다시 복사해 주세요.' }, 400)
+      if (!keyFits(p, key)) return json({ error: shared ? '제작실에 등록한 열쇠가 없습니다.' : '복사한 글이 이 회사의 열쇠가 아닙니다. 다시 복사해 주세요.' }, 400)
       // 맞는 열쇠일 때만 저장해, 잘못 붙여 넣어도 쓰던 열쇠가 남는다
       try { await checkKey(p, key) } catch (e) { return json({ error: said(e) }, 400) }
       await db('ai_team_key_save', { p_provider: p, p_value: shared ? null : key, p_shared: shared })

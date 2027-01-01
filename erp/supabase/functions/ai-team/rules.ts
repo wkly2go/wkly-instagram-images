@@ -14,12 +14,23 @@ export const QUESTION_MAX = 6000
 export function privateIn(text: string): string | null {
   const t = text.normalize('NFKC')
   if (/(?<!\d)\d{6}\s*[-–]?\s*[1-8]\d{6}(?!\d)|주민\s*(등록)?\s*번호|여권\s*번호/.test(t)) return '주민번호나 여권번호'
-  if (/[\w.+-]+@[\w-]+\.[\w.]{2,}|(?<!\d)0\d{1,2}[-. )]?\s?\d{3,4}[-. ]?\d{4}(?!\d)/.test(t)) return '전화번호나 메일 주소'
+  if (/[\w.+-]+@[\w-]+\.[\w.]{2,}|(?:\+\s?82[-. ]?\(?0?\)?\d{1,2}|(?<!\d)0\d{1,2})[-. )]?\s?\d{3,4}[-. ]?\d{4}(?!\d)/.test(t)) return '전화번호나 메일 주소'
   if (/(?:sk-|xai-|AIza|AQ\.|LLM_|sb_secret_|figd_|xox[a-z]-|EAA)[\w.-]{12,}|eyJ[\w-]{10,}\.[\w-]+|비밀번호|비밀\s*키|인증\s*번호/.test(t)) return '열쇠나 비밀번호'
-  if (/계좌\s*번호|통장\s*사본|급여|연봉|실수령|인건비|노무비|손익|매출액|영업이익|이윤율|원가/.test(t)) return '급여나 회사 돈 이야기'
-  if (/(?<![\d,.])\d{1,3}(?:,\d{3}){2,}(?![\d,])|\d[\d,.]*\s*(?:억|만)\s*원/.test(t)) return '금액'
-  if (/사업\s*계획서|투자\s*유치|IR\s*자료|계약서|대외비|내부용/i.test(t)) return '계약이나 사업계획, 투자 자료'
+  // '지급여부' · '지원가능' 같은 낱말 속의 급여 · 원가는 넘어간다
+  if (/계좌\s*번호|통장\s*사본|(?<![취발지수공])급여(?!부)|월급|연봉|실수령|인건비|노무비|손익|매출액|영업\s*이익|순이익|이윤율|수주액|(?<![지공병직회정학대])원가(?!능)/.test(t)) return '급여나 회사 돈 이야기'
+  // '하루 2만 명'처럼 세는 말이 붙으면 금액이 아니다
+  if (/(?<![\d,.])\d{1,3}(?:,\d{3}){2,}(?![\d,])|\d[\d,]{3,}\s*원|\d[\d,.]*\s*[십백천]*\s*(?:조|억|만)(?![가-힣]*\s*(?:명|번|회|개|장|건|뷰|분|평|보|부|병|잔|자|팔로|구독|조회|방문))|\$\s?\d[\d,]{3,}/.test(t)) return '금액'
+  if (/사업\s*계획서|투자\s*유치|IR\s*자료|계약서|계약\s*금|대외비|내부용/i.test(t)) return '계약이나 사업계획, 투자 자료'
   return null
+}
+
+/** 그 회사의 열쇠 모양인지. 다른 회사 열쇠를 엉뚱한 곳에 보내지 않게, 물어보기 전에 거른다 */
+export function keyFits(p: Exclude<Provider, 'claude'>, v: string): boolean {
+  if (!/^[\x21-\x7e]{20,400}$/.test(v)) return false
+  if (p === 'openai') return /^sk-(?!ant-)/.test(v)
+  if (p === 'xai') return v.startsWith('xai-')
+  if (p === 'google') return /^(AIza|AQ\.)/.test(v)
+  return !/^(sk-|xai-|AIza|AQ\.|figd_|xox[a-z]-|EAA|sb_|eyJ|gh[a-z]_|github_|https?:)/.test(v)
 }
 
 const COMMON = [
@@ -45,17 +56,20 @@ export interface Merged { by: Provider; answer: string; agree: string[]; differ:
 /** 마지막: 한 답으로. 갈린 곳을 감추지 않는다 */
 export function mergeAsk(question: string, turns: Turn[]) {
   const list = turns.filter(t => t.first).map(t => `[${NAMES[t.provider]}]\n처음 답: ${t.first}${t.second ? `\n검토한 뒤: ${t.second}` : ''}`).join('\n\n')
-  return { system: COMMON, prompt: `여러 AI가 같은 물음에 답하고 서로 검토했습니다. 이것을 한 답으로 정리하세요.\n많은 쪽을 따르지 말고 근거가 나은 쪽을 고르세요. 답끼리 갈린 곳은 숨기지 말고 누가 무엇이라고 했는지 적으세요. 아무 답에도 없는 내용을 새로 넣지 마세요.\n아래 모양의 JSON 하나만 쓰세요. 다른 글은 쓰지 마세요.\n{"answer": "한 답, 700자 안, 줄바꿈으로 나눔", "agree": ["모두 같은 생각인 것, 세 개까지"], "differ": ["갈린 곳, 세 개까지"], "check": ["사람이 확인할 것, 세 개까지"]}\n\n${data('자료', question)}\n\n${data('답들', list)}` }
+  return { system: COMMON, prompt: `여러 AI가 같은 물음에 답하고 서로 검토했습니다. 이것을 한 답으로 정리하세요.\n많은 쪽을 따르지 말고 근거가 나은 쪽을 고르세요. 답끼리 갈린 곳은 숨기지 말고 누가 무엇이라고 했는지 적으세요. 아무 답에도 없는 내용을 새로 넣지 마세요.\n아래 모양의 JSON 하나만 쓰세요. 다른 글은 쓰지 마세요.\n{"answer": "한 답, 700자 안, 줄을 바꿀 곳에는 \\n", "agree": ["모두 같은 생각인 것, 세 개까지"], "differ": ["갈린 곳, 세 개까지"], "check": ["사람이 확인할 것, 세 개까지"]}\n\n${data('자료', question)}\n\n${data('답들', list)}` }
 }
 
 /** 꾸밈 기호를 걷어 낸다 */
 export const plain = (s: string) => s.replace(/\*\*|__|`{1,3}/g, '').replace(/^#{1,6}\s+/gm, '').replace(/^\s*[*•]\s+/gm, '- ').replace(/\n{3,}/g, '\n\n').trim()
 const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()).slice(0, 3).map(x => plain(x).slice(0, 400)) : [])
-/** 정리한 글 읽기. JSON 이 아니면 글 그대로를 답으로 둔다 */
-export function readMerged(text: string, by: Provider): Merged {
-  try {
-    const v = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as Record<string, unknown>
+/** 정리한 글 읽기. 그냥 글이면 그대로 답으로 두고, JSON 이 깨졌거나 잘렸으면 null (다음 AI 가 다시 정리) */
+export function readMerged(text: string, by: Provider): Merged | null {
+  const raw = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)
+  // 글 안에서 그냥 줄을 바꾼 JSON 도 읽는다
+  for (const s of [raw, raw.replace(/"(?:[^"\\]|\\.)*"/gs, q => q.replace(/\r?\n/g, '\\n').replace(/\t/g, ' '))]) try {
+    const v = JSON.parse(s) as Record<string, unknown>
     if (typeof v.answer === 'string' && v.answer.trim()) return { by, answer: plain(v.answer).slice(0, 4000), agree: list(v.agree), differ: list(v.differ), check: list(v.check) }
   } catch { /* 글로 답한 경우 */ }
+  if (/^\s*(```\w*\s*)?\{/.test(text) || text.includes('"answer"')) return null
   return { by, answer: plain(text).slice(0, 4000), agree: [], differ: [], check: [] }
 }

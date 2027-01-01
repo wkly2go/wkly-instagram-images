@@ -8,15 +8,20 @@ export interface Reply { text: string; input: number; output: number; cut: boole
 /** 화면에 그대로 보여도 되는 까닭. rejected = 돈이 나가지 않은 거절, unknown = 나갔는지 모름 */
 export class TeamError extends Error {
   state: 'rejected' | 'unknown'
-  constructor(message: string, state: 'rejected' | 'unknown' = 'rejected') { super(message); this.state = state }
+  /** 열쇠 · 충전 · 지역처럼 연결 자체의 문제 (한 물음만의 문제가 아님) */
+  account: boolean
+  constructor(message: string, state: 'rejected' | 'unknown' = 'rejected', account = false) { super(message); this.state = state; this.account = account }
 }
 type Keyed = Exclude<Provider, 'claude'>
 const BASE: Record<Exclude<Keyed, 'google'>, string> = { openai: 'https://api.openai.com/v1', xai: 'https://api.x.ai/v1', meta: 'https://api.meta.ai/v1' }
 const GOOGLE = 'https://generativelanguage.googleapis.com/v1beta'
 const head = (p: Keyed, key: string): Record<string, string> => (p === 'google' ? { 'x-goog-api-key': key } : { Authorization: `Bearer ${key}` })
 
+export const FREE_DONE = '오늘 무료 몫을 다 썼습니다. 내일 오전 9시에 다시 됩니다.'
+const ACCOUNT = /location is not supported|unsupported_country|API_KEY_INVALID|invalid_api_key|incorrect api key|insufficient_quota|credit|billing|spend_limit/i
 /** 거절한 까닭을 우리말로. 회사가 준 글은 옮기지 않는다 (열쇠 일부가 섞여 올 수 있음) */
 export function why(status: number, body: string): string {
+  if (/daily free allocation|neurons/i.test(body)) return FREE_DONE
   if (/location is not supported|unsupported_country|region/i.test(body)) return '이 회사가 지금 서버의 지역을 받지 않습니다. 잠시 뒤 다시 해 주세요.'
   if (status === 401 || /API_KEY_INVALID|invalid_api_key|incorrect api key/i.test(body)) return '열쇠가 맞지 않습니다. 새 열쇠로 바꿔 주세요.'
   if (status === 402 || /insufficient_quota|credit|billing|spend_limit/i.test(body)) return '이 회사에 충전한 돈이 없거나 그쪽 한도에 닿았습니다.'
@@ -30,7 +35,7 @@ async function call(url: string, init: RequestInit, ms: number, go: typeof fetch
   let r: Response
   try { r = await go(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(ms) }) } catch { throw new TeamError('제때 답이 오지 않았습니다.', 'unknown') }
   const text = await r.text().catch(() => '')
-  if (!r.ok) throw new TeamError(why(r.status, text), r.status >= 500 ? 'unknown' : 'rejected')
+  if (!r.ok) throw new TeamError(why(r.status, text), r.status >= 500 ? 'unknown' : 'rejected', r.status < 500 && ([401, 402, 403, 404].includes(r.status) || ACCOUNT.test(text)))
   // deno-lint-ignore no-explicit-any
   try { return JSON.parse(text) as any } catch { throw new TeamError('답을 읽지 못했습니다.', 'unknown') }
 }

@@ -1,4 +1,5 @@
 // 외부 연결 화면(/connect)의 목록 — 새로 붙일 곳은 여기에 한 줄
+import { keyFits } from '../../supabase/functions/ai-team/rules.ts'
 /** 주소만으로 로그인 창이 열리는 곳 (각 회사 안내 문서에서 확인한 주소 · 2026-12-25)
  *  Buffer 는 우리 인트라넷의 자동 등록을 받지 않아(운영에서 확인) 여기에 두지 않고 아래 열쇠 한 줄로만 잇는다 */
 export const LOGIN_SITES = [
@@ -26,4 +27,4 @@ export const AI_SITES: { id: AiKeyId; name: string; use: string; page: string; s
   { id: 'xai', name: '그록 (xAI)', use: '유료입니다. 미리 충전해 씁니다', page: 'https://console.x.ai', steps: '충전한 뒤 API Keys에서 새 열쇠를 만들어 복사합니다. 자동 충전은 끕니다.' },
   { id: 'meta', name: '메타 AI', use: '열쇠가 없어도 무료 Llama로 답합니다. 열쇠를 넣으면 유료 Muse로 바뀝니다', page: 'https://dev.meta.ai', steps: '결제 수단을 넣은 뒤 API keys에서 만들어 복사합니다. 메타는 쓴 만큼 카드로 청구되고 그쪽에는 막는 한도가 없습니다.' },
 ]
-export const aiKeyOf = (text: string) => { const v = text.trim(); return /^[\x21-\x7e]{20,400}$/.test(v) && !/^https?:/.test(v) ? v : null }
+export const aiKeyOf = (id: AiKeyId, text: string) => { const v = text.trim(); return keyFits(id, v) ? v : null }
