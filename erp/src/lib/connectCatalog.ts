@@ -1,4 +1,5 @@
 // 외부 연결 화면(/connect)의 목록 — 새로 붙일 곳은 여기에 한 줄
+import { keyFits } from '../../supabase/functions/ai-team/rules.ts'
 /** 주소만으로 로그인 창이 열리는 곳 (각 회사 안내 문서에서 확인한 주소 · 2026-12-25)
  *  Buffer 는 우리 인트라넷의 자동 등록을 받지 않아(운영에서 확인) 여기에 두지 않고 아래 열쇠 한 줄로만 잇는다 */
 export const LOGIN_SITES = [
@@ -17,3 +18,13 @@ export const KEY_SITES: { id: KeyId; name: string; use: string; page: string; st
 ]
 /** 복사한 글에서 열쇠만 (앞뒤 빈칸은 버림). 그 사이트의 열쇠 모양이 아니면 null */
 export const keyOf = (id: KeyId, text: string) => { const v = text.trim(); return KEY_SITES.find(k => k.id === id)!.shape.test(v) ? v : null }
+
+/** AI 회사 — AI 팀·비용 › 함께 묻기에서 씀 (2027-01-01). 열쇠는 서버가 그 회사에 물어 맞을 때만 저장하니 여기서는 엉뚱한 글만 거른다 */
+export type AiKeyId = 'openai' | 'google' | 'meta' | 'xai'
+export const AI_SITES: { id: AiKeyId; name: string; use: string; page: string; steps: string }[] = [
+  { id: 'openai', name: 'ChatGPT (OpenAI)', use: '유료입니다. 5달러부터 충전해 씁니다', page: 'https://platform.openai.com/api-keys', steps: 'Create new secret key를 누르고 권한을 All로 만들어 복사합니다. Limits에서 한 달 한도를 정하고 자동 충전은 끕니다.' },
+  { id: 'google', name: 'Gemini (구글)', use: '카드 없이 무료로 됩니다. 무료로 쓰면 구글이 내용을 학습에 쓸 수 있습니다', page: 'https://aistudio.google.com/api-keys', steps: '구글 AI 스튜디오에서 API 키 만들기를 누르고 복사합니다.' },
+  { id: 'xai', name: '그록 (xAI)', use: '유료입니다. 미리 충전해 씁니다', page: 'https://console.x.ai', steps: '충전한 뒤 API Keys에서 새 열쇠를 만들어 복사합니다. 자동 충전은 끕니다.' },
+  { id: 'meta', name: '메타 AI', use: '열쇠가 없어도 무료 Llama로 답합니다. 열쇠를 넣으면 유료 Muse로 바뀝니다', page: 'https://dev.meta.ai', steps: '결제 수단을 넣은 뒤 API keys에서 만들어 복사합니다. 메타는 쓴 만큼 카드로 청구되고 그쪽에는 막는 한도가 없습니다.' },
+]
+export const aiKeyOf = (id: AiKeyId, text: string) => { const v = text.trim(); return keyFits(id, v) ? v : null }

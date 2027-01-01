@@ -96,7 +96,7 @@ test('a refused Naver login stays marked until the account is connected again', 
 })
 
 test('개인 지메일: 비공개 주소만 받고, 그 기간 일정만 읽는다', async () => {
-  const { appPass, icalOf, keptOf, near, readIcal } = await import('../supabase/functions/my-calendar/gcal.ts')
+  const { addFeed, appPass, icalOf, keptOf, near, readFeeds, readIcal } = await import('../supabase/functions/my-calendar/gcal.ts')
   const url = `https://calendar.google.com/calendar/ical/me%40example.com/private-${'0a'.repeat(16)}/basic.ics`
   assert.deepEqual(icalOf(` ${url}\n`), { url, account: 'me@example.com' })
   for (const bad of ['https://calendar.google.com/calendar/ical/me%40example.com/public/basic.ics', url.replace('calendar.google.com', 'calendar.google.com.evil.kr'), `${url}?x=1`, '1//refresh', '', null]) assert.equal(icalOf(bad), null)
@@ -107,9 +107,28 @@ test('개인 지메일: 비공개 주소만 받고, 그 기간 일정만 읽는�
   const got = icsEvents(ICAL, cut, 'me@example.com', '2027-01-01', '2027-01-31', 'https://calendar.google.com/calendar/r')
   assert.deepEqual(got.map(e => [e.title, e.from, e.time, e.link]), [['치과', '2027-01-05', '10:00', 'https://calendar.google.com/calendar/r'], ['생일', '2027-01-07', null, 'https://calendar.google.com/calendar/r']])
   await assert.rejects(readIcal(url, async () => new Response('no', { status: 404 })), (e: Error) => /바뀌었거나/.test(e.message) && !e.message.includes('private-'))
-  assert.deepEqual(keptOf(JSON.stringify({ feed: url, pass: 'abcdabcdabcdabcd' })), { feed: url, pass: 'abcdabcdabcdabcd' })
-  assert.deepEqual(keptOf(JSON.stringify({ feed: 'https://evil.kr/x.ics' })), { feed: undefined, pass: undefined })
+  assert.deepEqual(keptOf(JSON.stringify({ feed: url, pass: 'abcdabcdabcdabcd' })), { feeds: [url], pass: 'abcdabcdabcdabcd' })
+  assert.deepEqual(keptOf(JSON.stringify({ feed: 'https://evil.kr/x.ics' })), { feeds: [], pass: undefined })
   assert.equal(keptOf('1//refresh'), null)
+  // 다른 캘린더의 주소는 더하고, 같은 캘린더의 새 주소는 바꾼다
+  const family = url.replace('me%40example.com', 'fam%40group.calendar.google.com'), fresh = url.replace('0a0a', '0b0b')
+  assert.deepEqual(addFeed(addFeed([url], family), fresh), [family, fresh])
+  const some = await readFeeds([url, family], t => [t.length], async u => (String(u) === url ? new Response(ics) : new Response('no', { status: 404 })))
+  assert.deepEqual([some.events.length, /바뀌었거나/.test(some.error!)], [1, true])
   assert.equal(appPass('abcd efgh ijkl mnop'), 'abcdefghijklmnop')
   assert.equal(appPass('MyPassw0rd!'), null)
+})
+
+test('개인 지메일: 거절한 초대는 빼고, 못 읽는 일정 하나가 나머지를 가리지 않는다', async () => {
+  const { near } = await import('../supabase/functions/my-calendar/gcal.ts')
+  const ev = (...l: string[]) => ['BEGIN:VEVENT', ...l, 'END:VEVENT', ''].join('\r\n')
+  const cal = (...e: string[]) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${e.join('')}END:VCALENDAR\r\n`
+  const good = ev('UID:a', 'DTSTART:20270105T010000Z', 'DTEND:20270105T020000Z', 'SUMMARY:치과')
+  const titles = (t: string) => icsEvents(ICAL, near(t, '2027-01-01', '2027-01-31'), 'me@example.com', '2027-01-01', '2027-01-31', 'L').map(e => e.title)
+  const who = (stat: string) => ev('UID:b', 'DTSTART:20270106T010000Z', 'DTEND:20270106T020000Z', `ATTENDEE;PARTSTAT=${stat};CN=me:mailto:Me@example.com`, 'SUMMARY:초대')
+  assert.deepEqual(titles(cal(good, who('DECLINED'))), ['치과'])
+  assert.deepEqual(titles(cal(good, who('ACCEPTED'))), ['치과', '초대'])
+  for (const bad of ['RRULE:FREQ=WEEKLY;BYDAY=XX', 'RRULE:FREQ=YEARLY;BYWEEKNO=2;BYMONTHDAY=3', '콜론이 없는 줄']) assert.deepEqual(titles(cal(ev('UID:x', 'DTSTART:20270104T010000Z', 'DTEND:20270104T020000Z', bad, 'SUMMARY:깨진 것'), good)).filter(t => t !== '깨진 것'), ['치과'], bad)
+  // 기간 앞에서 시작해 걸쳐 있는 되풀이와, 끝 대신 길이를 준 일정
+  assert.deepEqual(titles(cal(ev('UID:c', 'DTSTART;VALUE=DATE:20261201', 'DTEND;VALUE=DATE:20261213', 'RRULE:FREQ=WEEKLY;INTERVAL=2;UNTIL=20261229', 'SUMMARY:긴 일'), ev('UID:d', 'DTSTART:20261229T000000Z', 'DURATION:P5D', 'SUMMARY:길이'))).sort(), ['긴 일', '길이'])
 })
