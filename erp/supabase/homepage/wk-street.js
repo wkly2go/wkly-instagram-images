@@ -69,7 +69,7 @@ if(H.classList.contains('wkln-on')&&!Z.__en){Z.__en=1;Z.querySelector('.h').text
 Z.style.zoom=getComputedStyle(F).zoom||1;B=Z.firstChild;var s=parseFloat(Z.style.zoom)||1,y=ink();if(y>-1e8){var y0=y+scrollY;lift(B,function(){return y0-scrollY},g*s,s)}}
 fit(F,function(){return B.getBoundingClientRect().bottom},g*(parseFloat(getComputedStyle(F).zoom)||1))},
 tm=0,RO=null,ask=function(){if(!tm)tm=setTimeout(function(){tm=0;try{run()}catch(e){}},180)},
-go=function(){if(window.ResizeObserver){RO=new ResizeObserver(ask);RO.observe(D.body)}run();[500,1200,2500,4000,6000,9000,14000].forEach(function(t){setTimeout(ask,t)});addEventListener('load',ask);addEventListener('resize',ask)};
+go=function(){if(window.ResizeObserver){RO=new ResizeObserver(home?function(){try{run()}catch(e){}}:ask);RO.observe(D.body)}run();[500,1200,2500,4000,6000,9000,14000].forEach(function(t){setTimeout(ask,t)});addEventListener('load',ask);addEventListener('resize',ask)};
 if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',go);else go()}
 if(!ny||location.pathname!=='/')return;
 var mk=function(c){var e=document.createElement('div');e.className=c;e.setAttribute('role','img');e.setAttribute('aria-label','2027 새해 복 많이 받으세요');return e},
