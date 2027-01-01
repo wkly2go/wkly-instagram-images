@@ -15,7 +15,7 @@ import { Button } from '../ui'
 export function useReadyLine(slots: AutoSlot[], reviews: Review[], today: string, /** 레터는 관리자만 확인할 수 있음 */ boss: boolean) {
   const { api, version } = useApp()
   const ahead = useAsync(() => api.autoSlots(today, addDays(today, 13)), [api, version, today], [] as AutoSlot[])
-  const heads = useAsync(async () => { const [popups, trends, stories] = await Promise.all([api.listPopups(), api.listTrends(), api.listStories()]); return { popups, trends, stories } }, [api, version], null as HomeHeads | null)
+  const heads = useAsync(async () => { const [popups, trends, stories, drafts] = await Promise.all([api.listPopups(), api.listTrends(), api.listStories(), api.listDrafts()]); return { popups, trends, stories, drafts } }, [api, version], null as HomeHeads | null)
   const items = useAsync(() => api.listItemPosts(), [api, version], null as HomePost[] | null)
   const issue = mondayFrom(today), sent = useAsync(() => api.letterSend(issue), [api, version, issue], undefined as Awaited<ReturnType<typeof api.letterSend>> | undefined)
   const mails = useAsync(() => api.listOutreach(), [api, version], [] as Outreach[])

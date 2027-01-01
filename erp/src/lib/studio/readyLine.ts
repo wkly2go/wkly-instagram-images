@@ -5,6 +5,7 @@ import { START } from '../../../supabase/functions/auto-writer/rules.ts'
 import type { Api } from '../api.ts'
 import type { Review } from '../contentReview.ts'
 import type { AutoSlot } from './autoWeekApi.ts'
+import type { Draft } from './draftApi.ts'
 import type { HomePost } from './homePostApi.ts'
 import type { HomeTarget } from './homeSend.ts'
 import { heldItems, itemAt } from './itemPlan.ts'
@@ -15,13 +16,19 @@ import { permitStep } from './permitSend.ts'
 import type { PopupHead } from './popupApi.ts'
 import type { StoryHead } from './storyApi.ts'
 import type { TrendHead } from './trendApi.ts'
+import { lineName } from './weekPlan.ts'
 import { waiting } from './weekTodo.ts'
 
 export interface HomeTodo { key: string; target: HomeTarget; kind: string; title: string; text: string; edit: string }
-export interface HomeHeads { popups: PopupHead[]; trends: TrendHead[]; stories: StoryHead[] }
+export interface HomeHeads { popups: PopupHead[]; trends: TrendHead[]; stories: StoryHead[]; /** 시리즈 편마다 저절로 쓴 홈페이지 글 */ drafts?: Draft[] }
 
 const md = (day: string) => `${Number(day.slice(5, 7))}월 ${Number(day.slice(8, 10))}일`
 const at = (iso: string) => new Date(iso).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+
+/** 바로 확인할 수 있는 시리즈 글 */
+export const postOpen = (d: Draft) => d.kind === 'post' && !!d.doc && (d.status === '확인 대기' || d.status === '확인함')
+/** SNS 편은 확인이 끝났는데 홈페이지 글이 남은 것 */
+export const postLeft = (d: Draft) => postOpen(d) && !!d.slot && ['승인', '올리는 중', '올림'].includes(d.slot.status)
 
 /** 홈페이지에 아직 안 올린 글. 아이템 줄을 아직 못 읽었으면(null) 아이템은 세지 않음 */
 export function homeTodo(heads: HomeHeads, reviews: Pick<Review, 'id' | 'status'>[], itemPosts: HomePost[] | null, today: string): HomeTodo[] {
@@ -33,6 +40,8 @@ export function homeTodo(heads: HomeHeads, reviews: Pick<Review, 'id' | 'status'
     ...heads.popups.filter(p => !p.links.home && !sent(p.home_review_id) && (!p.ends || p.ends >= today)).map(p => ({ key: `home-${p.id}`, target: { kind: 'home' as const, id: p.id }, kind: '팝업 스케줄', title: p.title || '제목 없음', text: [p.region, p.ends && `${md(p.ends)}까지`].filter(Boolean).join(' · '), edit: `/review?m=popup&popup=${p.id}` })),
     ...heads.trends.filter(t => t.publish_on && t.publish_on >= START && !sent(t.home_review_id)).map(t => ({ key: `trend-${t.id}`, target: { kind: 'trend' as const, id: t.id }, kind: '트렌드', title: t.title || '제목 없음', text: `${md(t.publish_on!)} 오전 10시`, edit: `/review?m=trend&trend=${t.id}` })),
     ...heads.stories.filter(s => !sent(s.home_review_id)).map(s => ({ key: `story-${s.id}`, target: { kind: 'story' as const, id: s.id }, kind: '특집기사', title: s.title || '제목 없음', text: [s.series, s.publish_on ? `${md(s.publish_on)} 공개` : ''].filter(Boolean).join(' · '), edit: `/review?m=article&story=${s.id}` })),
+    // SNS 편을 확인할 때 함께 보고 누르는 글이라, 편은 이미 확인했는데 글만 남은 것만 (편이 확인 대기면 그 창에 함께 나옴)
+    ...(heads.drafts ?? []).filter(d => postLeft(d) && !sent(d.home_review_id ?? null)).map(d => ({ key: `post-${d.id}`, target: { kind: 'post' as const, id: d.id }, kind: lineName(d.line, d.form), title: d.title || '제목 없음', text: `${md(d.slot!.day)} ${d.slot!.status === '올림' ? 'SNS 배포완료' : 'SNS 확인함'}`, edit: `/review?m=draft&draft=${d.id}` })),
     ...heads.popups.flatMap(p => { const all = !itemPosts || going(p.item_review_id) ? 0 : openItems(p.items, heldItems(p, queue)).length, n = Math.min(all, ITEMS_MAX); return n ? [{ key: `item-${p.id}`, target: { kind: 'item' as const, id: p.id }, kind: '팝업 아이템', title: p.title || '제목 없음', text: `${all > n ? `${all}건 가운데 먼저 ${n}건` : `사진 ${n}장, 글 ${n}개`}${slot ? ` · ${slot}부터` : ''}`, edit: `/review?m=item&popup=${p.id}` }] : [] }),
   ]
 }
