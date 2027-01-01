@@ -5,6 +5,7 @@ import type { LedgerEntry, Payment, TaxInvoice } from './types'
 import { COMPANIES, companyOfInvoice, type CompanyKey } from './company.ts'
 import { balDelta, lastBalanceRow, sumOf } from './acct.ts'
 import { agingTable, openInvoices } from './acctAging.ts'
+import { REFUND, salesRefunds, taxKinds } from './taxKind.ts'
 import { buildJournal, journalRows, trialBalance, type JournalEntry, type TbRow } from './acctJournal.ts'
 import type { Sheet } from './acctExport.ts'
 
@@ -190,7 +191,7 @@ const OTHER: Record<CompanyKey, { re: RegExp; name: string }> = {
 }
 /** 사람이 '잘못 읽은 줄'이라고 적어 둔 것 (거래가 아님) */
 const MISREAD = /잘못 읽은 줄/
-const EXEMPT = ['인건비', '세금 · 공과금', '이자 · 금융비용', '보험료', '카드대금', '내 통장 이체', '대표 가지급 · 가수', '수수료']
+const EXEMPT = ['인건비', '세금 · 공과금', '이자 · 금융비용', '보험료', '카드대금', '내 통장 이체', '대표 가지급 · 가수', '수수료', REFUND]
 
 export function yearReport(input: { year: number; company: CompanyKey; today: string; ledger: LedgerEntry[]; invoices: TaxInvoice[]; payments: Payment[] }): YearReport {
   const { year, company, today } = input
@@ -235,7 +236,8 @@ export function yearReport(input: { year: number; company: CompanyKey; today: st
 
   const review = ledger.filter(r => r.needs_review)
   const linked = new Set(invoices.flatMap(i => i.ledger_ids ?? []))
-  const noEvidence = ledger.filter(r => r.direction === '출금' && !r.is_transfer && r.method !== '카드' && r.amount > 30_000 && !EXEMPT.includes(r.category) && !(r.evidence ?? '').trim() && !linked.has(r.id))
+  const refunds = salesRefunds(ledger, invoices.filter(i => i.direction === '매입').map(i => i.partner_name))
+  const noEvidence = ledger.filter(r => !refunds.has(r.id) && r.direction === '출금' && !r.is_transfer && r.method !== '카드' && r.amount > 30_000 && !EXEMPT.includes(r.category) && !(r.evidence ?? '').trim() && !linked.has(r.id))
 
   const todos: YearTodo[] = []
   const upto = monthsUntil(year, today)
@@ -253,8 +255,14 @@ export function yearReport(input: { year: number; company: CompanyKey; today: st
     if (upto && (x.last ?? '') < `${need}-01`) todos.push({ key: `inv:${d}`, who: '자료 올리기', title: `홈택스 ${d} 세금계산서 목록`, detail: x.last ? `${Number(x.last.slice(5, 7))}월 ${Number(x.last.slice(8))}일 발행분까지 있습니다. 홈택스에서 그 뒤 목록 엑셀을 받아 올려 주세요.` : '이 해 목록이 하나도 없습니다.' })
   if (review.length) todos.push({ key: 'review', who: '대표 확인', title: '무엇에 쓴 돈인지 정할 줄', detail: "장부 › '회계 자료' 아래 확인 필요 목록에서 분류를 고르면 됩니다.", count: review.length })
   if (noEvidence.length) todos.push({ key: 'evidence', who: '대표 확인', title: '3만 원 넘는데 증빙을 못 찾은 지출', detail: `${sumOf(noEvidence, r => r.amount).toLocaleString('ko-KR')} — 계산서 · 현금영수증을 찾거나, 사람에게 준 돈이면 원천세 신고분인지 확인합니다 (증빙불비 가산세 2%).`, count: noEvidence.length })
-  const tax = ledger.filter(r => r.category === '세금 · 공과금' && r.direction === '출금' && r.method === '계좌' && r.amount >= 100_000)
-  if (tax.length) todos.push({ key: 'tax', who: '대표 확인', title: '통장에서 낸 세금의 종류', detail: `${sumOf(tax, r => r.amount).toLocaleString('ko-KR')} — 부가세 · 원천세 · 법인세는 비용이 아닙니다. 통장에는 '국세'로만 찍혀 지금은 비용에 들어 있으니 납부서로 종류를 알려 주세요.`, count: tax.length })
+  const kinds = taxKinds(ledger)
+  const tax = ledger.filter(r => r.category === '세금 · 공과금' && r.direction === '출금' && r.method === '계좌' && r.amount >= 100_000 && !kinds.get(r.id)?.kind)
+  if (tax.length) todos.push({ key: 'tax', who: '대표 확인', title: '종류를 알 수 없는 세금', detail: `${sumOf(tax, r => r.amount).toLocaleString('ko-KR')} — 날짜와 금액으로 알 수 없어 지금은 비용에 들어 있습니다. 장부의 그 줄 메모에 부가세 · 원천세 · 법인세 가운데 하나를 적으면 나뉩니다.`, count: tax.length })
+  const guessed = ledger.filter(r => kinds.get(r.id)?.kind && !kinds.get(r.id)?.sure)
+  const part = (k: string) => sumOf(guessed.filter(r => kinds.get(r.id)?.kind === k), r => r.amount)
+  if (guessed.length) todos.push({ key: 'taxguess', who: '세무대리인', title: '날짜와 금액으로 나눈 세금', detail: `부가세 ${part('부가세').toLocaleString('ko-KR')} · 원천세 ${part('원천세').toLocaleString('ko-KR')} — 납부서와 맞는지 확인합니다.`, count: guessed.length })
+  const back = ledger.filter(r => refunds.has(r.id))
+  if (back.length) todos.push({ key: 'refund', who: '세무대리인', title: '돌려준 매출', detail: `${sumOf(back, r => r.amount).toLocaleString('ko-KR')} — 받은 매출에서 뺐습니다. 계산서를 고쳐 발행했는지 확인합니다.`, count: back.length })
   if (ownOut || ownIn) todos.push({ key: 'owner', who: '대표 확인', title: '대표와 오간 돈 정리', detail: `나간 돈 ${ownOut.toLocaleString('ko-KR')} · 들어온 돈 ${ownIn.toLocaleString('ko-KR')}. 나간 쪽이 남으면 인정이자(연 4.6%)와 상여 처분 위험이 있습니다.` })
   if (sisOut || sisIn) {
     const net = company === 'AR' ? sisIn - sisOut : sisOut - sisIn

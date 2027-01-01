@@ -122,7 +122,7 @@ const ICONS: Record<TabKey, LucideIcon> = {
   admin: Settings,
 }
 const MAIN_TABS: TabKey[] = ['home', 'my', 'approvals', 'chat', 'projects', 'site']
-const SHORT: Partial<Record<TabKey, string>> = { my: '내 업무', approvals: '보고서', site: '현장', review: '제작실' }
+const SHORT: Partial<Record<TabKey, string>> = { my: '내 업무', approvals: '보고서', site: '현장', review: '제작실', boards: '보드', company: '자료실', design: '설계', ledger: '장부', interviewQuestions: '질문 은행', gov: '지원사업', leads: '연락처' }
 const NAV_SHUT_KEY = 'wkly-side-groups-open'
 export const NAV_GROUPS: { label: string; icon?: LucideIcon; tabs: TabKey[] }[] = [
   { label: '업무', icon: Briefcase, tabs: ['my', 'reportTemplates', 'approvals', 'projects'] },
