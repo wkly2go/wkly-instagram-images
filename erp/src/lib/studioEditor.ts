@@ -21,9 +21,10 @@ export async function studioText(input:Input):Promise<ResponseText> {
   if (typeof data?.after!=='string' || !Number.isFinite(data.usd)) throw new Error('결과를 확인해 주세요.')
   return data
 }
-export async function studioStatement():Promise<Statement> {
+/** 로그인한 본인 권한으로 DB 함수를 부른다 */
+export async function studioRpc<T>(fn:string,args?:Record<string,unknown>):Promise<T> {
   if (!client) throw new Error('로그인이 필요합니다.')
-  const {data,error}=await client.rpc('wkly_grant_status')
-  if(error || !Array.isArray(data?.rows)||!('gptStop' in data)||!('otherStop' in data)) throw new Error('사용량을 가져오지 못했습니다.')
-  return data
+  const {data,error}=await client.rpc(fn,args)
+  if(error) throw new Error(/[가-힣]/.test(error.message)?error.message:'요청을 처리하지 못했습니다.')
+  return data as T
 }
