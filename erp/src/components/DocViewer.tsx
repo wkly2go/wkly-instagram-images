@@ -1,8 +1,9 @@
 // 회사 자료 보기 · 공유 (2026-12-27 대표 '인트라넷에서 볼수 있도록 만들어 보고 필요하면 공유하고 다운받게 하는 시스템')
 //  - 보기: PDF 는 아래로 내려 보고(PdfPages) 사진은 그대로. 공유: 받는 분이 로그인 없이 여는 링크 — 기한이 있고 언제든 끌 수 있다
-import { Suspense, lazy, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState, type HTMLAttributes, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Download, FileText, Link2, Pencil, Trash2, X } from 'lucide-react'
+import type { DocMove } from './DocFolders'
 import { useApp, useAsync } from '../lib/app'
 import { copyText } from '../lib/board'
 import { fileSize, type CompanyDoc } from '../lib/companyApi'
@@ -56,7 +57,7 @@ export function DocViewer({ doc, load, onClose, onShare, onDownload }: { doc: Co
     </div>, document.body)
 }
 
-/** 카드의 첫 장 그림. onView 가 없으면 그림만 (묶음 정리) */
+/** 카드의 첫 장 그림. onView 가 없으면 그림만 (폴더 정리) */
 export function DocCover({ doc, label, onView }: { doc: CompanyDoc; label?: string; onView?: () => void }) {
   const box = useRef<HTMLElement>(null)
   const [seen, setSeen] = useState(false)
@@ -76,23 +77,23 @@ export function DocCover({ doc, label, onView }: { doc: CompanyDoc; label?: stri
 
 /** 자료 카드(모든 자료가 이 모양): 첫 장 그림 · 이름 · 보기 · 공유 · 내려받기. 화면에 들어올 때만 첫 장을 받는다. 그림이 없는 형식은 형식 이름 */
 /** 목록의 표 — 열 자리는 자료실 모든 탭에서 같다 */
-export function DocTable({ children }: { children: ReactNode }) {
+export function DocTable({ children, move }: { children: ReactNode; /** 폴더 옮기기 단추가 하나 더 있는 목록 */ move?: boolean }) {
   return (
-    <div className="doc-list"><table>
+    <div className={`doc-list${move ? ' mv' : ''}`}><table>
       <colgroup><col className="c-name" /><col className="c-cat" /><col className="c-type" /><col className="c-size" /><col className="c-co" /><col className="c-who" /><col className="c-day" /><col className="c-acts" /></colgroup>
       <thead><tr><th>이름</th><th>분류</th><th>형식</th><th className="dl-num">크기</th><th>회사</th><th>올린 사람</th><th className="dl-num">날짜</th><th aria-label="할 수 있는 일" /></tr></thead>
       {children}
     </table></div>
   )
 }
-export interface DocItemProps { doc: CompanyDoc; /** 내려받는 파일이 다르면(효과 버전의 PDF) 그것 */ down?: CompanyDoc; who: string; day: string; openLabel?: string; children?: ReactNode; onView: () => void; onShare?: () => void; onDownload: () => void; onEdit?: () => void; onRemove?: () => void }
+export interface DocItemProps { doc: CompanyDoc; /** 내려받는 파일이 다르면(효과 버전의 PDF) 그것 */ down?: CompanyDoc; who: string; day: string; openLabel?: string; children?: ReactNode; onView: () => void; onShare?: () => void; onDownload: () => void; onEdit?: () => void; onRemove?: () => void; /** 폴더로 옮기기 (components/DocFolders.tsx) */ move?: DocMove }
 /** 목록의 한 줄 (2027-01-01 대표 '카드형태와 목록형태로 볼수 있게') — 카드와 같은 정보 · 같은 단추. 좁은 칸에서는 분류 · 형식 · 회사 · 올린 사람이 이름 아래 한 줄로 내려감 */
-export function DocRow({ doc, down, who, day, openLabel, children, onView, onShare, onDownload, onEdit, onRemove }: DocItemProps) {
+export function DocRow({ doc, down, who, day, openLabel, children, onView, onShare, onDownload, onEdit, onRemove, move }: DocItemProps) {
   const type = isWeb(doc.file_name) ? '효과 버전' : doc.file_name.split('.').pop()?.toUpperCase(), cat = doc.category || doc.kind
   return (
-    <tr>
+    <tr {...(move?.row as HTMLAttributes<HTMLTableRowElement> | undefined)}>
       <td className="dl-name">
-        <div><button type="button" title={openLabel ?? '내려받기'} onClick={onView}>{doc.title}</button>{children}</div>
+        {move?.naming ?? <div>{move?.grip}<button type="button" title={openLabel ?? '내려받기'} onClick={onView}>{doc.title}</button>{children}</div>}
         <span className="dl-meta">{[cat, type, fileSize(doc.file_size), doc.company, who, day].map((x, i) => <span key={i}>{x}</span>)}</span>
         {doc.note && <span className="dl-note" title={doc.note}>{doc.note}</span>}
       </td>
@@ -105,26 +106,28 @@ export function DocRow({ doc, down, who, day, openLabel, children, onView, onSha
       <td className="dl-acts"><div>
         {onShare && <button type="button" className="icon-btn" title="공유 링크" aria-label={`${doc.title} 공유`} onClick={onShare}><Link2 size={15} /></button>}
         <button type="button" className="icon-btn" title={down ? '내려받기 (PDF)' : '내려받기'} aria-label={`${doc.title} 내려받기`} onClick={onDownload}><Download size={15} /></button>
-        {onEdit && <button type="button" className="icon-btn" title="이름 · 분류 고치기" aria-label={`${doc.title} 고치기`} onClick={onEdit}><Pencil size={14} /></button>}
+        {move?.pick}
+        {onEdit && <button type="button" className="icon-btn" title={move ? '이름 바꾸기' : '이름 · 분류 고치기'} aria-label={`${doc.title} ${move ? '이름 바꾸기' : '고치기'}`} onClick={move?.onName ?? onEdit}><Pencil size={14} /></button>}
         {onRemove && <button type="button" className="icon-btn" title="지우기" aria-label={`${doc.title} 지우기`} onClick={onRemove}><Trash2 size={14} /></button>}
       </div></td>
     </tr>
   )
 }
 
-export function DocCard({ doc, down, who, day, openLabel, children, onView, onShare, onDownload, onEdit, onRemove }: DocItemProps) {
+export function DocCard({ doc, down, who, day, openLabel, children, onView, onShare, onDownload, onEdit, onRemove, move }: DocItemProps) {
   const web = isWeb(doc.file_name), ext = doc.file_name.split('.').pop()?.toUpperCase()
   return (
-    <article className="doc-card">
+    <article {...move?.row} className={`doc-card ${move?.row.className ?? ''}`}>
       <DocCover doc={doc} label={`${doc.title} ${openLabel ?? '내려받기'}`} onView={onView} />
       <div className="doc-card-body">
-        <b>{doc.title}</b>
+        {move?.naming ?? <b>{doc.title}</b>}
         <span>{doc.category || doc.kind} · {web ? '효과 버전' : ext} · {fileSize(doc.file_size)}{down && ` · 내려받기 PDF ${fileSize(down.file_size)}`}</span>
         <span>{doc.company} · {who} · {day}</span>
         {doc.note && <p>{doc.note}</p>}
         <div className="doc-card-foot">
           <span className="doc-card-tags">{children}</span>
-          {onEdit && <button type="button" className="icon-btn" title="이름 · 분류 고치기" aria-label={`${doc.title} 고치기`} onClick={onEdit}><Pencil size={14} /></button>}
+          {move?.pick}
+          {onEdit && <button type="button" className="icon-btn" title={move ? '이름 바꾸기' : '이름 · 분류 고치기'} aria-label={`${doc.title} ${move ? '이름 바꾸기' : '고치기'}`} onClick={move?.onName ?? onEdit}><Pencil size={14} /></button>}
           {onRemove && <button type="button" className="icon-btn" title="지우기" aria-label={`${doc.title} 지우기`} onClick={onRemove}><Trash2 size={14} /></button>}
         </div>
         <div className="doc-card-acts">

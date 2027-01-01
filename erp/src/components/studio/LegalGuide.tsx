@@ -21,7 +21,7 @@ export default function LegalGuide() {
     <p className="lg-note"><b>변호사 자문이 아닙니다</b><span>{LEGAL_NOTE}</span></p>
     <div className="lg-two">
       <section><h3>배포 규칙</h3><ul>{LEGAL_RULES.map(x => <li key={x}>{x}</li>)}</ul></section>
-      <section><h3>배포 전에 확인할 것</h3><dl>{CHECKS.map(c => <div key={c.key}><dt>{c.name}</dt><dd>{c.line}</dd></div>)}</dl></section>
+      <section><h3>Claude가 보는 것</h3><dl>{CHECKS.map(c => <div key={c.key}><dt>{c.name}</dt><dd>{c.line}</dd></div>)}</dl></section>
     </div>
     <section>
       <h3>사례로 보는 기준</h3>
