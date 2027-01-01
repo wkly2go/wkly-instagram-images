@@ -308,7 +308,7 @@ g.__Anthropic = Object.assign(class {
   messages = { create: async (p: Rec) => { state.tools.push((p.tools as Rec[] ?? []).map(t => String(t.name))); return final() }, stream: (p: Rec) => { state.tools.push((p.tools as Rec[]).map(t => String(t.name))); return { on() {}, finalMessage: async () => final() } } }
   beta = { messages: this.messages }
 }, { BadRequestError: class extends Error {} })
-const FAKE: Record<string, string> = { 'npm:@anthropic-ai/sdk@0.134.0': 'export default globalThis.__Anthropic', 'npm:@supabase/supabase-js@2.45.4': 'export const createClient = () => globalThis.__sb' }
+const FAKE: Record<string, string> = { 'npm:ical.js@2.2.1': 'export default {}', 'npm:@anthropic-ai/sdk@0.134.0': 'export default globalThis.__Anthropic', 'npm:@supabase/supabase-js@2.45.4': 'export const createClient = () => globalThis.__sb' }
 registerHooks({ resolve: (s, c, next) => (FAKE[s] ? { url: `data:text/javascript,${encodeURIComponent(FAKE[s])}`, shortCircuit: true } : next(s, c)) })
 const realFetch = globalThis.fetch
 globalThis.fetch = (async (u: string | URL | Request) => { if (String(u).startsWith('https://db.test/realtime')) return new Response('{}'); throw new Error(`밖으로 나감: ${u}`) }) as typeof realFetch
