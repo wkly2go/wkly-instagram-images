@@ -12,7 +12,9 @@ export interface Seen { people: 'none' | 'hidden' | 'clear'; who: 'visitor' | 'm
 export interface Flag { kind: 'quote' | 'claim' | 'insult' | 'private' | 'gift'; words: string }
 /** 사진이 어디서 왔는지: 우리 촬영 · 브랜드가 보냄 · 공식 이미지(올린 뒤 허락) · 이용 조건을 확인한 자료 사진 · 대관 업체 · 우리 그래픽 · 모름 */
 export type From = 'own' | 'brand' | 'later' | 'stock' | 'partner' | 'made' | 'unknown'
-export interface Case { kind: string; line: string; text: string; from: From; refused?: string; music: 'house' | 'none' | 'film' | 'unknown'; gift: boolean; /** 릴스: 얼굴 가리기 뒤 사람이나 기계가 다시 확인했는지 */ faces?: 'open' | 'done'; seen: Seen[]; flags: Flag[]; answers: Record<string, boolean> }
+export interface Case { kind: string; line: string; text: string; from: From; refused?: string; music: 'house' | 'none' | 'film' | 'unknown'; gift: boolean; /** 릴스: 얼굴 가리기 뒤 사람이나 기계가 다시 확인했는지 */ faces?: 'open' | 'done'; seen: Seen[]; flags: Flag[]; answers: Record<string, boolean>; /** 찾아서 확인해 둔 근거(app_settings legal_proof) */ proof?: Proof[] }
+/** '국내 첫' 같은 말의 근거: 무엇에 대한(about) 어떤 말(words)을 어디서(by · url) 언제 확인했는지 */
+export interface Proof { about: string; words: string; by: string; url: string; on: string }
 
 const FROM: Record<From, string> = {
   own: '더위클리가 찍은 자료입니다.', brand: '브랜드가 쓰라고 보내 준 사진입니다.', later: '공식 이미지를 원본 그대로 쓰고, 허락은 올린 뒤에 받습니다.',
@@ -25,6 +27,12 @@ export const creditFrom = (p: { credit?: string; url?: string }[]): From =>
 export function byPage(doc: { pages?: unknown; photos?: Record<string, string> }): string[] {
   const pages = Array.isArray(doc.pages) ? doc.pages : [], at = (slot: string) => { const n = pages.findIndex((p) => Array.isArray(p) && p.some((v) => v === slot)); return n < 0 ? pages.length : n }
   return [...new Set(Object.entries(doc.photos ?? {}).map(([slot, id]) => ({ id, n: at(slot) })).sort((a, b) => a.n - b.n).map((x) => x.id))]
+}
+const flat = (v: string) => v.replace(/\s+/g, '').toLowerCase()
+/** 그 말이 근거를 적어 둔 바로 그 대상의 줄에 있을 때만 확인된 것으로 봄(다른 브랜드의 '국내 첫'까지 통과시키지 않게) */
+export const proved = (words: string, text: string, proof: Proof[] = []): Proof | undefined => {
+  const lines = text.split('\n').map(flat).filter((l) => l.includes(flat(words)))
+  return proof.find((p) => p.about && p.words && p.by && /^https:\/\//.test(p.url) && lines.length > 0 && flat(p.words).includes(flat(words)) && lines.every((l) => l.includes(flat(p.about)) && l.includes(flat(p.words))))
 }
 const nth = (n: number[]) => `${n.map((x) => x + 1).join(', ')}번째 ${n.length > 1 ? '그림들' : '그림'}`
 const ofKind = (c: Case, k: Flag['kind']) => c.flags.filter((f) => f.kind === k).map((f) => `'${f.words.slice(0, 40)}'`)
@@ -71,13 +79,14 @@ export function judge(given: Case): Result {
   else if (c.music === 'none') put('sound', 'ok', '배경음악이 없고, 목소리는 직접 만든 것입니다.')
   else put('sound', 'ask', '영상에 든 음악을 쓸 수 있는지 기록이 없습니다.', { id: 'music', q: '이 영상의 음악은 우리가 써도 되는 곡인가요?', no: '음악을 빼거나 우리 곡으로 바꿔야 합니다.' })
 
-  const scan = legalScan(c.text), own = ofKind(c, 'private'), bad = ofKind(c, 'insult'), quote = ofKind(c, 'quote'), claim = ofKind(c, 'claim')
+  const scan = legalScan(c.text), own = ofKind(c, 'private'), bad = ofKind(c, 'insult'), quote = ofKind(c, 'quote'), said = c.flags.filter((f) => f.kind === 'claim').map((f) => ({ f, by: proved(f.words, c.text, c.proof) }))
+  const claim = said.filter((x) => !x.by).map((x) => `'${x.f.words.slice(0, 40)}'`), sure = said.find((x) => x.by)
   if (scan.stop.length) put('text', 'fix', scan.stop[0])
   else if (own.length) put('text', 'fix', `개인 정보로 보이는 글 ${own[0]}이 있습니다. 빼야 합니다.`)
   else if (bad.length) put('text', 'fix', `누군가를 깎아내리는 말로 읽힐 수 있는 글 ${bad[0]}이 있습니다. 고쳐야 합니다.`)
   else if (quote.length) put('text', 'fix', `옮겨 온 말 ${quote[0]} 옆에 어디서 가져왔는지가 없습니다.`)
   else if (claim.length && c.line !== 'interview') put('text', 'fix', `근거가 적혀 있지 않은 말 ${claim[0]}이 있습니다. 근거를 적거나 빼야 합니다.`)
-  else put('text', 'ok', '다른 곳의 글을 옮기지 않았고, 필요한 출처가 있습니다.')
+  else put('text', 'ok', sure ? `'${sure.f.words.slice(0, 40)}'은 ${sure.by!.by}에서 확인한 말입니다.` : '다른 곳의 글을 옮기지 않았고, 필요한 출처가 있습니다.')
 
   const first = c.text.split('\n').map((x) => x.trim()).find(Boolean) ?? '', told = /(협찬|제공)\s*받(았|은|아)|유료\s*광고/
   if ((c.gift || c.answers.gift === true) && !told.test(first)) put('ad', 'fix', '받은 것이 있는데 첫 줄에 적혀 있지 않습니다.')

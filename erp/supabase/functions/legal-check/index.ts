@@ -9,7 +9,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { encodeBase64 } from 'jsr:@std/encoding@1/base64'
 import { captionOf, type SeriesKey, type StudioDoc } from '../../../src/lib/studio/model.ts'
-import { answersOf, byPage, creditFrom, judge, LOOK, MODEL, readSeen, SYSTEM, TOOL, type Case, type Flag, type From, type Result, type Seen } from './rules.ts'
+import { type Proof, answersOf, byPage, creditFrom, judge, LOOK, MODEL, readSeen, SYSTEM, TOOL, type Case, type Flag, type From, type Result, type Seen } from './rules.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -133,9 +133,11 @@ async function look(c: Load, asked: boolean): Promise<{ seen: Seen[]; flags: Fla
   }
   return { seen: keys.map(k => had.get(k) as Seen), flags: (had.get(tkey) ?? []) as Flag[] }
 }
+/** '국내 첫' 같은 말의 확인해 둔 근거(운영 DB 에만 · 브랜드 이름을 저장소에 적지 않음) */
+const proofs = async () => { const v = (await one<{ value: unknown }>('app_settings', 'value', 'key', 'legal_proof'))?.value; return Array.isArray(v) ? v as Proof[] : [] }
 async function check(target: string, c: Load, asked: boolean): Promise<Result> {
   const { pics: _, ...rest } = c, row = await one<{ answers: Record<string, boolean> }>('content_legal_looks', 'answers', 'target', target)
-  const r = judge({ ...rest, ...await look(c, asked), answers: row?.answers ?? {} }), at = new Date().toISOString()
+  const r = judge({ ...rest, ...await look(c, asked), answers: row?.answers ?? {}, proof: await proofs() }), at = new Date().toISOString()
   got(await sb.from('content_legal_looks').upsert({ target, state: r.state, items: r.items, at }))
   return { ...r, at }
 }
@@ -173,7 +175,7 @@ Deno.serve(async req => {
       const c: Load = { kind: b.kind === '뉴스레터' ? '뉴스레터' : '홈페이지', line: '', text: b.text, from: b.later ? 'later' : 'made', music: 'none', gift: false, pics: [] }
       const { pics: _, ...rest } = c
       // 그림은 아직 보지 않았으니 글과 협찬만 알린다
-      const r = judge({ ...rest, ...await look(c, true), answers: {} }), items = r.items.filter(i => i.key === 'text' || i.key === 'ad')
+      const r = judge({ ...rest, ...await look(c, true), answers: {}, proof: await proofs() }), items = r.items.filter(i => i.key === 'text' || i.key === 'ad')
       return json({ state: items.some(i => i.state === 'fix') ? 'fix' : 'ok', items })
     }
     const target = b.target ?? ''

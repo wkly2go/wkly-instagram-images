@@ -44,3 +44,14 @@ test('원고의 사진 출처와 장 순서', () => {
   assert.equal(creditFrom([ours, ours]), 'own'); assert.equal(creditFrom([ours, stock]), 'stock'); assert.equal(creditFrom([ours, { credit: '' }]), 'unknown'); assert.equal(creditFrom([]), 'unknown')
   assert.deepEqual(byPage({ pages: [['search2', 'c2', '표지'], ['tall2', 'c1'], ['end2', '']], photos: { c1: 'b', c2: 'a', c9: 'z' } }), ['a', 'b', 'z'])
 })
+
+test('처음이라는 말은 그 대상의 근거를 적어 둔 것만 통과한다', () => {
+  const proof = [{ about: '가나토이', words: '국내 첫 공식 팝업', by: '운영사 보도자료', url: 'https://example.com/1', on: '2027-01-01' }]
+  const say = (text: string, p = proof) => judge({ ...base, text, flags: [{ kind: 'claim', words: '국내 첫 공식 팝업' }], proof: p }).items.find((i) => i.key === 'text')
+  assert.equal(say('가나토이 국내 첫  공식 팝업 · 사진 더위클리')?.state, 'ok')
+  assert.match(say('가나토이 국내 첫 공식 팝업')!.say, /운영사 보도자료/)
+  assert.equal(say('다라토이 국내 첫 공식 팝업')?.state, 'fix')
+  assert.equal(say('가나토이 국내 첫 공식 팝업\n다라토이 국내 첫 공식 팝업')?.state, 'fix')
+  assert.equal(say('가나토이 국내 첫 공식 팝업', [{ ...proof[0], url: '' }])?.state, 'fix')
+  assert.equal(say('가나토이 국내 첫 공식 팝업', [])?.state, 'fix')
+})
