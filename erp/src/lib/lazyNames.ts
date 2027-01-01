@@ -1,6 +1,7 @@
 // 그 화면이 처음 부를 때 불러오는 통신들의 이름표 (lib/lazyApi.ts · 첫 화면 묶음 한도)
 //  빠진 이름이 있으면 타입 검사가 알려 줌
 import type { ConnectApi } from './connectApi'
+import type { AiTeamApi } from './aiTeamApi'
 import type { FigmaApi } from './figmaApi'
 import type { MailSendApi } from './mailApi'
 import type { FollowApi } from './followApi'
@@ -23,6 +24,7 @@ export const LETTER_NAMES: Names<LetterApi> = { listLetters: 1, letter: 1, lette
 export const BACKLINK_NAMES: Names<BacklinkApi> = { backlinkState: 1, listBacklinks: 1, listBacklinkOutlets: 1, listBacklinkRules: 1, switchBacklinks: 1, writeBacklink: 1, reviseBacklink: 1, saveBacklink: 1, approveBacklink: 1, postBacklink: 1, lookBacklink: 1, dropBacklink: 1, setBacklinkOutlet: 1, addBacklinkRule: 1, setBacklinkRule: 1 }
 export const INDEX_NAMES: Names<SearchIndexApi> = { listIndexPages: 1, indexPage: 1, indexInfo: 1, checkIndexPage: 1, markIndexAsked: 1 }
 export const SEO_DESK_NAMES: Names<SeoDeskApi> = { seoBoard: 1, seoScan: 1, applySeoFix: 1, keepSeoFix: 1, undoSeoFix: 1 }
+export const AI_TEAM_NAMES: Names<AiTeamApi> = { aiMembers: 1, connectAi: 1, shareAiKey: 1, removeAiKey: 1, setAiMember: 1, askAis: 1, listAiAsks: 1, removeAiAsk: 1 }
 export const CONNECT_NAMES: Names<ConnectApi> = { listConnections: 1, startConnection: 1, checkConnection: 1, removeConnection: 1 }
 export const FIGMA_NAMES: Names<FigmaApi> = { figmaStatus: 1, figmaTokenInfo: 1, setFigmaToken: 1, listProjectFigma: 1, listAllFigma: 1, linkFigma: 1, refreshFigma: 1, unlinkFigma: 1, exportFigmaPdf: 1, figmaFrameImages: 1, figmaContent: 1, figmaOutline: 1, figmaContentByUrl: 1, figmaProbe: 1, figmaExportBlob: 1, markFigmaExportDrive: 1 }
 export const MAIL_NAMES: Names<MailSendApi> = { listMailDrafts: 1, listMailOutbox: 1, getMailDraft: 1, saveMailDraft: 1, dropMailDraft: 1, checkMailFiles: 1, mailKnown: 1, sendMail: 1, checkSentMail: 1, mailReplyTo: 1, getMailSigns: 1, saveMailSign: 1, recentMailFiles: 1 }
