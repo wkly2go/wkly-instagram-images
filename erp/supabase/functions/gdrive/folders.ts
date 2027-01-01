@@ -45,7 +45,8 @@ export function importable(code: string, groupYear: number, now: { year: number;
 }
 
 /** 지난번에 본 프로젝트 폴더의 이름(n)과 놓인 자리(s · '' = 묶음 바로 아래, 'NIC' · '완료' · '보류' = 보관 폴더) */
-export interface Seen { n: string; s: string }
+/** t = 그때의 인트라넷 상태 — 인트라넷에서 상태가 바뀌었는지 보는 데 씀 (2027-01-01) */
+export interface Seen { n: string; s: string; t?: string }
 export interface Follow { status?: string; name?: string; ask?: boolean }
 
 /**
@@ -69,3 +70,34 @@ export function followFolder(prev: Seen | undefined, now: Seen, p: { code: strin
   }
   return out
 }
+
+/** 지난 해의 세 묶음을 모아 두는 맨 위 폴더 (2027-01-01 대표 '2026년 자료들은 모두 모아서') */
+export const archiveName = (year: number) => `#${year}_보관`
+/** 연도 묶음이나 지난해 보관 폴더 이름인지 — 맨 위 정리(drive-tidy)가 '자료정리'로 옮기지 않게 */
+export const isYearGroup = (name: string) => /^#((ARTERIOR|WKLY|RESEARCH)_\d{4}|\d{4}_보관)$/.test(name.normalize('NFC').trim())
+
+const kstYear = (at: number) => new Date(at + 9 * 3600_000).getUTCFullYear()
+/** 새 폴더를 만들 연도 묶음: 올해(한국 시간), 연번이 내년 것이면 그 해 */
+export function folderYear(code: string | null, now = Date.now()): number {
+  const m = /^[A-Z]{2}(\d{2})(\d{2})-/.exec(code ?? '')
+  return Math.max(kstYear(now), m ? 2000 + Number(m[1]) : 0)
+}
+
+/** 인트라넷 상태 → 있어야 할 자리 ('' = 묶음 바로 아래) */
+export const placeOf = (status: string) => (status === 'NIC' || status === '완료' || status === '보류' ? status : '')
+/** 보관 폴더 이름 (holdingStatus 의 반대) */
+export const holdingName = (division: string, place: string) => `${division}0000 프로젝트-${place === '보류' ? '진행대기' : place}`
+
+/**
+ * 인트라넷에서 상태를 바꾸면 폴더를 어디로 옮길지 (2027-01-01 대표 '인트라넷과 완벽한 연동') · 옮길 것이 없으면 null
+ *  - 지난번에 본 상태와 달라진 때만 — 처음 본 폴더와 상태가 그대로인 폴더는 옮기지 않음
+ *  - 같은 사이에 사람이 드라이브에서 자리를 옮겼으면 드라이브가 먼저 (followFolder)
+ */
+export function movePlace(prev: Seen | undefined, now: Seen, status: string): string | null {
+  if (!prev?.t || prev.t === status || prev.s !== now.s) return null
+  const want = placeOf(status)
+  return want === now.s ? null : want
+}
+
+/** 해가 바뀌면 새해 묶음으로 옮길 폴더인지: 상태와 자리가 맞고, 완료 · NIC 이 아닌 것 */
+export const rollsOver = (status: string, place: string) => placeOf(status) === place && place !== 'NIC' && place !== '완료'

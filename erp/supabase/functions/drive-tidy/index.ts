@@ -1,7 +1,9 @@
 // 내 드라이브 맨 위 정리 (2026-11-19 대표 지시 '이 폴더를 정리해서 항상 지금과 같은 상태로 유지 · 새로 생기는 파일들을 자료정리 폴더로 이동')
 // 회사 구글 계정(info@) 내 드라이브 맨 위(root)에서, 처음 실행 때 있던 폴더(app_settings drive_root_keep)와 '자료정리' · 프로젝트 폴더 말고
+// (연도 묶음 '#ARTERIOR_2027' 등은 해가 바뀌어 새로 생겨도 그대로 둠 · 2027-01-01)
 // 새로 생긴 파일 · 폴더를 '자료정리' 로 옮긴다. 지우지 않고 옮기기만 함(내용 · 이름 그대로). 10분마다 예약(private.drive_tidy_tick) · x-sync-key = GDRIVE_SYNC_KEY.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4'
+import { isYearGroup } from '../gdrive/folders.ts'
 
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 const FOLDER = 'application/vnd.google-apps.folder'
@@ -72,7 +74,7 @@ Deno.serve(async req => {
     // 방금 만들어져 아직 올라가는 중일 수 있는 것은 2분 기다림
     const fresh = Date.now() - 2 * 60_000
     // 맥이 드라이브에 만드는 숨김 파일(.VolumeIcon · ._ 등)은 다시 생기므로 건드리지 않음
-    const move = items.filter(f => !f.name.startsWith('.') && !keepIds.has(f.id) && !linked.some(u => u.includes(f.id)) && (!f.createdTime || Date.parse(f.createdTime) < fresh)).slice(0, 50)
+    const move = items.filter(f => !f.name.startsWith('.') && !(f.mimeType === FOLDER && isYearGroup(f.name)) && !keepIds.has(f.id) && !linked.some(u => u.includes(f.id)) && (!f.createdTime || Date.parse(f.createdTime) < fresh)).slice(0, 50)
     const moved: { name: string; at: string }[] = []
     const failed: { name: string; error: string }[] = []
     for (const f of move) {

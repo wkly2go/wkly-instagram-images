@@ -42,6 +42,14 @@ export function spread(list, max = LOOK_CLIPS) {
   return list.length <= max ? list : Array.from({ length: max }, (_, i) => list[Math.floor(i * list.length / max)])
 }
 
+/** 촬영본을 찾는 뿌리: 설정에 적힌 것 + 2027년부터 해마다의 취재 자료와 영상 제작 폴더 (해가 바뀌어도 설정을 고치지 않게) */
+export const yearRoots = (roots, year = new Date().getFullYear()) => [...new Set([...roots, ...Array.from({ length: Math.max(0, year - 2026) }, (_, i) => 2027 + i).flatMap(y => [`#WKLY_${y}/01. 취재 자료`, `#WKLY_${y}/03. 영상 제작`])].map(r => r.normalize('NFC')))]
+/** 그 폴더가 있을 수 있는 자리: 내 드라이브 맨 위, 그다음 '#연도_보관' 안 (지난 해 묶음을 옮겨도 전에 적어 둔 주소가 그대로 열리게) */
+export const spotsOf = rel => {
+  const y = /^#[A-Z]+_(\d{4})(\/|$)/.exec(rel)?.[1]
+  return [rel, ...(y ? [`#${y}_보관/${rel}`] : [])].flatMap(r => [r.normalize('NFC'), r.normalize('NFD')])
+}
+
 /** 한 릴스가 읽는 촬영 폴더. ROUTE 는 걷는 순서대로 여러 곳. 허락된 뿌리 밖이면 null */
 export function jobFolders(job, roots) {
   const more = job.look?.series === 'route' && Array.isArray(job.look.folders) ? job.look.folders.map(String) : [], list = (more.length ? more : [job.source_folder]).map(f => f.normalize('NFC'))
