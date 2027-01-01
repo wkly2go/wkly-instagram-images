@@ -41,6 +41,8 @@ const seg=st.querySelector('[data-r=m]'),sn=()=>document.querySelector('#wkv2-sn
 scrollTo({top:0,behavior:'instant'});await new Promise(r=>setTimeout(r,600));
 const ls=[...document.querySelectorAll('a')].filter(e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=90&&r.width>20&&getComputedStyle(e).visibility!='hidden'});o.push('nav links '+ls.length+' hit '+ls.filter(hit).length+' : '+ls.map(e=>e.textContent.trim().slice(0,10)+(hit(e)?'':'(X)')).join('/'));
 return o.join('\\n')})()`))
+    if (js) { await ev(`[...document.querySelectorAll('a,button')].find(e=>/구독하기/.test(e.textContent)&&e.getBoundingClientRect().width>20&&e.getBoundingClientRect().top<90)?.click()`); await wait(1500); await shot(`${w}-modal.png`)
+      console.log('MODAL', await ev(`(()=>{const b=document.querySelector('.wk-sub-dim .wk-sub-box');if(!b)return 'none';const r=b.getBoundingClientRect(),f=[...b.querySelectorAll('input,button,a')].filter(e=>e.offsetWidth);return ['box '+[r.left,r.top,r.right,r.bottom].map(Math.round),'view '+innerWidth+'x'+innerHeight,'scroll '+b.scrollHeight+'/'+b.clientHeight,...f.map(e=>{const q=e.getBoundingClientRect(),x=document.elementFromPoint(q.left+q.width/2,q.top+q.height/2);return e.tagName+' '+(e.textContent||e.type||'').trim().slice(0,12)+' '+(x&&(e.contains(x)||x.contains(e))?'ok':'X')})].join(' | ')})()`)) }
     console.log('errors before/after', before, errs.length, [...new Set(errs)].slice(0, 5))
   }
 } finally { ch.kill() }

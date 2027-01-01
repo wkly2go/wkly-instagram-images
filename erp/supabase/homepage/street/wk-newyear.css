@@ -11,3 +11,6 @@
 #wkv2 #wkv2-stat .wk-nym{--sc:#ffe100!important;background:#ffe100!important;border:1.25px solid #000;border-bottom:0;box-sizing:border-box;padding:12px;margin:0 0 -14px}
 #wkv2 #wkv2-stat .wk-nym::before{content:"";display:block;width:100%;aspect-ratio:var(--wk-nypair-r);background:var(--wk-nypair) center/contain no-repeat}
 @media(min-width:768px) and (max-width:990px){#wkv2 #wkv2-stat .wk-nym::before{aspect-ratio:var(--wk-nyline-r);background-image:var(--wk-nyline)}}
+/* 레터 구독 창(모달) 머리: 팝업 거리 위에 각진 새해 인사 */
+.wk-sub-dim .wk-sub-box::before{height:166px;background:var(--wk-nypair) center 20px/min(calc(100% - 48px),372px) auto no-repeat,#ffe100 var(--wk-street-band) center bottom/auto 84px repeat-x}
+@media(max-height:700px){.wk-sub-dim .wk-sub-box::before{height:88px;background:#ffe100 var(--wk-nypair) center/min(calc(100% - 48px),372px) auto no-repeat}}
