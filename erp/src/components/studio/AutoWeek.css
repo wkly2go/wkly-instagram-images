@@ -157,3 +157,11 @@
   .mk section.n7 li { grid-column: span 4; }
   .mk section.n7 li:nth-child(-n + 4) { grid-column: span 3; }
 }
+
+/* 승인만 남은 것: 종류마다 몇 건인지 (누르면 그것부터) */
+.aw-ready { display: flex; flex-wrap: wrap; gap: 6px; }
+.aw-ready .btn { white-space: nowrap; }
+@media (max-width: 640px) {
+  .aw-ready { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .aw-ready .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
