@@ -8,10 +8,11 @@ import { usd } from '../lib/adminConsole'
 import { KINDS, NAMES, privateIn, progress, PROVIDERS, QUESTION_MAX, type AiAsk, type AiMember, type Kind, type Provider } from '../lib/aiTeam'
 import { dateTimeLabel } from '../lib/date'
 import { Link } from '../lib/router'
+import { StudioMeter } from './StudioMeter'
 import './AiTogether.css'
 
 export function AiTogether() {
-  const { api, toast } = useApp()
+  const { api } = useApp()
   const { busy, run } = useAction()
   const members = useAsync(() => api.aiMembers(), [api], [] as AiMember[])
   const asks = useAsync(() => api.listAiAsks(), [api], [] as AiAsk[])
@@ -28,13 +29,15 @@ export function AiTogether() {
     return () => window.clearInterval(t)
   }, [going, reload])
   const spentAt = asks.data.filter(a => a.done_at).length
+  const recent = asks.data.find(a => a.done_at)?.done_at
   const again = members.reload
-  useEffect(() => { if (spentAt) again() }, [spentAt, again])
+  useEffect(() => { if (spentAt) again() }, [spentAt, recent, again])
 
-  const can = members.data.filter(m => m.ready && m.use).map(m => m.provider)
+  const can = members.data.filter(m => m.free && m.ready && m.use && !m.key && !m.shared && !m.error && ((m.provider === 'openai' && m.model === 'gpt-5.4-mini-2026-03-17' && (m as AiMember & {grant_only?:boolean}).grant_only === true) || (m.provider === 'meta' && m.model === 'Llama 4 Scout'))).map(m => m.provider)
   const who = PROVIDERS.filter(p => can.includes(p) && !off.includes(p))
-  const secret = text && who.some(p => p !== 'claude') ? privateIn(text) : null
+  const secret = text ? privateIn(text) : null
   const go = () => run(async () => {
+    if (!who.length || going || secret || text.trim().length < 2) return
     const id = await api.askAis({ question: text.trim(), kind, providers: who })
     setText(''); setOpen(id); reload()
   })
@@ -44,7 +47,8 @@ export function AiTogether() {
     <div className="ait">
       <div className="ait-left">
         <section className="section" aria-label="함께 묻기">
-          <SectionHead title="함께 묻기" />
+          <SectionHead title="함께 묻기" right={<button type="button" className="link" onClick={() => again()}>참여 상태 새로고침</button>} />
+          <p className="ait-sub">ChatGPT는 콘텐츠 제작소와 같은 지급 크레딧을 씁니다. 한도나 결제 차단 상태를 확인할 수 없으면 요청이 중단됩니다.</p>
           <form className="ait-form" onSubmit={e => { e.preventDefault(); void go() }}>
             <div className="seg" role="group" aria-label="무엇을 맡길지">
               {(Object.keys(KINDS) as Kind[]).map(k => <button key={k} type="button" className={kind === k ? 'active' : ''} aria-pressed={kind === k} onClick={() => setKind(k)}>{KINDS[k].label}</button>)}
@@ -52,27 +56,26 @@ export function AiTogether() {
             <p className="ait-sub">{KINDS[kind].hint}</p>
             <textarea rows={6} maxLength={QUESTION_MAX} value={text} aria-label="물음" placeholder={kind === 'check' ? '검토할 글을 붙여 넣습니다' : '무엇이 궁금한지 적습니다'} onChange={e => setText(e.target.value)} />
             <div className="ait-who" role="group" aria-label="함께 답할 AI">
-              {PROVIDERS.map(p => {
+              {can.map(p => {
                 const m = members.data.find(x => x.provider === p)
-                if (m && !can.includes(p)) return m.ready ? <span key={p} className="ait-no">{NAMES[p]} 꺼 둠</span> : <Link key={p} to="/connect" className="ait-no">{NAMES[p]} 연결하기</Link>
-                return <label key={p}><input type="checkbox" checked={who.includes(p)} disabled={!m} onChange={() => setOff(off.includes(p) ? off.filter(x => x !== p) : [...off, p])} /> {NAMES[p]}</label>
+                return <label key={p}><input type="checkbox" checked={who.includes(p)} disabled={!m} onChange={() => setOff(off.includes(p) ? off.filter(x => x !== p) : [...off, p])} /> {NAMES[p]} {p === 'openai' ? '· 지급 크레딧' : '· 무료'}</label>
               })}
             </div>
-            {secret && <p className="ait-warn" role="alert">{secret}이(가) 들어 있어 다른 회사 AI에는 보내지 않습니다. 그 부분을 지우거나 Claude만 골라 주세요.</p>}
+            {secret && <p className="ait-warn" role="alert">{secret}이(가) 들어 있어 전송할 수 없습니다. 민감한 내용을 지워 주세요.</p>}
             <div className="ait-go">
-              <span className="ait-sub">{who.length > 1 ? `${who.length}곳이 답하고 서로 검토합니다. 1~2분 걸립니다.` : who.length ? '두 곳 이상 고르면 서로 검토합니다.' : '답할 AI를 골라 주세요.'}</span>
+              <span className="ait-sub">{who.length > 1 ? `${who.length}곳이 답하고 서로 검토합니다. 1~2분 걸립니다.` : who.length ? '선택한 한 곳에만 전송합니다.' : '답할 AI를 골라 주세요.'}</span>
               <Button type="submit" disabled={busy || going || !who.length || text.trim().length < 2 || !!secret}>{going ? '답하는 중' : '함께 묻기'}</Button>
             </div>
           </form>
         </section>
 
-        <section className="section" aria-label="AI별 이번 달 사용">
-          <SectionHead title="이번 달 사용" right={<Link to="/connect">열쇠 등록 ›</Link>} />
-          <ul className="ait-members">
-            {members.data.map(m => <Member key={m.provider} m={m} save={async v => { if (await run(() => api.setAiMember(m.provider, v))) { members.reload(); toast(`${NAMES[m.provider]} 설정을 바꿨습니다.`) } }} busy={busy} />)}
-          </ul>
-          <p className="ait-sub">금액은 회사가 정한 값으로 계산한 달러입니다. 한도에 닿으면 그 AI만 쉽니다. 매달 1일 오전 9시에 다시 셉니다.</p>
+        <section className="section" aria-label="협업 참여 상태">
+          <SectionHead title="협업 참여 상태" right={<Link to="/review?s=pair">콘텐츠 제작소 ›</Link>} />
+          {members.data.filter(m => m.provider === 'openai' || m.provider === 'meta').map(m =>
+            <p className="ait-sub" key={m.provider}><b>{NAMES[m.provider]}</b> · {can.includes(m.provider) ? m.provider === 'openai' ? '지급 크레딧 전용' : '무료 사용 가능' : m.error || '참여 중지'}</p>)}
+          <p className="ait-sub">유료 연결은 제외합니다. 다른 AI로 자동 전환하지 않습니다.</p>
         </section>
+        <StudioMeter revision={recent ? Date.parse(recent) : 0} />
 
         {asks.data.length > 1 && <section className="section" aria-label="지난 물음">
           <SectionHead title="지난 물음" count={asks.data.length} />
@@ -88,22 +91,6 @@ export function AiTogether() {
         {asks.error ? <p className="ait-warn">{asks.error}</p> : !shown ? <Empty>아직 물은 것이 없습니다.</Empty> : <Answer a={shown} />}
       </section>
     </div>
-  )
-}
-
-function Member({ m, save, busy }: { m: AiMember; save: (v: { use?: boolean; limit?: number }) => Promise<void>; busy: boolean }) {
-  const [limit, setLimit] = useState(String(m.limit ?? ''))
-  useEffect(() => setLimit(String(m.limit ?? '')), [m.limit])
-  const put = () => { const n = Number(limit); if (limit.trim() && Number.isFinite(n) && n !== m.limit) void save({ limit: n }); else setLimit(String(m.limit ?? '')) }
-  return (
-    <li>
-      <span className="ait-name"><b>{NAMES[m.provider]}</b><small>{m.model}</small></span>
-      <span className="ait-spent">{m.free ? '무료' : usd(m.spent)}</span>
-      {m.limit === null ? <span className="ait-limit">AI 한도 안</span> : m.free ? <span className="ait-limit">하루 몫 안</span>
-        : <label className="ait-limit">한도 $<input inputMode="decimal" aria-label={`${NAMES[m.provider]} 한 달 한도(달러)`} value={limit} disabled={busy} onChange={e => setLimit(e.target.value)} onBlur={put} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} /></label>}
-      {m.ready ? <label className="ait-use"><input type="checkbox" checked={m.use} disabled={busy} onChange={e => void save({ use: e.target.checked })} /> 씀</label> : <Link to="/connect" className="ait-use">연결하기</Link>}
-      {m.error && <span className="ait-warn">{m.error}</span>}
-    </li>
   )
 }
 

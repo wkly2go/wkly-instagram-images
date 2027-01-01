@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 export type Provider = 'chatgpt' | 'claude'
 export type Task = 'draft' | 'check' | 'translate' | 'reel' | 'seo' | 'facts' | 'summary'
 export type ResponseText = {after:string; model:string; input:number; cached:number; output:number; usd:number}
-export type Statement = {until:string;limit:number;reserved:number;rows:{provider:Provider;model:string;ready:boolean;calls:number;usd:number;input:number;cached:number;output:number}[]}
+export type Statement = {checkedUntil:string|null; gptStop:string|null; otherStop:string|null; until:string;limit:number;reserved:number;rows:{provider:Provider;model:string;ready:boolean;calls:number;usd:number;input:number;cached:number;output:number}[]}
 type Input = {ref:string; confirmed:boolean; confirmedFor?:Provider; provider:Provider; task:Task; before:string; instruction:string; prior?:string}
 
 let client: SupabaseClient | undefined
@@ -23,7 +23,7 @@ export async function studioText(input:Input):Promise<ResponseText> {
 }
 export async function studioStatement():Promise<Statement> {
   if (!client) throw new Error('로그인이 필요합니다.')
-  const {data,error}=await client.rpc('wkly_editor_totals')
-  if(error || !Array.isArray(data?.rows)) throw new Error('사용량을 가져오지 못했습니다.')
+  const {data,error}=await client.rpc('wkly_grant_status')
+  if(error || !Array.isArray(data?.rows)||!('gptStop' in data)||!('otherStop' in data)) throw new Error('사용량을 가져오지 못했습니다.')
   return data
 }
