@@ -11,5 +11,5 @@ export default function HomeLine() {
   const { data } = useAsync(async () => { const [posts, pc] = await Promise.all([api.listHomePosts(), api.homeRunner()]); return { posts, pc } }, [api, version], null)
   if (!data) return null
   const n = (...of: string[]) => data.posts.filter(p => of.includes(p.status)).length, wait = n('승인', '올리는 중'), look = n('확인 필요', '실패'), pc = runnerState(data.pc)
-  return <p className="aw-homeline"><b>홈페이지 배포</b><span>{PC[pc]}</span><span>올릴 차례 {wait}건</span>{look > 0 && <span className="aw-late">확인 필요 {look}건</span>}<Link to="/review?m=home">배포 상태 보기</Link>{pc !== 'on' && <Link to="/home-post">PC 준비하기</Link>}</p>
+  return <div className="aw-homeline"><b>홈페이지 배포</b><span>{PC[pc]}</span><span>올릴 차례 {wait}건</span>{look > 0 && <span className="aw-late">확인 필요 {look}건</span>}<Link to="/review?m=home">배포 상태 보기</Link>{pc !== 'on' && <Link to="/home-post">PC 준비하기</Link>}</div>
 }

@@ -42,7 +42,7 @@ export default function HomePart({ s, may, along, onPack, onDone }: { s: AutoSlo
   const edit = found && <Link className="btn btn-outline btn-sm" to={found.edit}>{found.why.length || pack?.block.length ? '글 고치기' : '글 열기'}</Link>
   const why = found?.why.length ? found.why : pack?.block ?? []
   const say = error || bad || (busy ? '홈페이지 글을 모으는 중'
-    : !found ? (s.line === 'trend' ? '아직 원고가 없습니다.' : '아직 글이 없습니다. 콘텐츠가 만들어지면 15분 안에 자료의 문장으로 저절로 씁니다.')
+    : !found ? (s.line === 'trend' ? '아직 원고가 없습니다.' : s.day < '2027-01-01' ? '2027년 1월 1일부터의 편만 홈페이지 글을 저절로 씁니다.' : '아직 글이 없습니다. 콘텐츠가 만들어지면 15분 안에 자료의 문장으로 저절로 씁니다.')
     : found.url ? '홈페이지에 올라간 글입니다.' : found.sent ? '이미 배포로 보낸 글입니다.'
     : ['대기', '쓰는 중'].includes(found.state) ? '글을 쓰는 중입니다.'
     : why.length ? (along ? '채울 것이 남아 SNS만 먼저 나갑니다. 채우면 준비된 건에 다시 나옵니다.' : '채울 것이 남았습니다.')
