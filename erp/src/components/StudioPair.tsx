@@ -60,7 +60,7 @@ export default function StudioPair({reviews}:{reviews:Review[]}) {
  </article>
  return <div className="pair-studio"><div className="pair-wrap">
    <div className="pair-row"><h2>AI 협업</h2><button type="button" disabled={busy} onClick={()=>load('')}>새 작업</button></div>
-   <p className="pair-hint">관리자 시범 운영 · 직접 입력한 초안, 공개 게시물 또는 가상 예제를 사용합니다. ChatGPT는 인트라넷과 지급 크레딧 한도를 공유합니다. 교차 검토를 눌러야 두 번째 AI에 전송합니다. 무료 여부를 확인할 수 없으면 중단하세요. 자동 저장·발행되지 않습니다.</p>
+   <p className="pair-hint">관리자 시범 운영 · 직접 입력한 초안, 공개 게시물 또는 가상 예제를 사용합니다. ChatGPT는 인트라넷과 한도를 공유하며 무료 지급분 다음에 승인한 기존 구매분을 씁니다. 교차 검토를 눌러야 두 번째 AI에 전송합니다. 추가 결제 가능성이 있으면 중단하세요. 자동 저장·발행되지 않습니다.</p>
    <div className="pair-grid">
     <div className="pair-col">
       <div className="pair-row"><b>자료 준비</b><div className="pair-actions"><button type="button" disabled={busy||manual} onClick={()=>load('manual')}>초안 직접 입력</button><button type="button" disabled={busy} onClick={()=>load('example')}>가상 예제 불러오기</button></div></div>

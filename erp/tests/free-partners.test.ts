@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { nanoMode, prepareNano, addNanoReview, partnerProblem, partnerPrompt, partners, runNano, withContribution, type BrowserModels } from '../src/lib/freePartners.ts'
-import { separateBalance } from '../src/lib/grantCheck.ts'
+import { separateBalance, creditApproved, grantComparison, compare, dollars } from '../src/lib/grantCheck.ts'
 
 test('잔액은 최초 지급액과 구매분을 섞지 않고 센트 단위로 비교한다', () => {
   assert.equal(separateBalance(0.1, 0.2, 0.3), true)
@@ -72,4 +72,25 @@ test('기기 모델을 준비할 때 원문을 쓰지 않고, 준비된 뒤 Grok
   }
   await assert.rejects(addNanoReview(browser,'행사 안내','xai','급 여를 알려 주세요',3000,ctrl.signal))
   assert.equal(prompts.length,2)
+})
+
+test('GPT만 이미 구매한 잔액을 별도 동의 후 사용할 수 있다', () => {
+  for (const raw of ['-3.00', '−5.05', '(2.00)']) assert.equal(dollars(raw),'')
+  const proof = { autoOff:true, noBilling:true, existing:true, newGrant:false }
+  assert.equal(creditApproved('chatgpt', 12.02, 0.19, 12.21, proof), true)
+  assert.equal(creditApproved('chatgpt', 0, 12, 12, proof), true)
+  assert.equal(creditApproved('claude', 12.02, 0.19, 12.21, proof), false)
+  assert.equal(creditApproved('claude', 12.02, 0, 12.02, {...proof,existing:false}), true)
+  for (const key of ['autoOff','noBilling','existing']) {
+    assert.equal(creditApproved('chatgpt', 12, 4, 16, {...proof, [key]:false}), false)
+  }
+  assert.equal(creditApproved('chatgpt', 12, 4, 15, proof), false)
+  assert.equal(creditApproved('chatgpt', 12, null, 12, proof), false)
+})
+test('GPT의 구매분을 새 무료 지급분으로 간주하지 않는다', () => {
+  const prev={balance:12.21,prepaid:0.19,used:0.02,at:null,until:null,by:null,open:0}
+  assert.equal(grantComparison(prev)?.balance,12.02)
+  assert.equal(compare(12.03,grantComparison(prev)).more,true)
+  assert.equal(compare(12,grantComparison(prev)).more,false)
+  assert.equal(prev.balance,12.21)
 })

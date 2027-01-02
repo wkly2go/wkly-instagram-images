@@ -1,8 +1,10 @@
 // 업무 › 경영 계획 (2027-01-02 대표 '실시간 사업계획 스케줄 성과표 … 년간 월간 주간단위로 구분' · '위치와 권한 확정')
 //  1단계: 연간 · 월간 · 주간으로 프로젝트 · 업무 · 지원사업 · 세무 일정. 읽기만 하고, 고치는 것은 줄을 눌러 그 화면에서.
-//  금액은 없음. 지원사업과 세무는 서버가 관리자에게만 주므로 팀원이면 부르지 않음. 계산은 lib/planBoard.ts (AI 없음)
+//  2단계(같은 날 '2단계 시작'): 매출 달성 · 수금 예정 · 계획 항목은 components/PlanMoney.tsx. 금액은 관리자에게만 서버가 줌(팀원은 달성 비율만)
+//  지원사업과 세무는 서버가 관리자에게만 주므로 팀원이면 부르지 않음. 계산은 lib/planBoard.ts (AI 없음)
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { CashCard, GoalForm, ItemForm, ItemsCard, MoneyCard, RateCard } from '../components/PlanMoney'
 import { Shell } from '../components/Shell'
 import { Badge, Empty, Loading, SectionHead } from '../components/ui'
 import { useApp } from '../lib/app'
@@ -10,6 +12,7 @@ import { friendlyError } from '../lib/api'
 import { TAX_KIND_LABEL } from '../lib/acct'
 import { shortDate, timeLabel, todayKey, weekday } from '../lib/date'
 import { PLAN_KINDS, forDiv, planChecks, planEvents, planGrid, planKpis, planMove, planRange, planRows, planTitle, yearRows, type PlanData, type PlanDiv, type PlanEvent, type PlanKind, type PlanRow, type PlanView } from '../lib/planBoard'
+import type { PlanGoals, PlanMoney, PlanRates } from '../lib/planMoney'
 import { Link, useRouter } from '../lib/router'
 import { DIVISIONS } from '../lib/types'
 import { createVisiblePoller } from '../lib/visiblePolling'
@@ -17,10 +20,10 @@ import './PlanBoard.css'
 
 const VIEWS: [PlanView, string][] = [['year', '연간'], ['month', '월간'], ['week', '주간']]
 const DIVS: [PlanDiv | null, string][] = [[null, '전체'], ['TW', '더위클리'], ['AR', '아트리어'], ['RS', '공통']]
-const SHORT: Record<PlanKind, string> = { end: '마감', start: '시작', task: '업무', gov: '지원', tax: '세무' }
+const SHORT: Record<PlanKind, string> = { end: '마감', start: '시작', task: '업무', gov: '지원', tax: '세무', item: '계획' }
 const divName = (d: PlanDiv) => (d === 'RS' ? '공통' : DIVISIONS[d].label)
 const EVERY = 60_000
-type Got = PlanData & { at: string; miss: string[] }
+type Got = PlanData & { money: PlanMoney | null; goals: PlanGoals | null; rates: PlanRates | null; at: string; miss: string[] }
 
 export default function PlanBoard() {
   const { api, me, version, profiles } = useApp()
@@ -36,6 +39,7 @@ export default function PlanBoard() {
     navigate(`/plan?v=${to.v ?? view}${d === today ? '' : `&d=${d}`}${c ? `&c=${c}` : ''}`, { replace: true })
   }
 
+  const here = `/plan?v=${view}${day === today ? '' : `&d=${day}`}${div ? `&c=${div}` : ''}`, close = () => navigate(here, { replace: true })
   const [from, to] = planRange(view, day)
   const [data, setData] = useState<Got | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -45,8 +49,9 @@ export default function PlanBoard() {
     const p = createVisiblePoller<Got>({
       load: async () => {
         const miss: string[] = [], soft = <T,>(name: string, job: Promise<T> | null) => (job ? job.catch(() => { miss.push(name); return null }) : Promise.resolve(null))
-        const [projects, tasks, gov, tax] = await Promise.all([api.listProjects(), api.listTasks(), soft('지원사업', admin ? api.listGovPlan() : null), soft('세무 일정', admin ? api.acctTaxCalendar(from < today ? from : `${today.slice(0, 4)}-01-01`, to) : null)])
-        return { projects, tasks, gov, tax, miss, at: new Date().toISOString() }
+        const year = Number(from.slice(0, 4)) + (view === 'week' && from.slice(0, 4) !== to.slice(0, 4) ? 1 : 0)
+        const [projects, tasks, gov, tax, items, money, goals, rates] = await Promise.all([api.listProjects(), api.listTasks(), soft('지원사업', admin ? api.listGovPlan() : null), soft('세무 일정', admin ? api.acctTaxCalendar(from < today ? from : `${today.slice(0, 4)}-01-01`, to) : null), soft('계획 항목', api.listPlanItems()), soft('매출', admin ? api.planMoney(year) : null), soft('매출 목표', admin ? api.planGoals(year) : null), soft('달성률', admin ? null : api.planRates(year))])
+        return { projects, tasks, gov, tax, items, money, goals, rates, miss, at: new Date().toISOString() }
       },
       onValue: v => { setData(v); setError(null) },
       onError: e => setError(friendlyError(e)),
@@ -57,15 +62,18 @@ export default function PlanBoard() {
     document.addEventListener('visibilitychange', seen)
     p.setEnabled(true)
     return () => { p.stop(); poll.current = null; document.removeEventListener('visibilitychange', seen) }
-  }, [api, admin, from, to, today])
+  }, [api, admin, from, to, today, view])
   const first = useRef(version)
   useEffect(() => { if (first.current !== version) { first.current = version; void poll.current?.refresh(true) } }, [version])
 
   const mine = useMemo(() => data && forDiv(data, div), [data, div])
-  const events = useMemo(() => (mine ? planEvents(mine, from, to, today, (k, t) => TAX_KIND_LABEL[k] ?? t) : []), [mine, from, to, today])
+  const events = useMemo(() => (mine ? planEvents(mine, from, to, today, (k, t) => TAX_KIND_LABEL[k] ?? t).map(e => (e.kind === 'item' ? { ...e, to: `${here}&item=${e.key.slice(1)}` } : e)) : []), [mine, from, to, today, here])
   const k = mine && planKpis(mine, from, to, today)
   const nameOf = (id: string | null) => (id && profiles.find(p => p.id === id)?.name) || '없음'
   const span = view === 'year' ? '올해' : view === 'month' ? '이 달' : '이 주'
+  const open = query.get('item'), item = open ? data?.items?.find(i => i.id === open) : undefined
+  const money = admin && div !== 'RS' && data ? <MoneyCard money={data.money} goals={data.goals} div={div} view={view} day={day} today={today} onGoals={() => navigate(`${here}&goals=1`)} /> : null
+  const cash = admin && data?.money ? <CashCard money={data.money} div={div === 'RS' ? null : div} from={from} to={to} today={today} span={span} /> : null
   const unknown = <b className="off">확인 안 됨</b>
 
   return (
@@ -96,20 +104,28 @@ export default function PlanBoard() {
             {(today < from || today > to) && <button type="button" className="btn btn-outline btn-sm" onClick={() => go({ d: today })}>오늘로</button>}
           </div>
 
+          {view !== 'week' && money}
+          {!admin && data?.rates && view === 'year' && <RateCard rates={data.rates} div={div} />}
           {view === 'year' && <>
             <Year events={events} admin={admin} year={from.slice(0, 4)} today={today} onMonth={m => go({ v: 'month', d: `${from.slice(0, 4)}-${String(m).padStart(2, '0')}-01` })} />
+            <ItemsCard items={mine.items ?? null} here={here} admin={admin} today={today} nameOf={nameOf} />
+            {cash}
             <Bars rows={planRows(mine, from.slice(0, 4))} year={from.slice(0, 4)} today={today} nameOf={nameOf} />
             <Checks data={mine} today={today} />
           </>}
           {view === 'month' && <Month key={from} day={day} events={events} today={today} nameOf={nameOf} />}
+          {view === 'month' && cash}
           {view === 'week' && <div className="plan-two">
             <div className="plan-col">
               <section className="plan-card"><SectionHead title="이 주 일정" count={events.length} /><List events={events} today={today} nameOf={nameOf} /></section>
+              {cash}
               <Checks data={mine} today={today} />
             </div>
             <Progress rows={planRows(mine, from.slice(0, 4))} today={today} nameOf={nameOf} />
           </div>}
         </>}
+        {data && (open === 'new' ? admin : !!item) && <ItemForm key={open} item={item ?? null} admin={admin} mine={item?.owner_id === me.id} onClose={close} />}
+        {admin && data?.goals && query.get('goals') && <GoalForm year={Number(day.slice(0, 4))} goals={data.goals} onClose={close} />}
       </div>
     </Shell>
   )
@@ -117,7 +133,7 @@ export default function PlanBoard() {
 
 /** 구분 × 열두 달 건수 · 누르면 그 달로 */
 function Year({ events, admin, year, today, onMonth }: { events: PlanEvent[]; admin: boolean; year: string; today: string; onMonth: (m: number) => void }) {
-  const rows = yearRows(events, admin ? ['start', 'end', 'task', 'gov', 'tax'] : ['start', 'end', 'task'])
+  const rows = yearRows(events, admin ? ['start', 'end', 'task', 'item', 'gov', 'tax'] : ['start', 'end', 'task', 'item'])
   const now = today.startsWith(year) ? Number(today.slice(5, 7)) : 0
   return (
     <section className="plan-card" aria-label="연간 일정">
@@ -209,7 +225,7 @@ function Checks({ data, today }: { data: PlanData; today: string }) {
   const list = planChecks(data, today)
   return (
     <section className="plan-card"><SectionHead title="확인할 것" count={list.length} />
-      {!list.length ? <Empty>빠진 마감일과 담당이 없습니다.</Empty> : <ul className="plan-checks">{list.map(c => <li key={c.key}><Link to={c.to}><span>{c.text}</span><b className={c.key === 'late' || c.key === 'tax' ? 'late' : undefined}>{c.n}건</b></Link></li>)}</ul>}
+      {!list.length ? <Empty>빠진 마감일과 담당이 없습니다.</Empty> : <ul className="plan-checks">{list.map(c => <li key={c.key}><Link to={c.to}><span>{c.text}</span><b className={['late', 'tax', 'item', 'blocked'].includes(c.key) ? 'late' : undefined}>{c.n}건</b></Link></li>)}</ul>}
     </section>
   )
 }

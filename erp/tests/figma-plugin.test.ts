@@ -4,18 +4,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { applyOps } from '../figma-plugin/write.ts'
-import { FigmaSide } from '../figma-plugin/bridge.ts'
-import { Fake, fakeFigma, samplePage } from './fake-figma.ts'
-import { BridgeSession, type BridgeHost } from '../src/lib/figmaBridgeBoard.ts'
-import { bridgeTopic, gatherer, newBridgeCode, noText, packets, pairText, readPair } from '../src/lib/figmaBridge.ts'
-import { figmaToSkeleton } from '../src/lib/figmaToBoard.ts'
-import { linkPrefix, safeNode, type FigmaLink, type LEl } from '../src/lib/figmaLink.ts'
+import { Fake } from './fake-figma.ts'
+import { closeTables, setup, table, wait } from './figma-table.ts'
+import { bridgeTopic, gatherer, newBridgeCode, noText, packets, pairText, PLUGIN_V, readPair, turnBridge } from '../src/lib/figmaBridge.ts'
+import { type FigmaLink, type LEl } from '../src/lib/figmaLink.ts'
+import { openBridgeRoom } from '../src/lib/figmaBridgeRoom.ts'
 import { makePlugin } from '../scripts/build-figma-plugin.mjs'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const ALL = new Set(['1:2', '1:10'])
-const wait = (ms = 0) => new Promise(r => setTimeout(r, ms))
-const setup = () => { const page = samplePage(), f = fakeFigma(page); return { page, f, n: (id: string) => page.findOne(x => x.id === id)! } }
 
 test('짝 번호: 만든 것만 읽고, 방 이름은 번호를 알아야 나옴', () => {
   const c = newBridgeCode()
@@ -80,7 +77,7 @@ test('건드리지 않는 것: 잠금 · 자동 배치 · 컴포넌트 안 · �
   const move = { t: 'set', el: 'e', id: '1:5', frame: '1:2', x: 400 }
   card.locked = true; assert.equal(await why(move), 'lock'); card.locked = false
   card.layoutMode = 'VERTICAL'; assert.equal(await why(move), 'auto'); assert.equal(await why({ ...move, x: undefined, w: 30 }), 'auto'); card.layoutMode = 'NONE'
-  card.rotation = 10; assert.equal(await why(move), 'turn'); card.rotation = 0
+  n('1:2').rotation = 10; assert.equal(await why(move), 'turn'); n('1:2').rotation = 0
   n('1:4').st = n('1:4').st.map((s: any) => ({ ...s, fontName: { family: '없는글꼴', style: 'Regular' } })); assert.equal(await why({ t: 'set', el: 'e', id: '1:4', frame: '1:2', text: '새 글' }), 'font')
   assert.equal(await why({ t: 'set', el: 'e', id: '1:11', frame: '1:10', text: '새 글' }), 'gone')
   // 다른 프레임의 것이라고 속여도 안 됨
@@ -91,34 +88,8 @@ test('건드리지 않는 것: 잠금 · 자동 배치 · 컴포넌트 안 · �
   assert.match(noText([{ el: 'a', why: 'lock' }, { el: 'b', why: 'lock' }]), /잠가 둔 것 2개/)
 })
 
-// ── 한 바퀴: 보드(BridgeSession) ↔ 플러그인(FigmaSide) ──
-const open = new Set<() => void>()
-test.afterEach(() => { for (const f of open) f(); open.clear() })
-function table(o: { first?: (els: LEl[]) => void } = {}) {
-  const { page, f, n } = setup()
-  const link = { stamp: 'L1test00', key: f.fileKey!, title: '시험 파일', page: '연결 시험', nodes: [], ox: 0, oy: 0 } as unknown as FigmaLink
-  const P = linkPrefix(link.stamp)
-  let els: LEl[] = [], free = true
-  const said: string[] = []
-  let hearBoard: (from: string, m: any) => void = () => {}
-  const side = new FigmaSide(f, m => queueMicrotask(() => hearBoard('plug', JSON.parse(JSON.stringify(m)))))
-  const convert = (sk: Record<string, any>[]): LEl[] => {
-    const home = new Map<string, string>()
-    for (const s of sk) if (s.type === 'frame') for (const c of s.children) home.set(c, s.id)
-    return sk.map(s => ({ version: 1, versionNonce: 1, isDeleted: false, frameId: home.get(s.id) ?? null, textAlign: 'left', ...s, width: s.width ?? String(s.text ?? '').length * (s.fontSize ?? 1) * 0.6, height: s.height ?? (s.fontSize ?? 1) * 1.2, customData: s.customData ?? null }) as LEl)
-  }
-  const hits = { n: 0 }
-  const host: BridgeHost = {
-    me: 'board', link: () => link, elements: () => els, hasFile: () => true, addFiles() {}, convert, free: () => free, focus: () => true, changed() {}, applied() { hits.n++ },
-    apply(next) { els = [...next]; s.touched() }, frames(x) { link.nodes = x as any }, say: t => said.push(t),
-  }
-  const s = new BridgeSession(host, on => { hearBoard = on; return { send: (_to, m: any) => { if (m.t !== 'here' && m.t !== 'bye') queueMicrotask(() => void side.hear(JSON.parse(JSON.stringify(m)))) }, close() {} } })
-  const id = (raw: string) => P + safeNode(raw), get = (raw: string) => els.find(e => e.id === id(raw))!
-  const edit = (i: string, p: Partial<LEl>) => { els = els.map(e => (e.id === i ? { ...e, ...p, version: e.version + 1 } : e)); s.touched() }
-  open.add(() => { s.close(); side.stop() })
-  return { hits, page, f, n, side, s, said, id, get, edit, els: () => els, add: (e: LEl) => { els = [...els, e]; s.touched() }, setFree: (v: boolean) => { free = v },
-    start: async () => { hearBoard('plug', { t: 'hi', name: '보아', lead: 'board' }); await wait(20); if (o.first) { o.first(els) } }, stop: () => { s.close(); side.stop() } }
-}
+// ── 한 바퀴: 보드(BridgeSession) ↔ 플러그인(FigmaSide) — 가짜 판은 tests/figma-table.ts ──
+test.afterEach(closeTables)
 test('한 바퀴: 처음에는 피그마 모습을 그대로 받고 피그마에는 아무것도 쓰지 않음', async () => {
   const b = table(); await b.start(); await wait(350)
   assert.equal(b.s.status.live && b.s.status.lead, true); assert.equal(b.s.status.who, '보아')
@@ -254,4 +225,61 @@ test('한 바퀴: 차이를 본 뒤 또 고친 것은 덮지 않음', async () =
   b.setFree(false); b.edit(b.id('1:6'), { text: '또 고침' })
   b.s.pull(items, new Set(items.map(i => i.id))); await wait(100)
   assert.equal(b.get('1:6').text, '또 고침')
+})
+
+// ── 모서리 · 사진 · 창 닫힘 · 짝 번호 (2027-01-02) ──
+const shape = (b: ReturnType<typeof table>, id: string, o: Record<string, unknown>) => ({ ...b.get('1:5'), id, x: b.get('1:5').x + 200, customData: null, groupIds: [], roundness: null, ...o }) as unknown as LEl
+test('모서리: 둥글게 한 것도, 다시 0 으로 한 것도 피그마로 가고 · 피그마에서 바꾼 것도 보드로', async () => {
+  const b = table(); await b.start()
+  for (const [value, want] of [[24, 24], [0, 0]] as const) {
+    b.edit(b.id('1:5'), { roundness: value ? { type: 3, value } : null } as never); await wait(700)
+    assert.equal(b.n('1:5').cornerRadius, want)
+  }
+  b.n('1:5').cornerRadius = 16; b.f.poke(b.n('1:5'), ['cornerRadius']); await wait(300)
+  assert.deepEqual((b.get('1:5') as any).roundness, { type: 3, value: 16 })
+  const v = b.get('1:5').version; await wait(500); assert.equal(b.get('1:5').version, v, '되울리지 않음')
+  b.stop()
+})
+test('사진: 보드에 새로 넣은 것이 피그마에 하나 생기고, 바꾸면 같은 자리의 사진만 바뀜', async () => {
+  const b = table(); await b.start()
+  b.add(shape(b, 'photo1', { type: 'image', fileId: 'one', width: 300, height: 200 })); await wait(900)
+  const made = () => b.page.findOne(n => n.name === '보드 사진')!
+  assert.equal(b.f.images.size, 1); assert.equal(made().fills[0].type, 'IMAGE'); assert.deepEqual([made().width, made().height], [300, 200])
+  const first = made(), hash = first.fills[0].imageHash, count = b.page.children![0].children!.length
+  const mine = b.els().filter(e => e.type === 'image' && !e.isDeleted); assert.equal(mine.length, 1)
+  await wait(500); assert.equal(b.f.images.size, 1, '되울려 또 만들지 않음')
+  b.edit(mine[0].id, { fileId: 'two' } as never); await wait(900)
+  assert.equal(made(), first); assert.notEqual(made().fills[0].imageHash, hash); assert.equal(b.page.children![0].children!.length, count)
+  b.stop()
+})
+test('예전 플러그인: 모서리와 사진은 보내지 않고 새로 받으라고 알림 · 글은 그대로 오감', async () => {
+  const b = table({ v: 1 }); await b.start()
+  assert.equal(b.s.status.old, true)
+  b.edit(b.id('1:5'), { roundness: { type: 3, value: 24 } } as never); b.add(shape(b, 'photo1', { type: 'image', fileId: 'one' })); b.edit(b.id('1:6'), { text: '글은 감' }); await wait(900)
+  assert.equal(b.n('1:6').characters, '글은 감'); assert.equal(b.f.images.size, 0); assert.ok(!b.n('1:5').cornerRadius)
+  b.stop()
+})
+test('플러그인 창이 닫히면: 바로 이어져 있지 않은 것으로 보고 · 곧 돌아오면 그사이 고친 것이 이어서 나감', async () => {
+  const b = table(); await b.start(); await wait(300)
+  assert.equal(b.s.status.live, true); b.say({ t: 'gone' })
+  assert.equal(b.s.status.live, false, '기다리지 않고 바로'); assert.equal(b.seen.at(-1), false)
+  b.edit(b.id('1:6'), { text: '끊긴 사이 고침' }); await wait(700); assert.notEqual(b.n('1:6').characters, '끊긴 사이 고침')
+  b.say({ t: 'hi', name: '보아', lead: 'board', v: PLUGIN_V }); await wait(900)
+  assert.equal(b.s.status.live, true); assert.equal(b.n('1:6').characters, '끊긴 사이 고침')
+  b.stop()
+})
+test('방: 나간 것을 바로 알려 주되 · 나 자신이나 아직 남아 있는 것은 아님', async () => {
+  const on: Record<string, (p: any) => void> = {}, heard: [string, string][] = []
+  const ch = { on(kind: string, o: { event: string }, f: (p: any) => void) { on[`${kind}:${o.event}`] = f; return ch }, subscribe() { return ch }, send: async () => 'ok' }
+  const room = openBridgeRoom({ channel: () => ch, removeChannel: async () => 'ok' } as never, newBridgeCode(), 'me', (from, m) => heard.push([from, m.t]))
+  on['presence:leave']({ key: 'me', currentPresences: [] }); on['presence:leave']({ key: 'plug', currentPresences: [{}] }); assert.deepEqual(heard, [])
+  on['presence:leave']({ key: 'plug', currentPresences: [] }); assert.deepEqual(heard, [['plug', 'gone']])
+  room.close()
+})
+test('양방향 끄고 켜기: 번호는 그대로 · 새 번호를 누를 때만 바뀜', () => {
+  const l = turnBridge({} as Pick<FigmaLink, 'bridge'>, true), code = l.bridge!.code
+  const off = turnBridge(l, false); assert.equal(off.bridge!.off, true)
+  const again = turnBridge(off, true); assert.equal(again.bridge!.code, code); assert.ok(!again.bridge!.off)
+  assert.notEqual(turnBridge(again, true, true).bridge!.code, code)
+  assert.equal(turnBridge({} as Pick<FigmaLink, 'bridge'>, false).bridge, undefined)
 })

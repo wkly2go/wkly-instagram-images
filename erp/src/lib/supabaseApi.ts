@@ -22,6 +22,7 @@ import { createSupabaseAdPlanApi } from './adPlan'
 import { createSupabaseAbTestApi } from './abTestApi'
 import { createSupabaseLabApi } from './studio/labApi'
 import type { ContentPlansApi } from './contentPlansApi'
+import type { PlanApi } from './planMoney'
 import type { AdBatchApi } from './studio/adBatchApi'
 import type { AutoWeekApi } from './studio/autoWeekApi'
 import type { AdPhotosApi } from './studio/adPhotosApi'
@@ -310,6 +311,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...lazyApi<WaitingApi>(() => import('./waitingApi').then(m => m.createSupabaseWaitingApi(sb)), WAIT_NAMES),
     ...lazyApi<BidApi>(() => import('./bidApi').then(m => m.createSupabaseBidApi(sb)), { getProjectBid: 1, saveProjectBid: 1, createReceipts: 1, addInvoiceTasks: 1 }),
     ...lazyApi<ContentPlansApi>(() => import('./contentPlansApi').then(m => m.createSupabaseContentPlansApi(sb)), { contentPlans: 1, saveContentPlan: 1, studioDrafts: 1 }),
+    ...lazyApi<PlanApi>(() => import('./planApi').then(m => m.createSupabasePlanApi(sb)), { listPlanItems: 1, savePlanItem: 1, removePlanItem: 1, planMoney: 1, planRates: 1, planGoals: 1, savePlanGoals: 1 }),
     ...lazyApi<AdPhotosApi>(() => import('./studio/adPhotosApi').then(m => m.createSupabaseAdPhotosApi(sb)), { adPhotos: 1, setAdPhotoActive: 1 }),
     ...lazyApi<DraftApi>(() => import('./studio/draftApi').then(m => m.createSupabaseDraftApi(sb)), { listDrafts: 1, draft: 1, draftOfReview: 1, linkDraftHome: 1, saveDraft: 1, setDraft: 1, askTrend: 1 }),
     ...lazyApi<OutreachApi>(() => import('./studio/outreachApi').then(m => m.createSupabaseOutreachApi(sb)), { outreachDesk: 1, listOutreach: 1, switchOutreach: 1, findPopups: 1, approveOutreach: 1, setOutreach: 1, permitMails: 1, sendPermitMail: 1 }),
