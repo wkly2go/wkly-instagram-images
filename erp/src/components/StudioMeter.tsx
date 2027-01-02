@@ -25,9 +25,9 @@ export function StudioMeter({ revision=0, link=false, onState, onSaved }:{revisi
     return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',again)}
   },[data])
   const total=data?.rows.reduce((v,r)=>v+r.usd,0)??0
-  return <section className="pair-meter" aria-label="AI 협업 사용량">
+  return <section className="pair-meter" aria-label="AI 업무 사용량">
     <div className="pair-row"><h3>공동 사용량 · 인트라넷과 제작소</h3><div className="pair-actions">
-      {link&&<a href="/review?s=pair">AI 협업 열기</a>}
+      {link&&<a href="/review?s=pair">AI 업무 열기</a>}
       <button type="button" onClick={()=>setRefresh(v=>v+1)}>사용량 새로고침</button></div></div>
     {fail&&<p role="alert">사용 기록을 불러오지 못했습니다. 잠시 뒤 ‘사용량 새로고침’을 눌러 주세요.</p>}
     {data?<>{data.rows.map(r=>

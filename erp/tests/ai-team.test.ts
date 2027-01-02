@@ -85,10 +85,10 @@ test('외부 연결: 이름이 겹치지 않고 주소나 문장은 열쇠로 �
   for (const [id, v] of [['xai', KEY], ['google', KEY], ['meta', KEY], ['openai', 'sk-ant-0123456789abcdefghij'], ['openai', 'xai-0123456789abcdefghij'], ['meta', 'AIza0123456789abcdefghij']] as const) assert.ok(!keyFits(id, v), `${id} ${v}`)
   for (const t of ['https://platform.openai.com/api-keys', '열쇠를 복사했습니다 정말로 복사했어요', 'short']) assert.equal(aiKeyOf('meta', t), null)
 })
-test('서버: 관리자만, 예약 없음, 도구 없음', () => {
+test('서버: 종료된 요청에 예약 없음, 도구 없음', () => {
   const code = readFileSync(new URL('../supabase/functions/ai-team/index.ts', import.meta.url), 'utf8')
   const sql = readFileSync(new URL('../supabase/migrations/20270101060000_ai_team.sql', import.meta.url), 'utf8')
-  assert.match(code, /rpc\('is_admin'\)\)\.data !== true\) return/)
+  assert.match(code, /status: 410/)
   assert.doesNotMatch(code, /tools:|mail_send|reel_publish/)
   assert.doesNotMatch(sql, /cron\.schedule|create trigger/)
 })

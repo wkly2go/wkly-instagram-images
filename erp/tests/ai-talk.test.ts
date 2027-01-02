@@ -121,8 +121,9 @@ test('규칙과 이름이 서버 · 화면 · DB 에서 같다', () => {
   assert.deepEqual(Object.keys(STEPS), [...ORDER])
   assert.doesNotMatch(sql, /cron\.schedule|create trigger|pg_net|net\.http/i, '예약 · 트리거로 부르지 않는다')
   const index = readFileSync(new URL('../supabase/functions/ai-team/index.ts', import.meta.url), 'utf8')
-  assert.match(index, /grantText\(sb, p === 'openai' \? 'chatgpt' : 'claude', 'talk', `relay:\$\{id\}`/, 'AI 를 부르는 길은 지급 크레딧 관문 하나')
-  assert.equal((index.match(/askTalker/g) ?? []).length, 2, '부르는 곳은 한 군데')
+  assert.match(index, /status: 410/)
+  assert.doesNotMatch(index, /grantText|askTalker|waitUntil|fetch\(/)
+
 })
 
 test('민감한 내용 확인은 띄어 쓰거나 보이지 않는 글자를 끼운 것도 붙여서 본다 (화면 · 시작 · 넘기는 글이 같은 확인)', () => {

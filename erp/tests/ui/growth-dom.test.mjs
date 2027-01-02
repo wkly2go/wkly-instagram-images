@@ -1664,3 +1664,19 @@ test('task detail opens from a direct URL without completing it; missing tasks a
  assert.ok(s.getByText('업무를 찾을 수 없거나 접근할 수 없습니다.'))
  assert.equal(saves,0)
 })
+
+for (const [page, url] of [['agents','/agents?tab=together'], ['agents','/agents?tab=make'], ['review','/review?s=pair']]) {
+  test('AI 업무에서 전송 대상을 바꾸면 동의를 초기화한다 ' + url, async () => {
+    const screen = await mount('admin', page, {}, url)
+    await screen.findByRole('group', {name: '담당 AI별 업무'}, {timeout: 8000})
+    const form = within(document.querySelector('.pair-studio'))
+    assert.equal(form.queryByText(/협업 순서|교차 검토|함께 만들기|함께 묻기/), null)
+    await click(form.getByRole('button', {name: '가상 예제'}))
+    await click(form.getByRole('button', {name: '자료 요약'}))
+    await click(form.getByRole('checkbox', {name: /Anthropic/}))
+    assert.equal(form.getByRole('button', {name: 'Claude에 요청하기'}).disabled, false)
+    await click(form.getByRole('button', {name: '콘텐츠 기획'}))
+    assert.equal(form.getByRole('checkbox', {name: /OpenAI/}).checked, false)
+    assert.equal(form.getByRole('button', {name: 'ChatGPT에 요청하기'}).disabled, true)
+  })
+}

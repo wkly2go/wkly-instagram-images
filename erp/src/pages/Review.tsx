@@ -47,7 +47,7 @@ const ACCEPT = 'image/jpeg,image/png,image/webp,video/mp4'
 const StudioPair = lazy(() => import('../components/StudioPair'))
 type Step = 'pair' | 'news' | 'board' | 'make' | 'post' | 'lab' | 'ads' | 'research'
 const STEPS: { key: Step; label: string; tabs: (typeof REVIEW_TABS)[number][] }[] = [
-  { key: 'board', label: '대시보드', tabs: [] }, { key: 'pair', label: 'AI 협업', tabs: [] }, { key: 'news', label: '취재·기사', tabs: [] }, { key: 'make', label: '제작', tabs: [] },
+  { key: 'board', label: '대시보드', tabs: [] }, { key: 'pair', label: 'AI 업무', tabs: [] }, { key: 'news', label: '취재·기사', tabs: [] }, { key: 'make', label: '제작', tabs: [] },
   { key: 'post', label: '배포', tabs: ['검수 대기', '수정 요청', '승인', '게시함'] }, { key: 'lab', label: '분석실', tabs: [] }, { key: 'ads', label: '광고', tabs: [] }, { key: 'research', label: '리서치', tabs: [] },
 ]
 

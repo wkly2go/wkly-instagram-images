@@ -100,8 +100,8 @@ async function serve(name, body, { status = 200, lost = false, usage, who = BOSS
     const q = JSON.parse(init.body); called.push({ host: new URL(url).host, key: init.headers.Authorization ?? init.headers['x-api-key'], org: init.headers['OpenAI-Organization'], project: init.headers['OpenAI-Project'], model: q.model, max: q.max_output_tokens ?? q.max_tokens, tier: q.service_tier, store: q.store })
     if (lost) throw new Error('끊김')
     if (new URL(url).host.endsWith('pages.dev')) return new Response(JSON.stringify({ response: '무료 답입니다', usage: { prompt_tokens: 5, completion_tokens: 5 } }))
-    if (new URL(url).host === 'api.anthropic.com') return new Response(JSON.stringify({ id: 'm1', stop_reason: 'end_turn', content: [{ type: 'text', text: '검토입니다' }], usage: usage === undefined ? { input_tokens: 10, output_tokens: 10 } : usage }), { status })
-    return new Response(JSON.stringify({ id: `r${called.length}`, status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '초안입니다' }] }], usage: usage === undefined ? { input_tokens: 10, output_tokens: 10 } : usage }), { status })
+    if (new URL(url).host === 'api.anthropic.com') return new Response(JSON.stringify({ id: crypto.randomUUID(), stop_reason: 'end_turn', content: [{ type: 'text', text: '검토입니다' }], usage: usage === undefined ? { input_tokens: 10, output_tokens: 10 } : usage }), { status })
+    return new Response(JSON.stringify({ id: crypto.randomUUID(), status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '초안입니다' }] }], usage: usage === undefined ? { input_tokens: 10, output_tokens: 10 } : usage }), { status })
   }
   const rpc = async (fn, args = {}) => {
     const keys = Object.keys(args), admin = fn === 'ai_team_status' || fn === 'is_admin' || fn === 'wkly_desk'
@@ -125,7 +125,7 @@ async function serve(name, body, { status = 200, lost = false, usage, who = BOSS
   await Promise.all(jobs)
   return { status: res.status, body: await res.json(), called, last: saved.at(-1) }
 }
-const studio = (provider, more = {}) => serve('wkly-studio-ai', { document: 'studio', provider, task: 'draft', ref: 'manual', confirmed: true, confirmedFor: provider, before: '가상 행사는 성수에서 열립니다.', instruction: '제목과 본문을 써 주세요.', ...more.body }, more)
+const studio = (provider, more = {}) => serve('wkly-studio-ai', { document: 'studio', provider, task: provider === 'chatgpt' ? 'draft' : 'check', ref: 'manual', confirmed: true, confirmedFor: provider, before: '가상 행사는 성수에서 열립니다.', instruction: '제목과 본문을 써 주세요.', ...more.body }, more)
 const together = (providers, more) => serve('ai-team', { action: 'ask', kind: 'opinion', question: '가상 질문입니다', providers }, more)
 
 test('제작실 서버 함수: 확인이 없으면 0번, 있으면 정해 둔 계정으로 한 번', async () => {
@@ -133,7 +133,7 @@ test('제작실 서버 함수: 확인이 없으면 0번, 있으면 정해 둔 �
   await approve()
   const ok = await studio('chatgpt'); assert.equal(ok.status, 200); assert.equal(ok.body.after, '초안입니다')
   assert.deepEqual(ok.called, [{ host: 'api.openai.com', key: 'Bearer WKLY_OPENAI_PILOT_KEY', org: 'org-testtest', project: 'proj_testtest', model: GPT, max: 2300, tier: 'default', store: false }])
-  const second = await studio('claude', { body: { prior: '초안입니다' } }); assert.deepEqual([second.status, second.called.map(c => c.host)], [200, ['api.anthropic.com']]); assert.deepEqual([second.called[0].key, second.called[0].max], ['ANTHROPIC_API_KEY', 2300])
+  const second = await studio('claude'); assert.deepEqual([second.status, second.called.map(c => c.host)], [200, ['api.anthropic.com']]); assert.deepEqual([second.called[0].key, second.called[0].max], ['ANTHROPIC_API_KEY', 2300])
   await db.exec('update private.wkly_gpt_approval set billing_off = false')
   assert.deepEqual((await studio('chatgpt', { body: { before: '다른 가상 행사입니다.' } })).called, [], '막히면 다른 AI 로 넘어가지 않음')
 })
@@ -142,11 +142,29 @@ test('제작실 서버 함수: 답이 끊기면 다시 부르지 않고 뒤도 �
   const r = await studio('chatgpt', { lost: true }); assert.deepEqual([r.status, r.called.length], [503, 1])
   assert.equal((await studio('chatgpt', { body: { before: '다른 가상 행사입니다.' } })).called.length, 0)
 })
-test('함께 묻기 서버 함수: 유료 AI 는 부르지 않고, ChatGPT 는 지급 크레딧으로만', async () => {
-  assert.deepEqual((await together(['openai'])).called, [])
+test('예전 탭의 자동 대화, 이어가기, 추가 의견과 교차 검토를 거절한다', async () => {
   await approve()
-  for (const who of [['claude'], ['xai'], ['claude', 'openai'], ['meta', 'openai']]) { const r = await together(who); assert.deepEqual([r.status, r.called], [409, []], String(who)) }
-  const r = await together(['openai']); assert.deepEqual([r.status, r.called.map(c => c.host), r.last.merged.by], [200, ['api.openai.com'], 'openai'])
+  for (const action of ['ask', 'divide', 'talk', 'talk_next', 'free_contribution', 'connect', 'share']) {
+    const r = await serve('ai-team', {action, providers: ['openai', 'claude'], question: '가상 질문입니다'})
+    assert.deepEqual([r.status, r.called, r.last], [410, [], undefined])
+  }
+  await studio('chatgpt')
+  for (const body of [{prior: '초안입니다'}, {prior: ''}, {providers:['chatgpt','claude']}, {confirmedFor: undefined}, {before: '내 부 용 문서'}, {instruction: '담당자 0 1 0 - 1 2 3 4 - 5 6 7 8'}]) {
+    const r = await studio('claude', {body})
+    assert.deepEqual([r.status, r.called], [400, []])
+  }
+})
+test('업무별 한 곳만 호출하고 잘못 지정한 회사는 비용을 예약하기 전에 막는다', async () => {
+  await approve()
+  for (const [provider, tasks] of [['chatgpt',['draft','plan','space','translate','reel','seo']], ['claude',['summary','check','feasibility','facts','edit']]]) {
+    for (const task of tasks) {
+      const body = {task, instruction: task === 'translate' ? '영어 번역. 명칭을 유지하세요.' : '자료에 맞게 작성하세요.'}
+      const wrong = await studio(provider === 'chatgpt' ? 'claude' : 'chatgpt', {body})
+      assert.deepEqual([wrong.status, wrong.called], [400, []], task)
+      const r = await studio(provider, {body})
+      assert.deepEqual([r.status, r.called.map(c => c.host)], [200, [provider === 'chatgpt' ? 'api.openai.com' : 'api.anthropic.com']], task + ' ' + JSON.stringify(r.body))
+    }
+  }
 })
 test('제작실의 Claude 도 기한 · 잔액 · 결제 허용 · 모르는 결과가 어긋나면 부르지 않는다', async () => {
   const claude = "where provider = 'claude'"

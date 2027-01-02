@@ -11,8 +11,8 @@ import { useApp, useAsync } from '../lib/app'
 import { shortDate } from '../lib/date'
 import type { CommentDeskState } from '../lib/commentApi'
 import type { Connection } from '../lib/connectApi'
-import { AI_SITES, KEY_SITES, LOGIN_SITES, keyOf, type KeyId } from '../lib/connectCatalog'
-import type { AiMember } from '../lib/aiTeam'
+import { KEY_SITES, LOGIN_SITES, keyOf, type KeyId } from '../lib/connectCatalog'
+import { grantState, type GrantState } from '../lib/grantCheck'
 import { connectGoogleStats, connectYoutube, connectYoutubeComments } from '../lib/googleConnect'
 import type { PublishLinks } from '../lib/reelPublish'
 import { Link, useRouter } from '../lib/router'
@@ -48,7 +48,7 @@ function Hub() {
   const now = useAsync(() => load(api), [api, version], null as Now | null).data
   const visits = useAsync(() => quiet(api.trafficMetrics(4)), [api, version], null as TrafficRow[] | null).data
   const mine = useAsync(() => api.listConnections(), [api, version], [] as Connection[])
-  const ais = useAsync(() => api.aiMembers(), [api, version], [] as AiMember[])
+  const ais = useAsync(() => grantState(), [version], null as GrantState | null)
   const [busy, setBusy] = useState('')
   const [url, setUrl] = useState('')
   // 새로 고침해도 지난 결과가 다시 나오지 않게 주소를 비움
@@ -123,16 +123,16 @@ function Hub() {
       </section>
 
       <section className="section" aria-label="AI 회사">
-        <SectionHead title="AI 회사" right={<Link to="/agents?tab=together">함께 묻기 ›</Link>} />
-        <p className="cn-lead">함께 묻기는 무료로 확인된 연결만 사용합니다. GPT는 콘텐츠 제작소와 같은 지급 한도를 씁니다.</p>
+        <SectionHead title="AI 회사" right={<Link to="/agents?tab=tasks">AI 업무 열기 ›</Link>} />
+        <p className="cn-lead">업무별 담당 AI 한 곳에만 전송합니다. 아래 상태는 사용 한도 기준입니다.</p>
         {ais.error && <p className="cn-bad">{ais.error}</p>}
-        {ais.data.length > 0 && <ul className="cn-list">
-          <Row name="Claude" use="인트라넷이 지금 쓰는 AI입니다" on><Link to="/agents?tab=console" className="btn btn-outline btn-sm">한도 보기</Link></Row>
-          {AI_SITES.map(k => {
-            const m = ais.data.find(x => x.provider === k.id)
-            const ok = !!(m?.free && m.ready && m.use && !m.key && !m.shared && !m.error)
-            return <Row key={k.id} name={k.name} use={k.id==='openai'?'지급 크레딧만 사용':k.use} on={ok} state={ok?'무료 참여':'참여 보류'} bad={m?.error}>
-              <Link to="/agents?tab=together" className="btn btn-outline btn-sm">참여 상태</Link>
+        {ais.data && <ul className="cn-list">
+          {ais.data.rows.map(r => {
+            const gpt = r.provider === 'chatgpt'
+            const stop = gpt ? ais.data?.gptStop : ais.data?.otherStop
+            const ready = r.ready && !stop
+            return <Row key={r.provider} name={gpt ? 'ChatGPT' : 'Claude'} use={gpt ? '기획·초안·번역·검색 최적화' : '실행 검토·교정·정보 정리·요약'} on={ready} state={ready ? '한도 확인됨' : '보류'} bad={stop ?? undefined}>
+              <Link to="/agents?tab=tasks" className="btn btn-outline btn-sm">한도 보기</Link>
             </Row>
           })}
         </ul>}
