@@ -22,7 +22,7 @@
 //  필요한 값: app_settings.google_oauth_client_id (관리자 등록) · Vault GOOGLE_CLIENT_SECRET (대표가 직접 등록)
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { GROUP_DIVISION, archiveName, categoryOf, folderYear, followFolder, gatherReady, groupName, groupWas, holdingName, holdingStatus, importable, moveCompany, movePlace, renumbered, parseProjectFolder, rollsOver, type Gather, type Seen } from './folders.ts'
-import { SCAN_MAX_DEPTH, missedBefore, walkFolders } from './scan.ts'
+import { SCAN_MAX_DEPTH, missedBefore, tooBig, walkFolders } from './scan.ts'
 import { autoVersionOf, docDay, isOtherProject } from '../drive-upload/docVersion.ts'
 import { folderKey } from '../drive-upload/submitDocs.ts'
 
@@ -752,11 +752,16 @@ async function syncAll(force: boolean, deadline = Date.now() + 110_000): Promise
   while ((state.scan?.length ?? 0) > 0 && Date.now() < deadline - 3_000) {
     const [head, ...rest] = state.scan!
     const project = folders.get(head.f)
-    if (project) {
+    // 파일이 너무 많은 폴더는 한 회차의 처리 한도(2초)를 넘겨 함수째 멈춤 → 바뀐 것(①)만 따라감. 처음 연결한 폴더는 한 번은 훑음
+    const big = !!project && !head.old && tooBig((await sb.from('drive_index').select('id', { count: 'exact', head: true }).eq('project_id', project)).count)
+    if (project && !big) {
+      // 훑는 도중에 함수가 멈추면 아래 기록이 안 남으니 횟수를 먼저 적음 (안 적으면 같은 폴더에서 끝없이 멈춤 · 2027-01-02)
+      if ((head.tries ?? 0) >= 3) { await save({ scan: rest }); continue }
+      head.tries = (head.tries ?? 0) + 1
+      await save({ scan: [head, ...rest] })
       const n = await scanProject(project, head.f, now, !!head.old, deadline).catch(() => -1)
       if (n < 0) {
-        const tries = (head.tries ?? 0) + 1
-        await save({ scan: tries >= 3 ? rest : [{ ...head, tries }, ...rest] })
+        if (head.tries >= 3) await save({ scan: rest })
         break
       }
       files += n
