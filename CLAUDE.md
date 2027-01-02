@@ -33,6 +33,7 @@ Codex 공동 개발은 끝났다(2026-11-16 종료 · 2026-11-20 대표 지시 '
 - 디자인: `src/mono.css` → `src/paper.css` 가 마지막(색 · 글자 토큰) · 글자 크기는 타이틀 · 강조 · 본문 3가지(`var(--fs-title | --fs-sub | --fs-body)`) · 색은 회색 토큰, 빨강은 지연 · 경고만 · 규칙 문서 `erp/docs/DESIGN_V9.md`
 - 화면 검사 `npm run check:screens` · 첫 화면 묶음 `npm run check:bundle`(340KB 한도) · 시험 `npm run test:all` · `npm run test:ui`
 - 실사용 확인 목록(실제 기기 · 계정으로 사람이 해 보는 확인) — 표 `usage_checks` · 화면 `/checks`
+- 회사 스킬 `.claude/skills/` : `ledger-folder-read`(회계 자료 읽기) · `year-end-tax-close`(결산 · 세금 계산) · `staff-admin`(입사 · 퇴사 · 구글 계정과 인트라넷 등록 · 주휴수당)
 - **날짜별 인계 기록(무엇을 언제 왜 바꿨는지 · 운영 적용 여부 · 남은 일)은 `erp/docs/handover/2027-01.md` · `2026-12.md` · `2026-11.md` · `base.md`.** 어떤 화면 · 기능을 고치기 전에 그 이름으로 이 폴더를 grep 해서 앞선 대표 지시와 '하지 말 것'을 먼저 읽는다(2026-12-20 이 문서가 482KB 가 되어 나눔 — 새 기록도 그 파일에)
 
 ## 꼭 지킬 기술 규칙 (인계 기록에서 뽑음 · 최신 순)
