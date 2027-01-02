@@ -33,7 +33,7 @@ function TwoWay({ l, s, onBridge, onPush, onCompare, onPlugin }: { l: FigmaLink;
       <div className="board-flink-top"><b>양방향</b>{s?.live ? <span className="board-flink-live">{s.who || '피그마'}의 피그마와 이어짐</span> : <span className="board-figma-meta">플러그인을 기다리는 중</span>}</div>
       {s?.live ? <>
         <span>{s.lead ? '보드와 피그마가 서로 바로 따라 바뀝니다. 같은 것을 함께 고치면 나중에 고친 것이 남습니다.' : '다른 화면이 피그마와 주고받고 있습니다. 여기서 고친 것은 저장될 때 함께 들어갑니다.'} 보드에서 지운 것은 피그마에서 숨김으로 바뀝니다.</span>
-        <span>오가지 않는 것: 프레임의 자리 · 크기 · 이름, 돌린 사진, 사진의 둥근 모서리, 글 기울임, 그림자와 그라데이션. 피그마에서 그린 벡터는 보드에 그림으로 보입니다.</span>
+        <span>프레임의 자리 · 크기 · 이름은 피그마에서 보드로만 옵니다. 오가지 않는 것: 돌린 사진, 사진의 둥근 모서리, 글 기울임, 그림자와 그라데이션. 피그마에서 그린 벡터는 보드에 그림으로 보입니다.</span>
         {s.waiting > 0 && <div className="board-flink-acts">
           <span>아직 피그마에 보내지 않은 것 {s.waiting}개</span>
           <button type="button" className="btn btn-primary btn-sm" onClick={onPush}>피그마로 보내기</button>
