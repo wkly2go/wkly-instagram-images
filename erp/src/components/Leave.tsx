@@ -2,17 +2,18 @@ import { useEffect, useRef, useState } from 'react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { shortDate, todayKey } from '../lib/date'
 import { DEDUCTS, leaveBalance, weekdaysBetween } from '../lib/leave'
-import { useRouter } from '../lib/router'
+import { Link, useRouter } from '../lib/router'
 import { LEAVE_KINDS, type HrRecord, type LeaveKind, type LeaveRecord } from '../lib/types'
 import { Badge, Button, Field, SectionHead } from './ui'
 import { PersonName } from './Person'
 import { ask } from './Ask'
+import './Leave.css'
 
 const fullDate = (k: string) => k.replace(/-/g, '.')
 const days = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)}일`
 
-/** 연차 · 휴가: 입사일 기준 연차 자동 계산 · 휴가 신청 · 관리자 승인 */
-export function LeaveSection() {
+/** 연차 · 휴가: 입사일 기준 연차 자동 계산 · 휴가 신청 · 관리자 승인. manage = 인사관리(팀 전체 현황 · 내 연차 카드는 빼고) */
+export function LeaveSection({ manage = false }: { manage?: boolean }) {
   const { api, me, profiles, version } = useApp()
   const { query } = useRouter()
   const admin = me.role === 'admin'
@@ -40,10 +41,12 @@ export function LeaveSection() {
   const upcoming = data.leaves.filter(l => l.status === '승인' && l.end_date >= today).sort((a, b) => a.start_date.localeCompare(b.start_date))
   const people = profiles.filter(p => p.active && !p.is_agent)
 
+  const form = <LeaveForm profileIds={admin ? people.map(p => p.id) : [me.id]} />
+
   return (
     <div ref={ref} className="col gap-10" id="leave">
       <SectionHead title="연차 · 휴가" right={<span className="t-cap">근로기준법 기준 자동 계산 · 입사일 기준</span>} />
-      {bal ? (
+      {manage ? null : bal ? (
         <div className="leave-card">
           <div className="leave-nums">
             <span>
@@ -69,7 +72,7 @@ export function LeaveSection() {
       ) : (
         <span className="note">인사기록에 입사일이 없어 연차를 계산할 수 없습니다. {admin ? '이름을 눌러 인사기록 › 수정에서 입사일을 넣어 주세요.' : '관리자에게 입사일 입력을 요청하세요.'}</span>
       )}
-      <LeaveForm profileIds={admin ? people.map(p => p.id) : [me.id]} />
+      {!manage && form}
 
       {pending.length > 0 && (
         <div className="col gap-2">
@@ -84,7 +87,8 @@ export function LeaveSection() {
         {upcoming.length ? upcoming.map(l => <LeaveRow key={l.id} l={l} />) : <span className="t-cap">예정된 휴가가 없습니다.</span>}
       </div>
 
-      {admin && (
+      {admin && !manage && <span><Link to="/hr?tab=leave" className="btn btn-outline btn-sm">팀원 연차 현황은 인사관리에서</Link></span>}
+      {manage && (
         <div className="col gap-6">
           <span className="t-bodyb">팀원 연차 현황</span>
           <div className="table-wrap" style={{ flexShrink: 0 }}>
@@ -128,6 +132,7 @@ export function LeaveSection() {
           </span>
         </div>
       )}
+      {manage && <><span className="t-bodyb">휴가 적기</span>{form}</>}
     </div>
   )
 }
@@ -225,10 +230,10 @@ export function LeaveRow({ l }: { l: LeaveRecord }) {
   const admin = me.role === 'admin'
   const mine = l.profile_id === me.id
   return (
-    <div className="item-row">
+    <div className="item-row leave-row">
       <PersonName id={l.profile_id} />
       <Badge tone={l.kind === '연차' || l.kind === '반차' ? 'blue' : 'outline'}>{l.masked ? (l.kind === '반차' ? '반차' : '휴가') : l.kind}</Badge>
-      <span className="t-cap grow truncate">
+      <span className="t-cap grow leave-when">
         {shortDate(l.start_date)}
         {l.end_date !== l.start_date ? `~${shortDate(l.end_date)}` : ''}
         {l.masked ? '' : ` · ${days(Number(l.days))}`}

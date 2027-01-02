@@ -44,7 +44,7 @@ const MultiCamera = lazy(() => import('./MultiCamera'))
 const TopClock = lazy(() => import('./TopClock'))
 const AssistantFloat = lazy(() => import('./AssistantFloat').then(m => ({ default: m.AssistantFloat })))
 
-export type TabKey = 'design' | 'designOrders' | 'designCards' | 'designPrices' | 'ilwi' | 'designVendors' | 'designMaterials' | 'designLearn' | 'tenders' | 'leads' | 'sales' | 'home' | 'my' | 'reportTemplates' | 'approvals' | 'chat' | 'work' | 'projects' | 'clients' | 'library' | 'drive' | 'boards' | 'company' | 'team' | 'site' | 'agents' | 'review' | 'ledger' | 'interviewQuestions' | 'gov' | 'connect' | 'admin' | 'plan'
+export type TabKey = 'hr' | 'design' | 'designOrders' | 'designCards' | 'designPrices' | 'ilwi' | 'designVendors' | 'designMaterials' | 'designLearn' | 'tenders' | 'leads' | 'sales' | 'home' | 'my' | 'reportTemplates' | 'approvals' | 'chat' | 'work' | 'projects' | 'clients' | 'library' | 'drive' | 'boards' | 'company' | 'team' | 'site' | 'agents' | 'review' | 'ledger' | 'interviewQuestions' | 'gov' | 'connect' | 'admin' | 'plan'
 
 export const TABS: { key: TabKey; label: string; path: string; admin?: boolean; keywords?: string[] }[] = [
   // 홈 = 회사 대시보드 · 개인 일은 '개인 업무' (대표 지시 2026-11-28 '홈 화면은 개인만 사용하는 공간으로 · 개인 업무로 이름 변경 · 홈은 대시보드로')
@@ -76,6 +76,8 @@ export const TABS: { key: TabKey; label: string; path: string; admin?: boolean; 
   // 콘텐츠 제작실: 제작 → 배포(확인 포함) → 광고 (2026-12-22 대표 지시 · 검수 단계는 12-27 에 배포로 합침 · 메뉴 열쇠 이름은 검수함 때 그대로)
   { key: 'review', label: '콘텐츠 제작실', path: '/review', keywords: ['제작실', '편집실', '캐러셀', '검수함', '검수', '승인', '콘텐츠', '릴스', '피드', '완성본', '광고·콘텐츠', '광고', '대시보드', '자동 운영', '리서치', '경쟁사', '게시물 현황', '배포 현황', '성과', '조회수', '인스타그램', 'Instagram', 'Meta', '블로그', '유튜브', '틱톡', '캠페인', '소재', '마케팅', 'SEO'] },
   { key: 'ledger', label: '입출금 장부', path: '/ledger', admin: true },
+  // 인사관리: 팀원 · 휴가 · 근태 · 인턴을 한곳에 (2027-01-02 대표 지시)
+  { key: 'hr', label: '인사관리', path: '/hr', admin: true, keywords: ['인사', '팀원 관리', '직원', '휴가', '연차', '근태', '인턴', '비밀번호 재설정', '입사', '퇴사'] },
   { key: 'interviewQuestions', label: '인터뷰 질문 은행', path: '/interview-questions', admin: true, keywords: ['인터뷰지', '질문 은행', '서면 인터뷰', '인터뷰 질문', '구글 폼'] },
   // 정부지원사업: 공고 자동 수집 · 회사별 판정 · 마감 알림 (2026-11-19 대표 지시 · 관리자 전용)
   { key: 'gov', label: '정부지원사업', path: '/gov', admin: true, keywords: ['지원사업', '정부 지원', '보조금', '바우처', 'K-Startup', '기업마당', '창업 지원', '공고'] },
@@ -118,6 +120,7 @@ const ICONS: Record<TabKey, LucideIcon> = {
   agents: Bot,
   review: BadgeCheck,
   ledger: Landmark,
+  hr: Users,
   interviewQuestions: FileQuestion,
   gov: HandCoins,
   connect: Plug,
@@ -135,7 +138,7 @@ export const NAV_GROUPS: { label: string; icon?: LucideIcon; tabs: TabKey[] }[] 
   // 설계·견적 (인테리어 디자인 자동화) — 별도 묶음으로 세분화 (대표 지시 2026-11-15)
   { label: '설계·견적', icon: PencilRuler, tabs: ['site', 'design', 'designOrders', 'designCards', 'designPrices', 'ilwi', 'designVendors', 'designMaterials', 'designLearn'] },
   // AI 팀·비용은 관리 묶음으로 (대표 지시 2026-11-16) — 팀원에게는 이 묶음에 AI 팀·비용만 보이므로 이름을 '관리'로 보여 줌
-  { label: '관리자 전용', icon: Settings, tabs: ['agents', 'ledger', 'connect', 'admin'] },
+  { label: '관리자 전용', icon: Settings, tabs: ['agents', 'ledger', 'hr', 'connect', 'admin'] },
 ]
 
 export interface Summary {

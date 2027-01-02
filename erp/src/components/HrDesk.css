@@ -1,0 +1,43 @@
+/* 인사관리 서류 · 급여명세서 · 법정 의무 (2027-01-02) — 평평한 면 + 선 한 줄 · 빨강은 늦은 것만 */
+.hrd { display: grid; gap: 12px; min-width: 0; font-size: var(--fs-body); }
+.hrd-card { border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); padding: 14px 16px; min-width: 0; container-type: inline-size; }
+.hrd-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
+.hrd-top h3 { margin: 0; font-size: var(--fs-sub); font-weight: 700; }
+.hrd-top .btn { white-space: nowrap; } .hrd-top .end { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+.hrd-sub { color: var(--tx-sub); margin: 0; }
+.hrd-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.hrd-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 10px; align-items: end; }
+.hrd-form .wide { grid-column: 1 / -1; } .hrd-form .half { grid-column: span 2; }
+.hrd-form .input, .hrd-form .select { width: 100%; min-width: 0; }
+.hrd-list { list-style: none; margin: 0; padding: 0; }
+.hrd-list > li { display: grid; gap: 4px 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--v8-line); min-width: 0; }
+.hrd-list > li:first-child { border-top: 0; }
+.hrd-list b { font-weight: 600; } .hrd-list .s { color: var(--tx-sub); } .hrd-list .nw { white-space: nowrap; } .hrd-list .r { text-align: right; }
+.hrd-list .acts { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; } .hrd-list .btn { white-space: nowrap; }
+.hrd-list.docs > li { grid-template-columns: 8.5em minmax(0, 1fr) 15em auto; }
+.hrd-list.slips > li { grid-template-columns: 7em 5em minmax(7em, 1fr) 7em 8em auto; }
+.hrd-list.duty > li { grid-template-columns: minmax(0, 1fr) auto; }
+.hrd-list.duty .off { color: var(--tx-sub); }
+.hrd-grp { margin: 12px 0 2px; padding: 5px 8px; background: var(--paper); font-weight: 700; } .hrd-grp:first-of-type { margin-top: 0; }
+.hrd-lines { width: 100%; border-collapse: collapse; } .hrd-lines th { text-align: left; font-weight: 400; color: var(--tx-sub); white-space: nowrap; padding: 4px 6px; }
+.hrd-lines td { padding: 3px 4px; vertical-align: middle; } .hrd-lines .input { width: 100%; min-width: 0; } .hrd-lines .m { width: 8.5em; } .hrd-lines .m .input { text-align: right; } .hrd-lines .x { width: 32px; }
+.hrd-sum { display: flex; justify-content: space-between; gap: 12px; padding: 8px 6px; border-top: 1px solid var(--v8-line); } .hrd-sum b { white-space: nowrap; }
+.hrd-net { font-size: var(--fs-sub); font-weight: 700; }
+.hrd-view { width: 100%; border-collapse: collapse; margin: 8px 0; } .hrd-view th { text-align: left; background: var(--paper); font-weight: 600; } .hrd-view th, .hrd-view td { padding: 6px 8px; border-bottom: 1px solid var(--v8-line); } .hrd-view .r { text-align: right; white-space: nowrap; }
+.hrd-check { display: flex; gap: 8px; align-items: center; min-height: 32px; } .hrd-check input { flex: none; }
+.hrd-n { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; } .hrd-n b { font-size: var(--fs-title); }
+.hrd-note { border: 1px solid var(--fx-stroke-strong); border-radius: 3px; padding: 9px 12px; }
+.my-slips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+@media (max-width: 900px) { .hrd-two { grid-template-columns: minmax(0, 1fr); } }
+/* 옆 창이 열려 카드가 좁아져도 줄을 바꿈 (창 폭이 아니라 카드 폭) */
+@container (max-width: 680px) {
+  .hrd-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hrd-list.docs > li { grid-template-columns: minmax(0, 1fr) auto; } .hrd-list.docs .t, .hrd-list .acts { grid-column: 1 / -1; } .hrd-list .acts { justify-content: flex-start; }
+  .hrd-list.slips > li { grid-template-columns: auto minmax(0, 1fr) auto; } .hrd-list.slips .r { text-align: left; } .hrd-list.slips .r:empty { display: none; }
+  .hrd-list.duty > li { grid-template-columns: minmax(0, 1fr); } .hrd-list.duty > li.off { grid-template-columns: minmax(0, 1fr) auto; }
+}
+@media (max-width: 760px) {
+  .hrd-card { padding: 12px; }
+  .hrd .hrd-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hrd-lines thead { display: none; } .hrd-lines tr { display: grid; grid-template-columns: minmax(0, 1fr) 8em 48px; } .hrd-lines .x { width: auto; } .hrd-lines .m { width: auto; } .hrd-lines .h { grid-column: 1 / -1; grid-row: 2; padding-bottom: 8px; }
+}
