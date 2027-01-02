@@ -4,18 +4,19 @@
 import { addDays, addMonths, mondayOf } from './date.ts'
 import { divOf } from './dashboard.ts'
 import { needsEndDate } from './projectEnd.ts'
+import { itemDone, itemStopped, type PlanItem } from './planMoney.ts'
 
 export type PlanDiv = 'AR' | 'TW' | 'RS'
 export type PlanView = 'year' | 'month' | 'week'
-export type PlanKind = 'end' | 'start' | 'task' | 'gov' | 'tax'
-export const PLAN_KINDS: Record<PlanKind, string> = { end: '프로젝트 마감', start: '프로젝트 시작', task: '업무 마감', gov: '지원사업 마감', tax: '세무 일정' }
+export type PlanKind = 'end' | 'start' | 'task' | 'gov' | 'tax' | 'item'
+export const PLAN_KINDS: Record<PlanKind, string> = { end: '프로젝트 마감', start: '프로젝트 시작', task: '업무 마감', gov: '지원사업 마감', tax: '세무 일정', item: '계획 항목' }
 
 export interface PlanProject { id: string; name: string; code?: string | null; status: string; division?: string | null; owner_id: string | null; start_date: string | null; end_date: string | null; open_ended?: boolean }
 export interface PlanTask { id: string; title: string; project_id: string | null; assignee_id: string | null; due_date: string | null; status: string }
 export interface PlanGov { id: string; title: string; org: string | null; apply_end: string | null; status: string; fit: string; fits: Record<string, { fit: string }> | null; owner_id: string | null }
 export interface PlanTax { company: string; kind: string; title: string; due_date: string; done: boolean }
 /** gov · tax 가 null 이면 '받지 못함'(팀원이거나 실패) — 0 건과 구분한다 */
-export interface PlanData { projects: PlanProject[]; tasks: PlanTask[]; gov: PlanGov[] | null; tax: PlanTax[] | null }
+export interface PlanData { projects: PlanProject[]; tasks: PlanTask[]; gov: PlanGov[] | null; tax: PlanTax[] | null; /** 이 메뉴에만 있는 계획(투자 · 결정은 관리자만 받음) */ items?: PlanItem[] | null }
 
 export interface PlanEvent { key: string; kind: PlanKind; date: string; title: string; note: string; divs: PlanDiv[]; done: boolean; late: boolean; owner: string | null; to: string }
 
@@ -32,7 +33,7 @@ export function forDiv(d: PlanData, div: PlanDiv | null): PlanData {
   const projects = d.projects.filter(p => divOf(p) === div), ids = new Set(projects.map(p => p.id))
   return {
     projects, tasks: d.tasks.filter(t => !!t.project_id && ids.has(t.project_id)),
-    gov: d.gov && d.gov.filter(g => govDivs(g).includes(div)), tax: d.tax && d.tax.filter(t => t.company === div),
+    gov: d.gov && d.gov.filter(g => govDivs(g).includes(div)), tax: d.tax && d.tax.filter(t => t.company === div), items: d.items && d.items.filter(i => i.company === div),
   }
 }
 
@@ -61,7 +62,11 @@ export function planEvents(d: PlanData, from: string, to: string, today: string,
     else tax.set(key, { key, kind: 'tax', date: x.due_date, title: taxName(x.kind, x.title), note: '', divs: [x.company as PlanDiv], done: x.done, late: !x.done && x.due_date < today, owner: null, to: '/ledger' })
   }
   out.push(...tax.values())
-  const rank: Record<PlanKind, number> = { end: 0, tax: 1, gov: 2, start: 3, task: 4 }
+  for (const i of d.items ?? []) if (on(i.due_on) && !itemStopped(i)) {
+    const done = itemDone(i)
+    out.push({ key: `i${i.id}`, kind: 'item', date: i.due_on, title: i.title, note: `${i.kind} ${i.stage}`, divs: i.company ? [i.company] : [], done, late: !done && i.due_on < today, owner: i.owner_id, to: `/plan?item=${i.id}` })
+  }
+  const rank: Record<PlanKind, number> = { end: 0, tax: 1, gov: 2, item: 3, start: 4, task: 5 }
   return out.sort((a, b) => a.date.localeCompare(b.date) || Number(a.done) - Number(b.done) || rank[a.kind] - rank[b.kind] || a.title.localeCompare(b.title, 'ko'))
 }
 
@@ -128,6 +133,7 @@ export function planRows(d: PlanData, year: string): PlanRow[] {
 /** 확인할 것: 사람이 채우거나 정해야 풀리는 것만. 없으면 빈 목록 */
 export function planChecks(d: PlanData, today: string): { key: string; text: string; n: number; to: string }[] {
   const open = d.tasks.filter(t => t.status !== '완료'), active = d.projects.filter(p => p.status === '진행'), gov = (d.gov ?? []).filter(g => govOn(g) && (!g.apply_end || g.apply_end >= today))
+  const left = (d.items ?? []).filter(i => !itemDone(i) && !itemStopped(i))
   return [
     { key: 'late', text: '마감이 지난 업무', n: open.filter(t => !!t.due_date && t.due_date < today).length, to: '/overdue?scope=all' },
     { key: 'end', text: '마감일이 없는 진행 프로젝트', n: active.filter(needsEndDate).length, to: '/projects?view=list' },
@@ -135,5 +141,7 @@ export function planChecks(d: PlanData, today: string): { key: string; text: str
     { key: 'nodue', text: '마감일이 없는 업무', n: open.filter(t => !t.due_date).length, to: '/projects?view=tasks' },
     { key: 'gov', text: '담당이 없는 추천 지원사업', n: gov.filter(g => !g.owner_id).length, to: '/gov' },
     { key: 'tax', text: '기한이 지난 세무 일정', n: (d.tax ?? []).filter(t => !t.done && t.due_date < today).length, to: '/ledger' },
+    { key: 'item', text: '날짜가 지난 계획 항목', n: left.filter(i => !!i.due_on && i.due_on < today).length, to: '/plan?v=year' },
+    { key: 'blocked', text: '막혀 있는 계획 항목', n: left.filter(i => !!i.blocked).length, to: '/plan?v=year' },
   ].filter(x => x.n > 0)
 }
