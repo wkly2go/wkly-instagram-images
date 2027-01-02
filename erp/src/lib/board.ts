@@ -84,12 +84,20 @@ export function usedFiles(elements: readonly BoardElement[]): Set<string> {
 }
 
 /** 저장할 그림: 지운 요소는 30일 지난 것만 버리지 않고 그대로 두되(합치기에 필요), 쓰는 사진만 남김 */
-export function sceneForSave(elements: readonly BoardElement[], files: Record<string, BoardFileRef>, background?: string, now = Date.now()): BoardScene {
+export function sceneForSave(elements: readonly BoardElement[], files: Record<string, BoardFileRef>, background?: string, now = Date.now(), links?: readonly string[]): BoardScene {
   const used = usedFiles(elements)
   const keep: Record<string, BoardFileRef> = {}
   for (const id of used) if (files[id]) keep[id] = files[id]
   // 지운 요소는 함께 보는 사람과 합칠 때 필요해 남기되, 하루 지난 것은 버림 (2026-11-27 · 피그마를 크게 불러왔다 지워도 저장 크기가 계속 커지지 않게)
-  const alive = elements.filter(e => !e.isDeleted || typeof e.updated !== 'number' || now - (e.updated as number) < TOMBSTONE_MS)
+  // 단 이어 둔 피그마에서 온 것은 흔적이 없으면 새로 생긴 것으로 보고 다시 넣으므로 연결이 있는 동안 남김 (2027-01-02 · links = 이어 둔 연결의 표, 모르면 피그마에서 온 것 모두)
+  const held = links?.map(s => `fg-${s}-`)
+  const figma = (e: BoardElement) => {
+    const c = e.customData as { fgGone?: unknown; fgAs?: { as?: unknown; el?: unknown } } | null | undefined
+    const id = c?.fgAs && c.fgAs.el === e.id ? String(c.fgAs.as) : e.id
+    return !c?.fgGone && (held ? held.some(p => id.startsWith(p)) : id.startsWith('fg-'))
+  }
+  const deadFrames = new Set(elements.filter(e => e.isDeleted && e.type === 'frame' && figma(e)).map(e => e.id))
+  const alive = elements.filter(e => !e.isDeleted || typeof e.updated !== 'number' || now - (e.updated as number) < TOMBSTONE_MS || (figma(e) && !deadFrames.has(String(e.frameId ?? ''))))
   return { elements: alive, files: keep, ...(background ? { background } : {}) }
 }
 
