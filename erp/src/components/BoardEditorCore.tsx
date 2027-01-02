@@ -5,7 +5,7 @@
 //  - 2026-11-27 외부 협업: 이 파일은 로그인 화면(useApp)에 기대지 않음 — 팀원은 BoardEditor.tsx 가, 외부인은 GuestBoards.tsx 가 api · 나 · 알림을 넘겨 줌
 //  - PNG 내려받기. 이 화면을 열면 채팅 칸 · 오른쪽 일정 칸을 숨겨 넓게 씀
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { CaptureUpdateAction, Excalidraw, MainMenu, exportToBlob, exportToSvg, restoreElements } from '@excalidraw/excalidraw'
+import { CaptureUpdateAction, Excalidraw, MainMenu, exportToBlob, exportToSvg, getFreeDrawSvgPath, restoreElements } from '@excalidraw/excalidraw'
 import '@excalidraw/excalidraw/index.css'
 import { convertToExcalidrawElements } from '@excalidraw/excalidraw'
 import { ArrowLeft, FilePen, Palette as PaletteIcon, LibraryBig, Frame, History, MessageCircle, LayoutPanelTop, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, FileDown, FileUp, Figma, FolderUp, Link2, Map as MapIcon, Mic, SquarePlus, Wrench, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Presentation, Upload, Users, X, NotebookPen } from 'lucide-react'
@@ -15,20 +15,23 @@ import type { BoardApi, BoardLive, BoardPeer, ProjectBoard } from '../lib/boardA
 import { collaboratorsOf, type CursorPeer, type CursorRoom } from '../lib/boardCursors'
 import { imagesToPdf } from '../lib/imagePdf'
 import { FigmaWatch, PACE, type LinkSeen } from '../lib/figmaWatch'
-import { applyDiff, diffLink, undoDiff, type DiffItem } from '../lib/figmaDiff'
+import { applyDiff, chainUndo, compareNote, diffLink, stillSame, undoDiff, type CompareNext, type DiffItem } from '../lib/figmaDiff'
 import { figmaToSkeleton, mergeContents, placeTexts, type BoardFile, type FigmaContent } from '../lib/figmaToBoard'
-import { claimedByOther, followMovedFrames, holdLabel, holdUntil, imageTag, keptImages, laterOf, limitOf, linkNodes, linkPrefix, linkStamp, keptSigs, liveCount, needsSync, onHold, safeNode, planSync, readLinks, stampIncoming, syncSummary, LINK_MAX, type FigmaLink, type LEl } from '../lib/figmaLink'
+import { ownFont } from '../lib/figmaLook'
+import { claimedByOther, followMovedFrames, linkId, holdLabel, holdUntil, imageTag, keptImages, laterOf, limitOf, linkNodes, linkPrefix, linkStamp, keptSigs, liveCount, needsSync, onHold, safeNode, planSync, readLinks, stampIncoming, syncSummary, LINK_MAX, type FigmaLink, type LEl } from '../lib/figmaLink'
 import { isHidden, layerGroups, moveLayer, moveLayerTo, renameLayer, replacedTexts, setHidden, setLocked, textHits, type YEl } from '../lib/boardLayers'
 import { BoardLayers } from './BoardLayers'
 import { BoardFigmaLinks, type LinkOutline } from './BoardFigmaLinks'
 import { pluginZip, useFigmaBridge } from './useFigmaBridge'
+import { boardPicture } from '../lib/boardPicture'
 import { BoardPropsPanel } from './BoardPropsPanel'
+import { BoardFrameTools } from './BoardFrameTools'
 import { BoardMinimap, type MinimapSize, type MinimapSource } from './BoardMinimap'
 import { autoBoxOf, reflow, wrapAuto } from '../lib/boardFlow'
 import { movePages, snapPages, type SnapLine } from '../lib/boardSnap'
 import { lookKey, lookOf, styleAt, syncStyle, type BoardStyle } from '../lib/boardStyles'
 import { type PEl, boxOf, editable, fontSizeOf } from '../lib/boardProps'
-import { FRAME_FILLS, FRAME_SIZES, FRAME_STROKES, bgFields, frameColors, frameOfSelection, isFrame, isSection, keepFrameBoxes, resizeFrames, sizeKey, tidyPages, nextSectionFill, nextSectionName, sectionBox, setFrameColors, syncFrameBgs, whiteSlides, wrapInFrame, type FEl } from '../lib/boardFrames'
+import { bgFields, frameOfSelection, isFrame, isSection, keepFrameBoxes, resizeFrames, tidyPages, nextSectionFill, nextSectionName, sectionBox, setFrameColors, syncFrameBgs, whiteSlides, wrapInFrame, type FEl } from '../lib/boardFrames'
 import { fitView, nextPagePlace, openTarget, pageLabel, pageList, PAGE_GAP, PAGE_ROW, PAGE_SIZES, refit, type FitSeen, type PageBox, type PageKind } from '../lib/boardPages'
 import { driveIdOfFile, giveBoardFiles, takeBoardFiles } from '../lib/boardHandoff'
 import { officeKind } from '../lib/office'
@@ -82,6 +85,10 @@ const CANVAS_BG = '#f1f1ef'
 /** 편집기가 쓰는 것만 (팀원 = 인트라넷 API · 외부인 = 협업방 서버 함수) */
 type BoardSource = Pick<BoardApi, 'getBoard' | 'boardVersion' | 'boardPulse' | 'putBoardPreview' | 'saveBoard' | 'uploadBoardFile' | 'downloadBoardFile' | 'watchBoard' | 'watchCursors' | 'renameBoard' | 'boardFigmaLinks' | 'setBoardFigmaLinks' | 'openBridge'>
 /** 피그마 페이지 연결에 쓰는 읽기 (팀원 화면만 · 피그마는 읽기만) */
+/** 피그마와의 차이를 보고 고르는 동안 들고 있는 것: 본 차이 · 그때 받은 내용 · 읽은 때 */
+interface Compared { stamp: string; items: DiffItem[]; two?: boolean; conv?: LEl[]; files?: BoardFile[]; synced?: string | null; touched?: string | null; at: number }
+/** 이만큼 넘게 열어 둔 비교 창은 넣기 전에 피그마가 바뀌었는지 한 번 물어봄 */
+const COMPARE_OLD_MS = 20_000
 export interface FigmaSyncSource { outline(url: string): Promise<LinkOutline>; live(url: string, since: string | null): Promise<(LinkOutline & { role?: string }) | null>; content(url: string, nodeIds: string[], have?: string[], sigs?: Record<string, string>): Promise<FigmaContent>; probe(keys: string[]): Promise<Record<string, string | null>> }
 interface DocSrc { id: string; name: string }
 export interface OutsideProps { board: ProjectBoard; busy: boolean; phone: boolean; free: () => void; onProject: (id: string) => void }
@@ -185,9 +192,13 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
   const [linkSeen, setLinkSeen] = useState<Record<string, LinkSeen>>({})
   const [linkUndo, setLinkUndo] = useState<string | null>(null)
   const undoLink = useRef<(() => number) | null>(null)
+  /** 같은 비교 창에서 이어서 덮는 중인지 — 그러면 되돌리기가 앞에 덮은 것까지 */
+  const undoMore = useRef(false)
   const watch = useRef<FigmaWatch | null>(null)
-  const compared = useRef<{ stamp: string; items: DiffItem[]; two?: boolean; conv?: LEl[]; files?: BoardFile[]; synced?: string | null } | null>(null)
+  const compared = useRef<Compared | null>(null)
   const syncing = useRef(false)
+  /** 플러그인이 나가면 살피기가 바로 이어받음 (살피기 효과가 채움) */
+  const lostRef = useRef<(stamp: string) => void>(() => {})
   const told = useRef<Set<string>>(new Set())
   const peersRef = useRef<BoardPeer[]>([])
   const fitted = useRef(false)
@@ -565,6 +576,16 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
     room.current = r
     return () => { r.close(); room.current = null; setCursors([]) }
   }, [api, board, liveKey, me.id, me.name, mergeRemote])
+  // 속성 칸에 값을 치고 그리기 판을 누르면, 편집기가 고른 것을 먼저 풀어 칸이 사라지면서 친 값이 버려졌음 (모서리 0 이 안 먹던 까닭 · 2027-01-02)
+  //  → 편집기가 누름을 받기 전에 칸에서 손을 떼어 먼저 넣음
+  useEffect(() => {
+    const on = (e: PointerEvent) => {
+      const a = document.activeElement
+      if (a instanceof HTMLInputElement && a.closest('.board-ppanel, .board-frame-colors') && wrap.current?.contains(a) && e.target !== a && !a.labels?.[0]?.contains(e.target as Node)) a.blur()
+    }
+    window.addEventListener('pointerdown', on, true)
+    return () => window.removeEventListener('pointerdown', on, true)
+  }, [])
   useEffect(() => {
     ex.current?.updateScene({ collaborators: collaboratorsOf(cursors) as never })
   }, [cursors, initial])
@@ -1352,8 +1373,11 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
       hasFile: f => !!(ex.current?.getFiles() as Record<string, unknown> | undefined)?.[f],
       addFiles: f => ex.current?.addFiles(f as never),
       convert: (sk, boxes) => placeTexts(frameEls(sk, { regenerateIds: false }) as never, boxes) as never as LEl[],
+      outline: e => { try { return getFreeDrawSvgPath(e as never) } catch { return null } },
       apply: els => ex.current?.updateScene({ elements: els as never, captureUpdate: UNDO.skip }),
+      picture: e => boardPicture(e as never, (ex.current?.getFiles() as unknown as Record<string, { dataURL?: string }> | undefined)?.[e.fileId ?? '']?.dataURL),
     },
+    lost: stamp => lostRef.current(stamp),
   })
   noticeRef.current = bridge.notice
   const bridgeRef = useRef(bridge)
@@ -1370,7 +1394,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
   }
   const markSeen = (stamp: string, p: LinkSeen) => setLinkSeen(v => ({ ...v, [stamp]: { ...v[stamp], ...p } }))
   /** 연결 하나의 피그마 내용을 받아 보드 요소로 (보드는 아직 바꾸지 않음) · 못 받으면 오류를 던짐 */
-  const readLink = async (link: FigmaLink, o: { lean?: boolean; outline?: LinkOutline; touched?: string | null }) => {
+  const readLink = async (link: FigmaLink, o: { lean?: boolean; /** 보드에만 있는 글꼴을 쓰는 글은 글꼴을 그대로 둠 */ own?: boolean; outline?: LinkOutline; touched?: string | null }) => {
     const x = ex.current!, sync = figmaSync!
     // 실시간(조용한) 맞추기: 고른 프레임만 이은 연결은 구조를 다시 묻지 않음(요청 한 번 아낌) · 보드에 이미 있는 그림은 달라진 것만 다시 받음
     const all0 = x.getSceneElementsIncludingDeleted() as never as LEl[]
@@ -1401,6 +1425,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
     const all = x.getSceneElementsIncludingDeleted() as never as LEl[]
     const minX = Math.min(...flat.map(e => e.x)), minY = Math.min(...flat.map(e => e.y))
     const prefix = linkPrefix(link.stamp)
+    const texts = new Map(o.own ? all.filter(e => e.type === 'text').map(e => [linkId(e), e] as const) : [])
     let { ox, oy } = link
     // 처음 놓을 때는 보드 오른쪽 빈 곳에 · 그다음부터는 같은 자리(보드 = 피그마 + ox, oy)
     if (!all.some(e => e.id.startsWith(prefix) && !e.isDeleted)) {
@@ -1408,7 +1433,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
       ox = (alive.length ? Math.max(...alive.map(e => e.x + e.width)) + 160 : 0) - minX
       oy = (alive.length ? Math.min(...alive.map(e => e.y)) : 0) - minY
     }
-    const sk = figmaToSkeleton(c, { x: minX + ox, y: minY + oy }, link.stamp, { fileTag: imageTag, ...(kept.size ? { keepFile: (nid: string) => kept.get(safeNode(nid)), keepSig: (nid: string) => sigs[safeNode(nid)] } : {}) })
+    const sk = figmaToSkeleton(c, { x: minX + ox, y: minY + oy }, link.stamp, { fileTag: imageTag, ...(o.own ? { keepFont: (nid: string) => ownFont(texts.get(prefix + safeNode(nid))) } : {}), ...(kept.size ? { keepFile: (nid: string) => kept.get(safeNode(nid)), keepSig: (nid: string) => sigs[safeNode(nid)] } : {}) })
     const conv = placeTexts(frameEls(sk.skeleton, { regenerateIds: false }) as never, sk.textBoxes) as never as LEl[]
     return { out, pickd, c, conv, ox, oy, touched, files: sk.files }
   }
@@ -1418,7 +1443,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
     if (!x || !figmaSync || readOnly || syncing.current) return null
     syncing.current = true; setLinkBusy(o.busy ?? link.stamp)
     try {
-      const got = await readLink(link, { lean: !!o.quiet, outline: o.outline, touched: o.touched })
+      const got = await readLink(link, { lean: !!o.quiet, own: !o.fresh, outline: o.outline, touched: o.touched })
       if (got.files.length) x.addFiles(got.files as never)
       const all = x.getSceneElementsIncludingDeleted() as never as LEl[]
       const plan = planSync(all, stampIncoming(followMovedFrames(all, got.conv)), link.stamp, { overwrite: o.fresh })
@@ -1449,56 +1474,76 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
     } finally { syncing.current = false; setLinkBusy(null) }
   }
   // ── 보드에서 고친 것과 피그마가 다를 때: 차이를 보고 → 고른 것만 피그마 내용으로 → 되돌리기 (2027-01-02) ──
-  const compareLink = async (l: FigmaLink): Promise<DiffItem[] | null> => {
-    const x = ex.current
-    if (!x || !figmaSync || readOnly) return null
-    closeCompare()
+  /** 지금의 차이를 읽어 옴 (보드는 아직 바꾸지 않음) · 못 읽으면 오류를 던짐 */
+  const readDiff = async (l: FigmaLink): Promise<Compared> => {
+    const x = ex.current!
     if (bridge.live(l.stamp)) {
       const items = bridge.session(l.stamp)?.differences() ?? null
-      if (!items) toast('피그마와 주고받는 중입니다. 잠시 뒤 다시 눌러 주세요.')
-      compared.current = items && { stamp: l.stamp, items, two: true }
-      return items
+      if (!items) throw new Error('피그마와 주고받는 중입니다. 잠시 뒤 다시 눌러 주세요.')
+      return { stamp: l.stamp, items, two: true, at: Date.now() }
     }
-    if (syncing.current) { toast('지금 맞추는 중입니다. 잠시 뒤 다시 눌러 주세요.'); return null }
+    if (syncing.current) throw new Error('지금 맞추는 중입니다. 잠시 뒤 다시 눌러 주세요.')
     syncing.current = true; setLinkBusy(l.stamp)
     try {
       const got = await readLink(l, {})
       const all = x.getSceneElementsIncludingDeleted() as never as LEl[]
       const items = diffLink(all, stampIncoming(followMovedFrames(all, got.conv)), l.stamp)
-      compared.current = { stamp: l.stamp, items, conv: got.conv, files: got.files, synced: l.synced_at }
       markSeen(l.stamp, { checked: Date.now(), error: null, kept: items.length })
-      if (watch.current) watch.current.picking = items.length ? l.stamp : null
-      return items
+      return { stamp: l.stamp, items, conv: got.conv, files: got.files, synced: l.synced_at, touched: got.touched, at: Date.now() }
     } catch (e) {
       const lim = limitOf(e)
       if (lim) await holdLinks(v => v.stamp === l.stamp, e, lim, false, l.title)
-      else toast(e instanceof Error ? e.message : '피그마를 읽지 못했습니다.')
-      return null
+      throw e instanceof Error ? e : new Error('피그마를 읽지 못했습니다.')
     } finally { syncing.current = false; setLinkBusy(null) }
   }
-  const closeCompare = () => { compared.current = null; if (watch.current) watch.current.picking = null }
-  const applyCompare = (l: FigmaLink, picked: ReadonlySet<string>) => {
-    const x = ex.current, d = compared.current
-    if (!x || !d || d.stamp !== l.stamp || !picked.size) return
+  const keepCompare = (d: Compared) => { compared.current = d; if (watch.current) watch.current.picking = d.items.length && !d.two ? d.stamp : null }
+  const compareLink = async (l: FigmaLink): Promise<DiffItem[] | null> => {
+    if (!ex.current || !figmaSync || readOnly) return null
     closeCompare()
-    if (d.two) {
-      const s = bridge.session(l.stamp)
-      if (!s || !bridge.live(l.stamp)) { toast('피그마와 이어져 있지 않습니다. 차이를 다시 확인해 주세요.'); return }
-      s.pull(d.items, picked)
-      undoLink.current = () => s.unpull(); setLinkUndo(l.stamp)
-      return
+    try { const d = await readDiff(l); keepCompare(d); return d.items } catch (e) { if (!limitOf(e)) toast(e instanceof Error ? e.message : '피그마를 읽지 못했습니다.'); return null }
+  }
+  const closeCompare = () => { compared.current = null; undoMore.current = false; if (watch.current) watch.current.picking = null }
+  /** 고른 것만 피그마 내용으로 → 창에 이어서 보일 것 (다 됐으면 null). 고르는 사이 피그마가 바뀌었으면 다시 읽고, 본 차이가 그대로인 것만 바꿈 */
+  const applyCompare = async (l0: FigmaLink, picked: ReadonlySet<string>): Promise<CompareNext | null> => {
+    const x = ex.current, d = compared.current
+    if (!x || !d || d.stamp !== l0.stamp || !picked.size) return null
+    const link = () => linksRef.current.find(v => v.stamp === d.stamp) ?? l0
+    const failed = (e: unknown): CompareNext => ({ items: d.items, keep: picked, again: new Set(), note: `${e instanceof Error ? e.message : '피그마를 읽지 못했습니다.'} 고르신 것은 그대로 두었습니다.` })
+    let now = d
+    try {
+      const live = bridge.live(d.stamp)
+      // 이 창을 연 뒤 다른 화면이 맞췄거나, 오래 열어 둔 사이 피그마가 바뀌었거나, 플러그인이 이어지고 끊겼으면 다시 읽음
+      const old = live || !!d.two || (link().synced_at ?? null) !== (d.synced ?? null)
+        || (Date.now() - d.at > COMPARE_OLD_MS && laterOf((await figmaSync!.probe([l0.key]).catch(() => ({} as Record<string, string | null>)))[l0.key], d.touched) !== (d.touched ?? null))
+      if (old) now = await readDiff(link())
+    } catch (e) { return compared.current === d ? failed(e) : null }
+    if (compared.current !== d) return null
+    const use = now === d ? new Set(picked) : stillSame(d.items, now.items, picked)
+    let done = 0, undo: (() => number) | null = null
+    if (use.size && now.two) {
+      const s = bridge.session(d.stamp)
+      if (!s) return failed(new Error('피그마와 이어져 있지 않습니다.'))
+      if (s.pull(now.items, use)) { done = use.size; undo = () => s.unpull() }
+    } else if (use.size) {
+      if (now.files?.length) x.addFiles(now.files as never)
+      const all = x.getSceneElementsIncludingDeleted() as never as LEl[]
+      const r = applyDiff(all, stampIncoming(followMovedFrames(all, now.conv!)), d.stamp, now.items, use)
+      done = r.done
+      if (done) {
+        x.updateScene({ elements: r.elements as never, captureUpdate: UNDO.step })
+        void saveLinks(linksRef.current.map(v => (v.stamp === d.stamp ? { ...v, applied_at: new Date().toISOString() } : v)))
+      }
+      markSeen(d.stamp, { kept: now.items.length - done })
+      undo = () => { markSeen(d.stamp, { kept: now.items.length }); const b = undoDiff(x.getSceneElementsIncludingDeleted() as never as LEl[], r.undo); if (b.done) x.updateScene({ elements: b.elements as never, captureUpdate: UNDO.step }); return b.done }
     }
-    // 고르는 사이 다른 화면이 피그마를 다시 받았으면 본 차이가 지난 것 — 덮지 않음
-    if ((linksRef.current.find(v => v.stamp === l.stamp)?.synced_at ?? null) !== d.synced) { toast('고르는 사이 피그마를 다시 받았습니다. 차이를 다시 확인해 주세요.'); return }
-    if (d.files?.length) x.addFiles(d.files as never)
-    const all = x.getSceneElementsIncludingDeleted() as never as LEl[]
-    const r = applyDiff(all, stampIncoming(followMovedFrames(all, d.conv!)), l.stamp, d.items, picked)
-    if (r.done) x.updateScene({ elements: r.elements as never, captureUpdate: UNDO.step })
-    if (r.done) void saveLinks(linksRef.current.map(v => (v.stamp === l.stamp ? { ...v, applied_at: new Date().toISOString() } : v)))
-    markSeen(l.stamp, { kept: d.items.length - r.done })
-    undoLink.current = () => { markSeen(l.stamp, { kept: d.items.length }); const b = undoDiff(x.getSceneElementsIncludingDeleted() as never as LEl[], r.undo); if (b.done) x.updateScene({ elements: b.elements as never, captureUpdate: UNDO.step }); return b.done }
-    setLinkUndo(r.done ? l.stamp : null)
-    toast(`${r.done}개를 피그마 내용으로 바꿨습니다.${r.skipped ? ` 그사이 보드에서 또 고친 ${r.skipped}개는 그대로 두었습니다.` : ''}`)
+    if (done && undo) { undoLink.current = chainUndo(undo, undoMore.current ? undoLink.current : null); undoMore.current = true; setLinkUndo(d.stamp) }
+    const t = compareNote(picked, use, now.items, done)
+    if (!t.again.size && done === use.size) { closeCompare(); toast(t.note); return t.gone ? { items: [], keep: new Set(), again: new Set(), note: t.note } : null }
+    // 덮은 것을 뺀 나머지는 이 창에서 이어서 고름
+    const byId = new Map((x.getSceneElementsIncludingDeleted() as never as LEl[]).map(e => [e.id, e.version]))
+    const items = now.items.filter(i => !use.has(i.id) || (done < use.size && byId.get(i.id) === i.version))
+    keepCompare({ ...now, items })
+    return { items, keep: new Set(), again: t.again, note: t.note }
   }
   const undoCompare = () => { const n = undoLink.current?.() ?? 0; undoLink.current = null; setLinkUndo(null); toast(n ? `${n}개를 덮기 전으로 되돌렸습니다.` : '되돌릴 것이 없습니다. 그 뒤에 또 고쳤거나 연결이 바뀌었습니다.') }
   const runSyncRef = useRef(runSync)
@@ -1517,7 +1562,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
     }
   }
   const removeLink = async (link: FigmaLink, withElements: boolean) => {
-    if (link.bridge) bridge.turn(link.stamp, false)
+    if (link.bridge && !link.bridge.off) bridge.turn(link.stamp, false)
     const x = ex.current
     if (withElements && x) {
       const prefix = linkPrefix(link.stamp), now = Date.now()
@@ -1610,11 +1655,18 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
       } finally { running = false; plan() }
     }
     plan(4000)
+    // 플러그인이 나감(창을 닫음 · 끊김 · 양방향을 끔): 기다리지 않고 바로 확인하고, 화면의 간격 글도 지금 것으로
+    lostRef.current = stamp => {
+      const now = Date.now()
+      w.back(now)
+      setLinkSeen(v => { const l = linksRef.current.find(q => q.stamp === stamp); return l ? { ...v, [stamp]: { ...v[stamp], every: w.pace(l, apart(), now, viewers()) } } : v })
+      if (!running) plan(300)
+    }
     const back = () => { if (document.hidden) { window.clearTimeout(timer); return } w.back(Date.now()); if (!running) plan() }
     document.addEventListener('visibilitychange', back)
     window.addEventListener('focus', back)
     window.addEventListener('online', back)
-    return () => { alive = false; watch.current = null; window.removeEventListener('online', back); window.clearTimeout(timer); document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back) }
+    return () => { alive = false; watch.current = null; lostRef.current = () => {}; window.removeEventListener('online', back); window.clearTimeout(timer); document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back) }
   }, [figmaSync, readOnly, guest, initial, hasLinks, id, api])
 
   const addFigma = (picked: FigmaPicked[]) => {
@@ -1722,6 +1774,8 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
   const others = [...new Map([...peers, ...cursors].filter(p => p.id !== me.id).map(p => [p.id, p.name])).entries()].map(([id, name]) => ({ id, name }))
   const out = outside && board && initial && !guest ? outside({ board, phone, busy: notesOn || talkOn || histOn, free: () => { openSide(null); if (window.matchMedia(TIGHT_MQ).matches) setDesignOn(false) }, onProject: project_id => setBoard(b => b && { ...b, project_id }) }) : null
   // 좁은 창에서 외부 대화를 펴면 슬라이드 목록 자리가 없음 → 그때 목록 단추를 누르면 대화를 접고 목록을 보임
+  // 고른 슬라이드의 크기 · 색: PC 는 오른쪽 속성 칸 안, 휴대폰은 판 아래 — 고를 때 그리기 판이 움직이지 않게 (2027-01-02)
+  const frameTools = initial && selFrame && !readOnly ? <BoardFrameTools key="frame" els={(ex.current?.getSceneElements() ?? []) as never as FEl[]} id={selFrame} pages={pages.length} onPaint={paintFrame} onSize={sizeFrame} /> : null
   const chatCovers = !!out?.side && !phone && window.matchMedia(TIGHT_MQ).matches
   const slidesShown = slidesOn && !(designOn && !readOnly) && !chatCovers
   return (
@@ -1760,35 +1814,6 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
         {headExtra}
         {embedded && onClose && <button type="button" className="icon-btn" onClick={onClose} title="보드 닫기" aria-label="보드 닫기"><X size={14} /></button>}
       </div>
-      {selFrame && !readOnly && (() => {
-        const cur = frameColors((ex.current?.getSceneElements() ?? []) as never as FEl[], selFrame)
-        const sw = (kind: 'fill' | 'stroke', c: string) => (
-          <button key={c} type="button" className={`board-sw${cur[kind] === c ? ' on' : ''}${c === 'transparent' ? ' none' : ''}`} style={c === 'transparent' ? undefined : { background: c }}
-            title={c === 'transparent' ? '없음' : c} aria-label={`${kind === 'fill' ? '내부' : '선'} 색 ${c === 'transparent' ? '없음' : c}`} aria-pressed={cur[kind] === c} onClick={() => paintFrame({ [kind]: c })} />
-        )
-        const fr = ((ex.current?.getSceneElements() ?? []) as never as FEl[]).find(e => e.id === selFrame)
-        const fw = Math.round(fr?.width ?? 0), fh = Math.round(fr?.height ?? 0)
-        const section = !!fr && isSection(fr)
-        return (
-          <div className="board-frame-colors" role="group" aria-label="고른 프레임 배경 · 크기" data-tick={paintTick}>
-            <span className="board-pages-label">{section ? '섹션' : '슬라이드'} 크기</span>
-            <select value={sizeKey(fw, fh)} aria-label="크기 고르기" onChange={e => { const z = FRAME_SIZES.find(v => v.key === e.target.value); if (z) sizeFrame(z.w, z.h) }}>
-              <option value="">직접 {fw}×{fh}</option>
-              {FRAME_SIZES.map(z => <option key={z.key} value={z.key}>{z.label} {z.w}×{z.h}</option>)}
-            </select>
-            <input key={`w${selFrame}${fw}`} type="number" className="board-size-in" defaultValue={fw} min={100} max={8000} step={10} aria-label="가로" title="가로 (10 단위)" onBlur={e => sizeFrame(Number(e.target.value), fh)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
-            <span aria-hidden="true">×</span>
-            <input key={`h${selFrame}${fh}`} type="number" className="board-size-in" defaultValue={fh} min={100} max={8000} step={10} aria-label="세로" title="세로 (10 단위)" onBlur={e => sizeFrame(fw, Number(e.target.value))} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
-            {!section && pages.length > 1 && <button type="button" className="btn btn-outline btn-sm" onClick={() => sizeFrame(fw, fh, true)} title="모든 페이지를 이 크기로 맞추고 가지런히 놓음">모든 페이지에 적용</button>}
-            <span className="board-pages-label">배경</span>
-            {FRAME_FILLS.map(c => sw('fill', c))}
-            <input type="color" className="board-sw-pick" value={/^#[0-9a-f]{6}$/i.test(cur.fill) ? cur.fill : '#ffffff'} title="내부 색 직접 고르기" aria-label="내부 색 직접 고르기" onChange={e => paintFrame({ fill: e.target.value })} />
-            <span className="board-pages-label">선</span>
-            {FRAME_STROKES.map(c => sw('stroke', c))}
-            <input type="color" className="board-sw-pick" value={/^#[0-9a-f]{6}$/i.test(cur.stroke) ? cur.stroke : '#1e1e1e'} title="선 색 직접 고르기" aria-label="선 색 직접 고르기" onChange={e => paintFrame({ stroke: e.target.value })} />
-          </div>
-        )
-      })()}
       {toolsOn && <div className="board-pages" role="group" aria-label="페이지 · 도구">
         <span className="board-pages-label">페이지</span>
         {pages.map((p, i) => <button key={p.id} type="button" className="board-page-chip" onClick={() => goPage(p.id)} title={`${pageLabel(p, i)} 로 이동`}><i>{i + 1}</i>{pageLabel(p, i)}</button>)}
@@ -1806,11 +1831,11 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
             <span className="board-tofigma-menu" role="menu">
               <button type="button" role="menuitem" onClick={() => void copyForFigma()}><Copy size={13} /> 복사 → 피그마에 붙여 넣기<small>글 · 도형 · 선이 고칠 수 있는 층으로</small></button>
               <button type="button" role="menuitem" onClick={() => void downloadSvg()}><Download size={13} /> SVG 파일로 받기<small>피그마 캔버스에 끌어다 놓기</small></button>
-              <small className="board-tofigma-note">요소를 골라 두면 고른 것만, 아니면 보드 전체 · 피그마 원본 파일에 바로 쓰는 것은 피그마가 막아 둠</small>
+              <small className="board-tofigma-note">요소를 골라 두면 고른 것만, 아니면 보드 전체 · 이어 둔 피그마 원본에 바로 넣으려면 ‘피그마 연결’에서 양방향을 켜세요</small>
             </span>
           )}
         </span>}
-        <button type="button" className="btn btn-outline btn-sm" onClick={() => void downloadPng()} disabled={!board} title={sel.ids.length || selFrame ? '고른 것만 그림으로 (바탕 없이)' : '보드 전체를 그림으로'}><Download size={13} /> {sel.ids.length || selFrame ? '고른 것 PNG' : 'PNG'}</button>
+        <button type="button" className="btn btn-outline btn-sm" onClick={() => void downloadPng()} disabled={!board} title={sel.ids.length || selFrame ? '고른 것만 그림으로 (바탕 없이)' : '보드 전체를 그림으로'}><Download size={13} /> <span className="board-same"><span aria-hidden={!(sel.ids.length || selFrame)}>고른 것 PNG</span><span aria-hidden={!!(sel.ids.length || selFrame)}>PNG</span></span></button>
         <select value={pngScale} onChange={e => setPngScale(Number(e.target.value))} aria-label="PNG 크기" title="PNG 크기">{[1, 2, 3].map(k => <option key={k} value={k}>{k}배</option>)}</select>
         <button type="button" className="btn btn-outline btn-sm" onClick={() => void downloadPdf()} disabled={!board} title="프레임마다 한 쪽 (프레임이 없으면 보드 전체 한 쪽)"><FileDown size={13} /> PDF</button>
         {saveToDrive && <button type="button" className="btn btn-outline btn-sm" onClick={() => void saveDrive()} disabled={!board?.project_id || !!busy} title={board?.project_id ? '이 보드를 PDF 로 만들어 프로젝트 드라이브에 새 파일로 저장 (수신방 · 프로젝트 폴더에 바로가기)' : '공통 보드는 프로젝트 드라이브가 없습니다 — 프로젝트 보드에서 저장하세요'}><FolderUp size={13} /> {busy === '드라이브에 저장 중' ? busy : '드라이브에 저장'}</button>}
@@ -1827,12 +1852,12 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
       {present !== null && <SlidePresent count={presentList.current.length} start={present} render={renderPresent} onClose={closePresent} />}
       {linksOpen && board && figmaSync && !readOnly && <BoardFigmaLinks links={links} pending={linkPending} busy={linkBusy} outline={figmaSync.outline}
         onAdd={p => void addLink(p)} bridge={api.openBridge && !guest ? bridge.status : undefined}
-        onBridge={(l, on) => bridge.turn(l.stamp, on)} onPush={l => bridge.act(l.stamp, 'push')} seen={linkSeen} undo={linkUndo} onCompare={compareLink} onApply={applyCompare} onCompareEnd={closeCompare} onUndo={undoCompare} onPlugin={async () => { const a = document.createElement('a'); a.href = URL.createObjectURL(await pluginZip()); a.download = '위클리보드_피그마플러그인.zip'; a.click(); window.setTimeout(() => URL.revokeObjectURL(a.href), 10_000) }}
+        onBridge={(l, on, fresh) => bridge.turn(l.stamp, on, fresh)} onPush={l => bridge.act(l.stamp, 'push')} seen={linkSeen} undo={linkUndo} onCompare={compareLink} onApply={applyCompare} onCompareEnd={closeCompare} onUndo={undoCompare} onPlugin={async () => { const a = document.createElement('a'); a.href = URL.createObjectURL(await pluginZip()); a.download = '위클리보드_피그마플러그인.zip'; a.click(); window.setTimeout(() => URL.revokeObjectURL(a.href), 10_000) }}
         onSync={l => { if (bridge.live(l.stamp)) bridge.act(l.stamp, 'again'); else void runSync(l) }} onAuto={(l, on) => void saveLinks(linksRef.current.map(v => (v.stamp === l.stamp ? { ...v, auto: on } : v)))}
         onRemove={(l, w) => void removeLink(l, w)} onClose={() => { closeCompare(); setLinksOpen(false) }} />}
       {figmaOpen && board && figma?.({ projectId: board.project_id, links, onOpenLinks: figmaSync && !readOnly ? () => { setFigmaOpen(false); setLinksOpen(true) } : undefined, onClose: () => setFigmaOpen(false), onPick: p => { setFigmaOpen(false); addFigma(p) }, onContent: c => { setFigmaOpen(false); void addFigmaContent(c) } })}
       <div className={`board-main${notesWide ? ' notes-wide' : ''}`}>
-      <div onPointerMoveCapture={e => { slideDrag.current.free = e.ctrlKey || e.metaKey }} className={`board-canvas fig${moreStyle ? " fig-more" : ""}${sel.ids.length > 0 && !readOnly ? " fig-sel" : ""}${designOn && initial && !readOnly ? " has-design" : slidesShown && initial ? " has-slides" : ""}`}
+      <div onPointerMoveCapture={e => { slideDrag.current.free = e.ctrlKey || e.metaKey }} className={`board-canvas fig${moreStyle ? " fig-more" : ""}${(sel.ids.length > 0 || frameTools) && !readOnly ? " fig-sel" : ""}${designOn && initial && !readOnly ? " has-design" : slidesShown && initial ? " has-slides" : ""}`}
         onDropCapture={e => {
           // 보드에 파일을 끌어다 놓으면 슬라이드로 (사진만 놓을 때는 그 자리에 그림으로 — 원래 동작)
           const files = [...(e.dataTransfer?.files ?? [])]
@@ -1878,7 +1903,8 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
             </MainMenu>
           </Excalidraw>
         ) : <p className="board-msg" role="status">보드를 불러오는 중입니다.</p>}
-        {initial && !readOnly && sel.ids.length > 0 && <BoardPropsPanel all={(ex.current?.getSceneElements() ?? []) as never as PEl[]} ids={sel.ids} selKey={`${sel.key}:${paintTick}`} frame={selFrame ? ((ex.current?.getSceneElements() ?? []) as never as PEl[]).find(e => e.id === selFrame) : undefined} edit={fn => { editSel(fn); setPaintTick(t => t + 1) }} onWrap={wrapSel} styles={styles} more={moreStyle} onMore={() => setMoreStyle(v => !v)} />}
+        {frameTools && !phone && !sel.ids.length && <aside className="board-ppanel short" aria-label="고른 슬라이드 속성" onPointerDown={e => e.stopPropagation()} onWheel={e => e.stopPropagation()}>{frameTools}</aside>}
+        {initial && !readOnly && sel.ids.length > 0 && <BoardPropsPanel tail={phone ? null : frameTools} all={(ex.current?.getSceneElements() ?? []) as never as PEl[]} ids={sel.ids} selKey={`${sel.key}:${paintTick}`} frame={selFrame ? ((ex.current?.getSceneElements() ?? []) as never as PEl[]).find(e => e.id === selFrame) : undefined} edit={fn => { editSel(fn); setPaintTick(t => t + 1) }} onWrap={wrapSel} styles={styles} more={moreStyle} onMore={() => setMoreStyle(v => !v)} />}
         {/* 휴대폰: 슬라이드 목록이 없으므로 앞 · 다음으로 한 장씩 넘겨 봄 (2026-12-19) */}
         {phone && initial && pages.length > 1 && (() => {
           const i = Math.max(0, pages.findIndex(p => p.id === pageAt))
@@ -1897,6 +1923,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
       {histOn && history && board && !guest && history({ itemId: board.id, what: '보드', before: saveNow, after: pullNow, show: drawScene, onClose: () => setHistOn(false) })}
       {notesOn && notes && board && !guest && notes({ boardId: board.id, projectId: board.project_id ?? null, boardTitle: board.title, draft: noteDraft, onDraftUsed: () => setNoteDraft(null), onStickies: addStickies, wide: notesWide, onWide: () => setNotesWide(v => !v), onClose: () => setNotesOn(false) })}
       </div>
+      {phone && frameTools}
     </div>
   )
 }

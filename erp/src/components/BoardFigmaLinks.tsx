@@ -8,7 +8,7 @@ import { ArrowLeftRight, Copy, Download, ExternalLink, Link2, RefreshCw, Undo2, 
 import { pairText } from '../lib/figmaBridge'
 import type { BridgeStatus } from '../lib/figmaBridgeBoard'
 import { copyText } from '../lib/board'
-import type { DiffItem } from '../lib/figmaDiff'
+import type { CompareNext, DiffItem } from '../lib/figmaDiff'
 import { clock, linkState, PACE, PACE_NOTE, type LinkSeen } from '../lib/figmaWatch'
 import { BoardFigmaDiff } from './BoardFigmaDiff'
 import { LINK_MAX, LINK_MAX_FRAMES, pagesOf, type FigmaLink, type LinkFrame } from '../lib/figmaLink'
@@ -16,11 +16,14 @@ import { LINK_MAX, LINK_MAX_FRAMES, pagesOf, type FigmaLink, type LinkFrame } fr
 export interface LinkOutline { key: string; title: string; frames: LinkFrame[]; node: string | null; modified?: string | null }
 
 /** 양방향: 켜기 → 준비 세 단계 → 이어지면 상태 한 줄 */
-function TwoWay({ l, s, onBridge, onPush, onCompare, onPlugin }: { l: FigmaLink; s: BridgeStatus | undefined; onBridge: (on: boolean) => void; onPush: () => void; onCompare: () => void; onPlugin: () => Promise<void> }) {
+function TwoWay({ l, s, onBridge, onPush, onCompare, onPlugin }: { l: FigmaLink; s: BridgeStatus | undefined; onBridge: (on: boolean, fresh?: boolean) => void; onPush: () => void; onCompare: () => void; onPlugin: () => Promise<void> }) {
   const [msg, setMsg] = useState('')
-  if (!l.bridge) return (
+  const live = !!s?.live
+  useEffect(() => { setMsg('') }, [live])
+  const getPlugin = <button type="button" className="btn btn-outline btn-sm" onClick={() => { setMsg(''); void onPlugin().catch(e => setMsg(e instanceof Error ? e.message : '플러그인을 받지 못했습니다.')) }}><Download size={13} /> 플러그인 받기</button>
+  if (!l.bridge || l.bridge.off) return (
     <div className="board-flink-two">
-      <span>보드에서 고친 것도 피그마에 바로 넣으려면 켜세요. 피그마 원본이 바뀝니다.</span>
+      <span>보드에서 고친 것도 피그마에 바로 넣으려면 켜세요. 피그마 원본이 바뀝니다.{l.bridge ? ' 전에 쓰던 번호를 그대로 씁니다.' : ''}</span>
       <button type="button" className="btn btn-outline btn-sm" onClick={() => onBridge(true)}><ArrowLeftRight size={13} /> 양방향 켜기</button>
     </div>
   )
@@ -30,20 +33,22 @@ function TwoWay({ l, s, onBridge, onPush, onCompare, onPlugin }: { l: FigmaLink;
       <div className="board-flink-top"><b>양방향</b>{s?.live ? <span className="board-flink-live">{s.who || '피그마'}의 피그마와 이어짐</span> : <span className="board-figma-meta">플러그인을 기다리는 중</span>}</div>
       {s?.live ? <>
         <span>{s.lead ? '보드와 피그마가 서로 바로 따라 바뀝니다. 같은 것을 함께 고치면 나중에 고친 것이 남습니다.' : '다른 화면이 피그마와 주고받고 있습니다. 여기서 고친 것은 저장될 때 함께 들어갑니다.'} 보드에서 지운 것은 피그마에서 숨김으로 바뀝니다.</span>
+        <span>프레임의 자리 · 크기 · 이름은 피그마에서 보드로만 옵니다. 오가지 않는 것: 돌린 사진, 사진의 둥근 모서리, 글 기울임, 손글씨 · Nunito · 코드 글꼴, 그림자와 그라데이션. 피그마에서 그린 벡터는 보드에 그림으로 보입니다.</span>
         {s.waiting > 0 && <div className="board-flink-acts">
           <span>아직 피그마에 보내지 않은 것 {s.waiting}개</span>
           <button type="button" className="btn btn-primary btn-sm" onClick={onPush}>피그마로 보내기</button>
           <button type="button" className="btn btn-outline btn-sm" onClick={onCompare} title="무엇이 다른지 보고, 고른 것만 피그마 내용으로 바꿈">차이 보고 고르기</button>
         </div>}
-        {s.only > 0 && <span>보드에만 있는 것 {s.only}개 (새 사진 · 손그림 · 돌린 것은 피그마로 가지 않습니다)</span>}
+        {s.only > 0 && <span>보드에만 있는 것 {s.only}개 ({s.old ? '지금 플러그인으로는 피그마로 가지 않습니다' : '돌린 사진과 그림, 다른 슬라이드로 옮긴 것은 피그마로 가지 않습니다'})</span>}
+        {s.old && <div className="board-flink-acts" role="status"><span>피그마에서 쓰는 플러그인이 예전 것이라 자리 · 크기 · 색 · 글 말고는 피그마로 가지 않습니다. 새로 받아 압축을 풀고, 피그마에서 다시 가져와 주세요. 번호는 그대로 씁니다.</span>{getPlugin}</div>}
       </> : <ol className="board-flink-steps">
-        <li><span>플러그인을 받아 압축을 풉니다. 컴퓨터마다 처음 한 번만 합니다.</span><button type="button" className="btn btn-outline btn-sm" onClick={() => { setMsg(''); void onPlugin().catch(e => setMsg(e instanceof Error ? e.message : '플러그인을 받지 못했습니다.')) }}><Download size={13} /> 플러그인 받기</button></li>
+        <li><span>플러그인을 받아 압축을 풉니다. 컴퓨터마다 처음 한 번만 합니다.</span>{getPlugin}</li>
         <li><span>피그마 데스크톱 앱에서 이 파일을 열고, 메뉴의 플러그인 › 개발 › ‘매니페스트에서 플러그인 가져오기’로 푼 폴더의 manifest.json 을 고릅니다.</span></li>
         <li><span>플러그인 › 개발 › ‘위클리 보드 연결’을 켜고 번호를 붙여 넣습니다. 쓰는 동안 그 창을 켜 둡니다.</span><button type="button" className="btn btn-primary btn-sm" onClick={() => void copy()}><Copy size={13} /> 번호 복사</button></li>
       </ol>}
-      {(s?.note || (!s?.live && msg)) && <span role="status">{s?.note || msg}</span>}
+      {(s?.note || msg) && <span role="status">{s?.note || msg}</span>}
       <div className="board-flink-acts minor">
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => { if (window.confirm('번호를 새로 만들면 지금 이어진 플러그인은 끊깁니다. 새로 만들까요?')) onBridge(true) }} title="번호를 아는 사람을 끊고 싶을 때">새 번호</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => { if (window.confirm('번호를 새로 만들면 지금 이어진 플러그인은 끊깁니다. 새로 만들까요?')) onBridge(true, true) }} title="번호를 아는 사람을 끊고 싶을 때">새 번호</button>
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => onBridge(false)}>양방향 끄기</button>
       </div>
     </div>
@@ -67,11 +72,13 @@ export function BoardFigmaLinks({ links, pending, busy, seen, undo, bridge, outl
   onRemove: (link: FigmaLink, withElements: boolean) => void
   /** 양방향 상태 (없으면 이 화면에서는 켤 수 없음) */
   bridge?: Record<string, BridgeStatus>
-  onBridge: (link: FigmaLink, on: boolean) => void
+  /** fresh = 짝 번호를 새로 만듦 (아니면 켜고 끌 때 그대로) */
+  onBridge: (link: FigmaLink, on: boolean, fresh?: boolean) => void
   onPush: (link: FigmaLink) => void
   /** 피그마와 다른 것을 읽어 옴 (아직 바꾸지 않음 · 못 읽으면 null) */
   onCompare: (link: FigmaLink) => Promise<DiffItem[] | null>
-  onApply: (link: FigmaLink, picked: Set<string>) => void
+  /** 고른 것을 넣고, 창에 이어서 보일 것을 돌려줌 (다 됐으면 null) */
+  onApply: (link: FigmaLink, picked: Set<string>) => Promise<CompareNext | null>
   onCompareEnd: () => void
   onUndo: () => void
   onPlugin: () => Promise<void>
@@ -82,8 +89,9 @@ export function BoardFigmaLinks({ links, pending, busy, seen, undo, bridge, outl
   const [err, setErr] = useState('')
   const [got, setGot] = useState<{ url: string; o: LinkOutline } | null>(null)
   const [pick, setPick] = useState('')
-  const [diff, setDiff] = useState<{ stamp: string; items: DiffItem[] } | null>(null)
-  const compare = async (l: FigmaLink) => { setDiff(null); const items = await onCompare(l); if (items) setDiff({ stamp: l.stamp, items }) }
+  const [diff, setDiff] = useState<(CompareNext & { stamp: string; n: number }) | null>(null)
+  const compare = async (l: FigmaLink) => { setDiff(null); const items = await onCompare(l); if (items) setDiff({ stamp: l.stamp, items, keep: new Set(), again: new Set(), note: '', n: Date.now() }) }
+  const apply = async (l: FigmaLink, p: Set<string>) => { const r = await onApply(l, p); setDiff(d => (d?.stamp === l.stamp ? r && { ...r, stamp: l.stamp, n: Date.now() } : d)) }
   const endCompare = () => { setDiff(null); onCompareEnd() }
   // 쉬는 시간 · 끊김이 바뀌면 상태 글도 따라 바뀌게
   const [now, setNow] = useState(() => Date.now())
@@ -146,8 +154,8 @@ export function BoardFigmaLinks({ links, pending, busy, seen, undo, bridge, outl
               <a className="btn btn-outline btn-sm" href={l.url} target="_blank" rel="noopener noreferrer" title="이 페이지를 피그마에서 열기 (새 창)"><ExternalLink size={13} /> 피그마에서 열기</a>
               <label className="board-flink-auto" title={`보드가 보이는 동안 ${PACE} 피그마를 확인해 저절로 맞춤 (프레임이 많거나 여럿이 보면 더 걸림)`}><input type="checkbox" checked={l.auto} onChange={e => onAuto(l, e.target.checked)} /> 실시간으로 맞추기</label>
             </div>
-            {bridge && <TwoWay l={l} s={bridge[l.stamp]} onBridge={on => onBridge(l, on)} onPush={() => onPush(l)} onCompare={() => void compare(l)} onPlugin={onPlugin} />}
-            {open && <BoardFigmaDiff key={diff.items.map(i => i.id + i.version).join()} items={diff.items} onApply={p => { setDiff(null); onApply(l, p) }} onClose={endCompare} />}
+            {bridge && <TwoWay l={l} s={bridge[l.stamp]} onBridge={(on, fresh) => onBridge(l, on, fresh)} onPush={() => onPush(l)} onCompare={() => void compare(l)} onPlugin={onPlugin} />}
+            {open && <BoardFigmaDiff key={diff.n} items={diff.items} keep={diff.keep} again={diff.again} note={diff.note} busy={busy === l.stamp} onApply={p => void apply(l, p)} onClose={endCompare} />}
             {undo === l.stamp && <div className="board-flink-acts"><span>피그마 내용으로 바꿨습니다.</span><button type="button" className="btn btn-outline btn-sm" onClick={onUndo}><Undo2 size={13} /> 덮기 전으로 되돌리기</button></div>}
             <div className="board-flink-acts minor">
               {!live && !open && <button type="button" className="btn btn-ghost btn-sm" onClick={() => void compare(l)} disabled={!!busy} title="보드에서 고치거나 지운 것이 피그마와 어떻게 다른지 보고, 고른 것만 피그마 내용으로">보드에서 고친 것과 비교{s?.kept ? ` (${s.kept}개)` : ''}</button>}

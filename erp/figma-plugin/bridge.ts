@@ -22,6 +22,10 @@ export class FigmaSide {
   private work: Promise<unknown> = Promise.resolve()
   private done = new Map<string, Extract<FromPlugin, { t: 'snap' }>['ack']>()
   private saved = false
+  /** 보드에서 온 사진: 표 → 피그마 그림 번호 */
+  private files = new Map<string, string>()
+  /** 방금 보드의 사진을 넣은 것 — 그 바뀜을 보드로 되보내지 않음 (노드 → 언제까지) */
+  private mute = new Map<string, number>()
   private on = (ev: any) => this.changed(ev)
   constructor(figma: N, post: (m: FromPlugin) => void) { this.figma = figma; this.post = post }
 
@@ -34,11 +38,15 @@ export class FigmaSide {
     if (m.t === 'want') return this.start(m)
     if (!this.want) return
     if (m.t === 'pics') return this.sendPics(m.ids)
+    if (m.t === 'file') { if (/^image\/(png|jpeg)$/.test(m.mime) && !this.files.has(m.id)) this.files.set(m.id, this.figma.createImage(this.figma.base64Decode(m.data)).hash); return }
     if (m.t !== 'ops') return
     const old = this.done.get(m.b)
     if (old) { await this.flush(true, old, new Set(this.order.map(f => f.id))); return }
     if (!this.saved) { this.saved = true; try { await this.figma.saveVersionHistoryAsync('위클리 보드 양방향 연결 전') } catch { /* 버전 기록이 안 돼도 계속 */ } }
-    const { ack, touched } = await applyOps(this.figma, m.ops, new Set(this.order.map(f => f.id)))
+    const { ack, touched } = await applyOps(this.figma, m.ops, new Set(this.order.map(f => f.id)), this.files)
+    for (const op of m.ops) if ((op.t === 'set' && op.pic) || (op.t === 'new' && op.make.pic) || (op.t === 'show' && (op.make?.pic || op.set.pic))) this.mute.set(ack.map[op.el] || (op.t === 'new' ? '' : op.id), Date.now() + 2_000)
+    // 투명도만 바꾼 그림은 다시 그려 보내지 않음
+    for (const op of m.ops) if (op.t === 'set' && op.o !== undefined) this.mute.set(op.id, Date.now() + 2_000)
     try { this.figma.commitUndo() } catch { /* 없으면 지나감 */ }
     const full = { b: m.b, ...ack }
     this.done.set(m.b, full)
@@ -67,7 +75,7 @@ export class FigmaSide {
       const look = c.type === 'CREATE' || (c.properties || []).some(p => !MOVES.has(p))
       let hit = false
       for (let p = c.node; p && p.type !== 'PAGE'; p = p.parent) {
-        if (look && this.rasters.has(p.id)) this.pics.add(p.id)
+        if (look && this.rasters.has(p.id) && !((this.mute.get(p.id) ?? 0) > Date.now())) this.pics.add(p.id)
         if (mine.has(p.id)) { this.dirty.add(p.id); hit = true; break }
       }
       // 다른 프레임에서 옮겨 온 것 · 새 프레임
