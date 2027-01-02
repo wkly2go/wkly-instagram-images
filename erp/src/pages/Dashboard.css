@@ -81,16 +81,12 @@ html[data-theme=dark] :is(.dash-body, .dash-kpi-l, .dash-kpi b, .dash-day, .dash
 .dash-kpi-l { background: transparent; padding: 0; color: var(--tx-sub); }
 .dash-kpi b { background: transparent; padding: 2px 0 0; font-size: calc(var(--t-num, 24px) * 1.15); }
 .dash-kpi-foot { padding: 8px 0 0; margin-top: 8px; border-top: 1px solid var(--v8-line, #d5d8df); }
-.dash-kpi-ic { grid-area: ic; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--nm-face, #f3f4f7); box-shadow: var(--nm-up-sm, 0 1px 3px rgba(0, 0, 0, .15)); color: var(--v9-ink, #5a5f69); }
-.dash-kpi-ic svg { width: 18px; height: 18px; }
-.dash-kpi.is-key .dash-kpi-ic { background: var(--v9-accent); color: #fff; box-shadow: 4px 6px 14px -4px color-mix(in srgb, var(--v9-accent) 65%, transparent); }
-.dash-kpi.bad .dash-kpi-ic { color: var(--red, var(--red)); }
 .dash-card { border-radius: 22px; padding: 8px; }
 .dash-body { border-radius: 16px; }
 
 /* 모서리 좀 더 각지게 (2026-11-28 대표 지시) */
 .dash-kpi { border-radius: 12px; } .dash-card { border-radius: 12px; } .dash-body { border-radius: 8px; } .dash-day { border-radius: 8px; }
-.dash-kpi-ic { border-radius: 10px; } .dash-pill, .dash-d { border-radius: 6px; }
+.dash-pill, .dash-d { border-radius: 6px; }
 
 /* 업무 흐름 색 (2026-11-28 대표 '이거 색 이쁘게 바꿔'): 끝낸 일 = 메뉴 색 · 마감 예정 = 같은 색의 연한 톤 · 지연 = 부드러운 산호색 · 빈 칸 = 눌린 홈 */
 .dash-legend i { width: 10px; height: 10px; border-radius: 3px; }
@@ -107,7 +103,6 @@ html[data-theme=dark] :is(.dash-body, .dash-kpi-l, .dash-kpi b, .dash-day, .dash
 .dash-one .dash-kpi-l { padding: 7px 10px 0; }
 .dash-one .dash-kpi b { font-size: var(--fs-title); line-height: 1.2; }
 .dash-one .dash-kpi-foot { padding: 2px 10px 6px; }
-.dash-one .dash-kpi-ic { display: none; }
 .dash-one .dash-grid { gap: 10px; }
 .dash-one .dash-card .section-head, .dash-one .dash-card > header { padding-top: 8px; padding-bottom: 6px; min-height: 0; }
 .dash-one .dash-table th, .dash-one .dash-table td { padding-top: 5px; padding-bottom: 5px; }

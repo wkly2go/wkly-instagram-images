@@ -2,7 +2,7 @@
 //  - 배치는 대표가 고른 참고 화면 구성: 인사 · 숫자 카드 넷(작은 막대 + 아래 설명 줄) → 큰 흐름 그래프(점 격자) + 팀원 막대 → 마감이 가까운 프로젝트 표 → 앞으로 7일 · 구분별 → 진행 프로젝트 카드
 //  - 개인 일은 '개인 업무'(/my). 여기는 회사 전체를 읽기만 · 계산은 lib/dashboard.ts (AI 없음 · 이미 받던 할 일 · 프로젝트 · 결재만)
 import { lazy, Suspense } from 'react'
-import { AlarmClock, ArrowUpRight, CalendarClock, FileCheck2, FolderKanban } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { dateLabel, todayKey } from '../lib/date'
 import { byDivision, dashKpis, dayFlow, nearDeadlines, teamLoad, weekAhead } from '../lib/dashboard'
@@ -67,22 +67,22 @@ export default function Dashboard() {
         <div className="dash-kpis" role="group" aria-label="오늘 숫자">
           <Link to="/projects?view=list" className="dash-kpi is-key">
             <span className="dash-kpi-l">진행 프로젝트</span>
-            <b>{k.active}</b><span className="dash-kpi-ic" aria-hidden="true"><FolderKanban size={18} /></span>
+            <b>{k.active}</b>
             <span className="dash-kpi-foot">문의 {k.inquiry} · 전체 {data.projects.length}</span>
           </Link>
           <Link to="/projects?view=tasks" className="dash-kpi">
             <span className="dash-kpi-l">오늘 마감</span>
-            <b>{k.dueToday}</b><span className="dash-kpi-ic" aria-hidden="true"><CalendarClock size={18} /></span>
+            <b>{k.dueToday}</b>
             <span className="dash-kpi-foot">앞으로 7일 {k.week}건</span>
           </Link>
           <Link to="/overdue?scope=all" className={`dash-kpi${k.late ? ' bad' : ''}`} title="밀린 할 일 정리">
             <span className="dash-kpi-l">지연</span>
-            <b>{k.late}</b><span className="dash-kpi-ic" aria-hidden="true"><AlarmClock size={18} /></span>
+            <b>{k.late}</b>
             <span className="dash-kpi-foot">{k.late ? '마감이 지난 할 일' : '지연 없음'}</span>
           </Link>
           <Link to="/approvals" className="dash-kpi">
             <span className="dash-kpi-l">결재 대기</span>
-            <b>{deciding}</b><span className="dash-kpi-ic" aria-hidden="true"><FileCheck2 size={18} /></span>
+            <b>{deciding}</b>
             <span className="dash-kpi-foot">7일간 끝낸 일 {k.doneWeek}건</span>
           </Link>
         </div>
