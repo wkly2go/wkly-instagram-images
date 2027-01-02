@@ -23,15 +23,16 @@
 ## 파일 자리
 - 장부 · 결산: `pages/Ledger.tsx` · `components/YearClose.tsx` · `lib/acct*.ts` · `lib/taxKind.ts` · `lib/ledgerImport.ts` · 시험 `npm run test:accounting`
 - 결제 · 노무비: `pages/Payments.tsx` · `Overdue.tsx` · `lib/laborPay.ts` · `lib/recvTidy.ts`
-- 사람: `pages/Admin.tsx`(팀원 관리 · 인사) · `pages/Team.tsx` · 표 `hr_records` · 인턴은 `pages/Intern.tsx` · `components/InternAccess.tsx`
+- 사람: 인사관리 `pages/Hr.tsx`(`/hr` · 탭은 `lib/hrTabs.ts`) · `components/HrMembers.tsx` · `HrDocs.tsx` · `HrPay.tsx` · `HrDuties.tsx` · `MyPayslips.tsx` · 규칙 `lib/payslip.ts` · `lib/hrDuties.ts` · 저장 `lib/hrDesk.ts` · 표 `hr_records` · `hr_docs` · `payslips` · `hr_firms` · `hr_trainings` · 본인 것은 `pages/Team.tsx` · 인턴은 `pages/Intern.tsx` · `components/InternAccess.tsx`
 - 총무: `pages/Company.tsx` · `lib/companyRules.ts` · 함수 `subs-sync`
 
-## 남은 일 (순서대로)
-1. 부가세 2기 확정(기한 2027-01-25)에 쓸 자료를 회사별로 모아 빠진 것을 보여 주는 화면
-2. 2026년 결산: 빠진 통장 · 카드 · 홈택스 자료를 받은 뒤 회사별로. 장부 줄을 넣거나 고치기 전에 무엇을 몇 줄 바꾸는지 대표에게 먼저 알린다
-3. 2027년 새 장부: 12월 자료가 다 들어온 통장만 기초 잔액
-4. 근로계약서 관리: 계약이 끝나는 날과 취업 허가가 끝나는 날을 함께 챙기기. 서명본은 대표만 보는 곳에(드라이브에 두면 직원 화면의 파일 찾기에 나올 수 있으니 그 전에 확인)
-5. 실사용 확인 목록의 회계 · 결제 · 노무비 항목
+## 남은 일 (순서대로 · 2027-01-02 대표 '인사 노무 총무 먼저 진행하고 다른 작업을 할거야')
+1. 인사 · 노무: 팀원마다 소속 회사 정하기(법정 의무 탭 · 관리자), 확정한 계약서를 서류 탭에 넣기(넣기 전에 대표에게 목록을 알림), 취업 허가가 끝나는 날은 서류의 '끝나는 날'에 적어 45일 전부터 보이게
+2. 총무: 입사 · 퇴사 절차, 구독, 회사 자료실
+3. 부가세 2기 확정(기한 2027-01-25)에 쓸 자료를 회사별로 모아 빠진 것을 보여 주는 화면 — 만들어 둠, 배포는 대표가 정한 뒤
+4. 2026년 결산: 빠진 통장 · 카드 · 홈택스 자료를 받은 뒤 회사별로. 장부 줄을 넣거나 고치기 전에 무엇을 몇 줄 바꾸는지 대표에게 먼저 알린다
+5. 2027년 새 장부: 12월 자료가 다 들어온 통장만 기초 잔액
+6. 실사용 확인 목록의 회계 · 결제 · 노무비 항목
 
 ## 하지 말 것
 - 두 회사를 더한 숫자 · 홈택스 · 위택스 · 4대보험 로그인 · 신고 · 납부 · 이체 · 메일 발송
