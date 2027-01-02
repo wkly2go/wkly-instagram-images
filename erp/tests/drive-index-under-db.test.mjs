@@ -12,7 +12,7 @@ before(async () => {
   await db.exec(`create role authenticated;create role anon;create role service_role;
   create table drive_index(id text primary key,project_id uuid,parent_id text,path text,name text not null,mime_type text);
   create index on drive_index(parent_id);`)
-  const sql = await readFile(new URL('../supabase/migrations/20270102090000_drive_index_under.sql', import.meta.url), 'utf8')
+  const sql = await readFile(new URL('../supabase/migrations/20270102170000_drive_index_under.sql', import.meta.url), 'utf8')
   await db.exec(sql); await db.exec(sql)
 })
 const reset = async () => {
