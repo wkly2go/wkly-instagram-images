@@ -18,7 +18,7 @@ test('본인 것만 · 보낸 이름만 바뀜 · 남의 것은 안 보임', asy
   assert.deepEqual(await as(B), {})
 })
 test('다른 이름 · 글이 아닌 값 · 긴 값 · 비활성 계정은 거절 · 표는 직접 못 읽음', async () => {
-  for (const bad of [{ token: 'x' }, { 'wkly-a': { b: 1 } }, { 'wkly-a': 'x'.repeat(4001) }]) await assert.rejects(as(A, bad), /저장할 수 없는/)
+  for (const bad of [{ token: 'x' }, { 'wkly-a': { b: 1 } }, { 'wkly-a': 'x'.repeat(16001) }]) await assert.rejects(as(A, bad), /저장할 수 없는/)
   await assert.rejects(as(OFF), /로그인/)
   await db.exec('set role authenticated'); await assert.rejects(db.query('select * from private.user_prefs'), /permission denied/); await db.exec('reset role')
 })

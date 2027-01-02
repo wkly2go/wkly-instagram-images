@@ -15,12 +15,12 @@ begin
   if not public.is_active_member() then raise exception '로그인이 필요합니다.' using errcode = '42501'; end if;
   if p_put is not null and p_put <> '{}'::jsonb then
     if jsonb_typeof(p_put) <> 'object' or exists (select 1 from jsonb_each(p_put) e
-      where e.key !~ '^wkly-[a-z0-9-]{1,40}$' or jsonb_typeof(e.value) <> 'string' or length(e.value #>> '{}') > 4000) then
+      where e.key !~ '^wkly-[a-z0-9-]{1,40}$' or jsonb_typeof(e.value) <> 'string' or length(e.value #>> '{}') > 16000) then
       raise exception '저장할 수 없는 설정입니다.' using errcode = '22023';
     end if;
     insert into private.user_prefs as u (user_id, data) values (v_me, p_put)
       on conflict (user_id) do update set data = u.data || excluded.data, updated_at = now() returning u.data into v;
-    if (select count(*) from jsonb_object_keys(v)) > 80 then raise exception '설정이 너무 많습니다.' using errcode = '22023'; end if;
+    if (select count(*) from jsonb_object_keys(v)) > 80 or octet_length(v::text) > 200000 then raise exception '설정이 너무 많습니다.' using errcode = '22023'; end if;
     return v;
   end if;
   return coalesce((select data from private.user_prefs where user_id = v_me), '{}'::jsonb);

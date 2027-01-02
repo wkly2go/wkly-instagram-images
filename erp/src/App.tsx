@@ -267,7 +267,7 @@ export default function App() {
     }
   }, [userId])
 
-  // 어느 PC 에서나 같은 화면: 계정의 화면 설정을 받아 맞춤 · 처음 쓰는 PC 면 한 번 다시 그림 (lib/sameEnv.ts)
+  // 어느 PC 에서나 같은 화면: 계정의 화면 설정을 받아 맞춤 · 달라진 것이 있으면 한 번 다시 그림 (lib/sameEnv.ts)
   const [env, setEnv] = useState(0)
   useEffect(() => {
     if (userId) import('./lib/sameEnv').then(m => m.startSameEnv(userId, api.prefs)).then(n => { if (n) setEnv(1) }, () => undefined)
