@@ -1,7 +1,7 @@
 // 드라이브 맨 위에는 연도 묶음과 보관 폴더만 (2027-01-02)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { archiveOf, FOLDER, whereTo } from '../supabase/functions/drive-tidy/rules.ts'
+import { archivesOf, FOLDER, whereTo } from '../supabase/functions/drive-tidy/rules.ts'
 
 const dir = (id: string, name: string, createdTime = '2026-12-01T00:00:00Z') => ({ id, name, mimeType: FOLDER, createdTime })
 const o = { known: new Set(['in', 'pf']), now: Date.parse('2027-01-02T03:00:00Z'), linked: (id: string) => id === 'pj' }
@@ -22,6 +22,6 @@ test('숨김 파일 · 프로젝트 폴더 · 방금 만든 것은 그대로', (
 })
 
 test('보관 폴더가 여럿이면 가장 최근 해', () => {
-  assert.equal(archiveOf([dir('a', '#2026_보관'), dir('b', '#2027_보관'), dir('c', '#WKLY_2028')])?.id, 'b')
-  assert.equal(archiveOf([dir('c', '#WKLY_2027')]), null)
+  assert.deepEqual(archivesOf([dir('a', '#2026_보관'), dir('b', '#2027_보관'), dir('c', '#WKLY_2028')]).map(f => f.id), ['b', 'a'], '자료정리는 앞 해의 보관 폴더에서도 찾음')
+  assert.deepEqual(archivesOf([dir('c', '#WKLY_2027')]), [])
 })

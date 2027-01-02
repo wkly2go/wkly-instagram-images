@@ -4,7 +4,7 @@
 // 인트라넷은 이 폴더들을 이름이 아니라 번호(app_settings)로 기억하므로 자리를 옮겨도 이어짐.
 // 지우지 않고 옮기기만 함(내용 · 이름 그대로). 10분마다 예약(private.drive_tidy_tick) · x-sync-key = GDRIVE_SYNC_KEY. {dry:true} 는 미리보기.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4'
-import { archiveOf, type F, FOLDER, TIDY_NAME, whereTo } from './rules.ts'
+import { archivesOf, type F, FOLDER, TIDY_NAME, whereTo } from './rules.ts'
 
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } })
@@ -57,7 +57,7 @@ Deno.serve(async req => {
     // removeParents 에는 'root' 별칭 대신 실제 id
     const rootId = String((await (await fetch('https://www.googleapis.com/drive/v3/files/root?fields=id', { headers: { Authorization: `Bearer ${t}` } })).json()).id ?? '')
     if (!rootId) throw new Error('내 드라이브 id 를 받지 못했습니다.')
-    const box = archiveOf(items)
+    const boxes = archivesOf(items), box = boxes[0]
     if (!box) return json({ ok: false, error: "맨 위에 '#연도_보관' 폴더가 없습니다." })
     const keep = (await setting<{ ids?: string[] }>('drive_root_keep')) ?? {}
     const { data: projects, error: bad } = await sb.from('projects').select('drive_url').not('drive_url', 'is', null)
@@ -68,9 +68,13 @@ Deno.serve(async req => {
     // 새로 생긴 것을 넣는 '자료정리': 맨 위에 있으면 그것(곧 함께 보관 폴더로 감), 없으면 보관 폴더 안
     let tidy: string | null = items.find(f => f.mimeType === FOLDER && f.name.normalize('NFC').trim() === TIDY_NAME)?.id ?? null
     if (!tidy && move.some(x => x.to === 'tidy')) {
-      const q = `name = '${TIDY_NAME}' and mimeType = '${FOLDER}' and trashed = false and '${box.id}' in parents`
-      const r = await fetch(`https://www.googleapis.com/drive/v3/files?${new URLSearchParams({ q, fields: 'files(id)', pageSize: '1' })}`, { headers: { Authorization: `Bearer ${t}` } })
-      tidy = r.ok ? ((await r.json()).files?.[0]?.id ?? null) : null
+      for (const b of boxes) {
+        const q = `name = '${TIDY_NAME}' and mimeType = '${FOLDER}' and trashed = false and '${b.id}' in parents`
+        const r = await fetch(`https://www.googleapis.com/drive/v3/files?${new URLSearchParams({ q, fields: 'files(id)', pageSize: '1' })}`, { headers: { Authorization: `Bearer ${t}` } })
+        if (!r.ok) break
+        tidy = (await r.json()).files?.[0]?.id ?? null
+        if (tidy) break
+      }
     }
     const moved: { name: string; at: string; to: string }[] = []
     const failed: { name: string; error: string }[] = []

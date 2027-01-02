@@ -42,7 +42,7 @@ test('인트라넷에서 회사를 바꾸면 폴더를 그 회사 묶음으로 (
   assert.ok(!moveCompany(undefined, 'AR', 'TW') && !moveCompany({ n: 'x', s: '' }, 'AR', 'TW'))
   const body = readFileSync(new URL('../supabase/functions/gdrive/index.ts', import.meta.url), 'utf8')
   assert.match(body, /to !== null \|\| roll \|\| other/)
-  assert.match(body, /placeFolder\(company, roll \? year : y, to \?\? place\)/)
+  assert.match(body, /placeFolder\(dest, roll \? year : y, to \?\? place\)/)
 })
 
 test('가져오지 않는 폴더', () => {

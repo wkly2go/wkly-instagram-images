@@ -5,9 +5,9 @@ export type F = { id: string; name: string; mimeType: string; createdTime?: stri
 export const FOLDER = 'application/vnd.google-apps.folder'
 export const TIDY_NAME = '자료정리'
 
-/** 나머지를 모으는 '#연도_보관' — 여럿이면 가장 최근 해 */
-export const archiveOf = <T extends F>(items: T[]): T | null =>
-  items.filter(f => f.mimeType === FOLDER && /^#\d{4}_보관$/.test(f.name.normalize('NFC').trim())).sort((a, b) => b.name.localeCompare(a.name))[0] ?? null
+/** 나머지를 모으는 '#연도_보관' — 최근 해부터. 첫째가 새로 넣는 곳이고, 해가 바뀐 뒤에는 '자료정리'가 앞 해의 폴더에 있을 수 있음 */
+export const archivesOf = <T extends F>(items: T[]): T[] =>
+  items.filter(f => f.mimeType === FOLDER && /^#\d{4}_보관$/.test(f.name.normalize('NFC').trim())).sort((a, b) => b.name.localeCompare(a.name))
 
 /**
  * 맨 위의 한 항목을 어디로: 'stay' 그대로 · 'box' 보관 폴더로(전부터 쓰던 폴더) · 'tidy' 자료정리로(새로 생긴 것)
