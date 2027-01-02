@@ -3,6 +3,7 @@ import type { CompanyKey } from './company'
 import type { MailSendApi } from './mailApi'
 import type { WaitingApi } from './waiting'
 import type { FollowApi } from './followApi'
+import type { InternFn } from './intern'
 import type { DocConfirm, DocConfirmLook, ProjectBid } from './docConfirm'
 import type { BuildStats, CapabilityResult } from './capability'
 import type { DocVersion, DocVersionStatus, NewDocVersion } from './submitDocs'
@@ -252,6 +253,8 @@ export interface Api extends AfterContractApi, MailSendApi, WaitingApi, FollowAp
   signOut(): Promise<void>
   changePassword(password: string): Promise<void>
   isActiveMember(): Promise<boolean>
+  /** 인턴 화면과 승인 (DB 함수 intern_<이름> · lib/intern.ts) */
+  intern<T = unknown>(fn: InternFn, args?: Record<string, unknown>): Promise<T>
   /** Discard in-flight read sharing before refreshing after a change. */
   invalidateReadRequests(): void
   getNavigationCounts(viewer: Pick<Profile, 'id' | 'role'>): Promise<NavigationCounts>

@@ -27,6 +27,7 @@ import { LockScreen, useSessionPolicy } from './lib/session'
 
 // 처음 화면(홈)만 바로 불러오고, 나머지 화면은 열 때 불러옴 (첫 로딩 단축)
 const Home = lazy(() => import('./pages/Home'))
+const Intern = lazy(() => import('./pages/Intern'))
 const Download = lazy(() => import('./pages/Download'))
 const Quick = lazy(() => import('./pages/Quick'))
 const Approvals = lazy(() => import('./pages/Approvals'))
@@ -291,7 +292,7 @@ export default function App() {
   if (loadError) return <Blocked message={loadError} />
   if (!profiles) return <div className="center-page t-bodyb">불러오는 중…</div>
   const me = profiles.find(p => p.id === userId)
-  if (!me || !me.active) return <Blocked message="비활성화된 계정이거나 프로필이 없습니다. 관리자에게 문의하세요." />
+  if (!me || !me.active) return <Suspense fallback={null}><Intern /></Suspense> // 인턴이면 승인받은 프로젝트만 · 아니면 막힌 안내
 
   if (session.locked) return <LockScreen api={api} me={me} onUnlock={session.unlock} />
 

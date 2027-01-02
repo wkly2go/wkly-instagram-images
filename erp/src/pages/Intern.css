@@ -1,0 +1,39 @@
+/* 인턴 화면 · 인턴 승인 칸 (2027-01-02) — 평평한 면 + 선 한 줄 · 빨강은 늦은 것만 */
+.itn { max-width: 1280px; margin: 0 auto; padding: 20px 16px 40px; color: var(--tx-title); font-size: var(--fs-body); }
+.itn-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.itn-top .btn { white-space: nowrap; flex: none; }
+.itn h1 { margin: 0; font-size: var(--fs-title); }
+.itn h2, .itn-boss h2 { margin: 0 0 8px; font-size: var(--fs-sub); font-weight: 700; }
+.itn p { margin: 2px 0 0; color: var(--tx-sub); }
+.itn .itn-msg { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; color: var(--tx-title); }
+.itn-cols { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; align-items: start; }
+.itn-side, .itn-main { display: grid; gap: 12px; min-width: 0; }
+.itn-card { border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); padding: 12px 14px; min-width: 0; }
+.itn-pj { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 9px 10px; margin-top: 6px; text-align: left; font: inherit; color: inherit; background: none; border: 1px solid var(--v8-line); border-radius: 3px; cursor: pointer; }
+.itn-pj.on { border-color: var(--v9-ink); box-shadow: none; }
+.itn-pj span { color: var(--tx-sub); }
+.itn-form { display: flex; gap: 6px; }
+.itn-form.col { flex-direction: column; align-items: stretch; }
+.itn-form .input { min-width: 0; flex: 1; }
+.itn-form .itn-date { flex: 0 0 150px; }
+.itn-form .btn { white-space: nowrap; }
+.itn-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.itn-list li { display: grid; grid-template-columns: minmax(0, 1fr) 6em 5em 104px; gap: 4px 12px; align-items: center; min-height: 42px; padding: 4px 0; border-top: 1px solid var(--v8-line); }
+.itn-list.logs li { grid-template-columns: 5em minmax(0, 1fr); }
+.itn-list .done .itn-t { color: var(--tx-sub); text-decoration: line-through; }
+.itn-who, .itn-due, .itn-st { color: var(--tx-sub); white-space: nowrap; }
+.itn-due.late { color: var(--red); font-weight: 600; }
+.itn-none { color: var(--tx-sub); }
+.itn-boss { border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); padding: 12px 14px; margin: 10px 0; font-size: var(--fs-body); }
+.itn-one { display: grid; grid-template-columns: 11em minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--v8-line); }
+.itn-one > div:first-child span, .itn-ask { color: var(--tx-sub); }
+.itn-ok { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.itn-ok .select { width: 240px; max-width: 100%; }
+.itn-one .btn { white-space: nowrap; }
+.itn-ask { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+@media (max-width: 760px) {
+  .itn-cols { grid-template-columns: minmax(0, 1fr); }
+  .itn-form { flex-wrap: wrap; } .itn-form .input:first-child { flex: 1 1 100%; } .itn-form .itn-date { flex: 1; }
+  .itn-list li { grid-template-columns: minmax(0, 1fr) auto 104px; } .itn-list .itn-t { grid-column: 1 / -1; } .itn-list.logs .itn-t { grid-column: auto; }
+  .itn-one { grid-template-columns: minmax(0, 1fr) auto; } .itn-ok { grid-column: 1 / -1; grid-row: 2; }
+}

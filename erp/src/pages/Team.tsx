@@ -19,6 +19,7 @@ import { AssignTaskButton } from '../components/AssignTask'
 
 // 2026-11-29 대표 '업무근태에 대시보드 만들어': '현황' is the first tab and the landing view of /team (업무 = ?tab=work)
 const TeamDashboard = lazy(() => import('../components/TeamDashboard'))
+const InternAccess = lazy(() => import('../components/InternAccess'))
 type Tab = 'dash' | 'work' | 'weekly' | 'attendance' | 'leave' | 'me'
 const TABS: [Tab, string][] = [
   ['dash', '현황'],
@@ -94,7 +95,7 @@ export default function Team() {
       ) : (
         <>
           {tabChips}
-          {tab === 'dash' && <Suspense fallback={null}><TeamDashboard /></Suspense>}
+          {tab === 'dash' && <Suspense fallback={null}><InternAccess /><TeamDashboard /></Suspense>}
           {tab === 'weekly' && <WeeklyReportPane />}
           {tab === 'leave' && <LeaveSection />}
           {tab === 'me' && (

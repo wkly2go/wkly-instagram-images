@@ -267,6 +267,7 @@ const U = {
   seoyeon: '00000000-0000-4000-8000-000000000004',
   garam: '00000000-0000-4000-8000-000000000005',
   pm: '00000000-0000-4000-8000-000000000006',
+  intern: '00000000-0000-4000-8000-000000000007',
 }
 
 /** 체험 모드의 비서 권한 (브라우저를 닫으면 사라짐) */
@@ -276,6 +277,7 @@ export const DEMO_USERS = [
   { id: U.admin, email: 'admin@thewklyn.com', label: '관리자 (대표)' },
   { id: U.haneul, email: 'haneul@thewklyn.com', label: '김하늘 (매니저)' },
   { id: U.doyun, email: 'doyun@thewklyn.com', label: '이도윤 (매니저)' },
+  { id: U.intern, email: 'maru@thewklyn.com', label: '이마루 (인턴)' },
 ]
 
 
@@ -291,6 +293,7 @@ function seed(): Store {
     p(U.seoyeon, '박서연', 'member', '에디터', '출근', '3주차 원고 마감 데이 ✍️', 'seoyeon@thewklyn.com'),
     p(U.garam, '최가람', 'member', '인턴', '휴가', '내일 복귀합니다', 'garam@thewklyn.com'),
     p(U.pm, 'WKLY 총괄', 'member', '프로젝트 총괄 (AI)', '출근', '매일 08:30 할 일을 나누고, 18:00에 일일 보고를 올려요.', 'agent@thewklyn.com', true),
+    { ...p(U.intern, '이마루', 'member', '인턴', '출근', '', 'maru@thewklyn.com'), active: false },
   ]
   const c = (name: string, category: Client['category'], extra: Partial<Client> = {}): Client => ({
     id: uid(), name, category, business_no: null, phone: null, email: null, address: null, website: null, memo: null, created_by: U.admin, created_at: at(-40, '10:00'), updated_at: at(-40, '10:00'), ...extra,
@@ -971,6 +974,16 @@ export function createDemoApi(): Api {
         /* noop */
       }
       authListeners.forEach(cb => cb(me))
+    },
+    async intern<T>(fn: Parameters<Api['intern']>[0], args: Record<string, unknown> = {}) {
+      const { internDemo } = await import('./internDemo')
+      const r = internDemo({
+        me: requireMe(), intern: U.intern, boss: U.haneul, admin: isAdmin(), profiles: store.profiles, projects: store.projects, tasks: store.tasks,
+        addTask: t => { store.tasks.push({ ...store.tasks[0], id: uid(), memo: null, phase: null, start_date: null, origin: null, origin_ref: null, completed_at: null, status: '할 일', assignee_id: me, created_by: me, created_at: now(), updated_at: now(), ...t }) },
+        setTask: (id, status) => { const t = store.tasks.find(x => x.id === id && (x.assignee_id === me || x.created_by === me)); if (!t) throw new ApiError('내 할 일만 바꿀 수 있습니다.'); t.status = status },
+      }, fn, args)
+      if (fn !== 'desk' && fn !== 'list') persist()
+      return clone(r ?? null) as T
     },
     async signOut() {
       me = null
