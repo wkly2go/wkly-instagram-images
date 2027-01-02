@@ -2,7 +2,7 @@
 //  - 저절로 맞추기는 보드에서 고친 것 · 지운 것을 건드리지 않음(planSync). 덮는 것은 사람이 이 목록에서 고른 것만.
 //  - 목록을 본 뒤 보드에서 또 고친 것은 덮지 않음(version 비교) · 덮은 것은 '되돌리기'로 그대로 돌아옴.
 // 순수 함수 (시험 tests/figma-objects.test.ts)
-import { handled, linkId, linkPrefix, planSync, textAnchor, type LEl } from './figmaLink.ts'
+import { handled, linkId, linkPrefix, planSync, radiusOf, textAnchor, type LEl } from './figmaLink.ts'
 
 export interface DiffRow { what: string; board: string; figma: string }
 export interface DiffItem {
@@ -26,7 +26,7 @@ function rowsOf(e: LEl, home: LEl | null, f: LEl, fhome: LEl | null): DiffRow[] 
   const at = (v: LEl, h: LEl | null) => [v.type === 'text' ? Math.round(textAnchor(v, h)) : n0(v.x - (h?.x ?? 0)), n0(v.y - (h?.y ?? 0))]
   if (e.type === 'text') { add('글', cut(e.text ?? ''), cut(f.text ?? '')); if (!out.length && e.text !== f.text) out.push({ what: '글', board: '뒤쪽 글이 다름', figma: '뒤쪽 글이 다름' }); add('글자 크기', `${n0(e.fontSize)}`, `${n0(f.fontSize)}`); add('글자 색', color(e.strokeColor), color(f.strokeColor)) }
   else if (e.type === 'image') { if (e.fileId !== f.fileId) out.push({ what: '그림', board: '보드의 그림', figma: '피그마의 그림' }) }
-  else { add('색', color(e.backgroundColor), color(f.backgroundColor)); add('선 색', color(e.strokeColor), color(f.strokeColor)) }
+  else { add('색', color(e.backgroundColor), color(f.backgroundColor)); add('선 색', color(e.strokeColor), color(f.strokeColor)); if (typeof e.customData?.fgr === 'number') add('모서리', `${radiusOf(e)}`, `${radiusOf(f)}`) }
   const [ax, ay] = at(e, home), [bx, by] = at(f, fhome)
   // 글은 가로 기준 자리가 글 폭을 재며 1 ~ 2 흔들림
   if (Math.abs(ax - bx) > (e.type === 'text' ? 1 : 0) || ay !== by) out.push({ what: '자리', board: `${ax}, ${ay}`, figma: `${bx}, ${by}` })
@@ -51,6 +51,11 @@ export function diffLink(current: readonly LEl[], incoming: readonly LEl[], stam
     if (rows.length) out.push({ ...base, how: '고침', rows })
   }
   return out
+}
+/** 고르는 동안 피그마를 다시 읽었을 때: 고른 것 가운데 그때 본 차이가 지금도 그대로인 것만 (나머지는 다시 보고 고르게) */
+export function stillSame(seen: readonly DiffItem[], now: readonly DiffItem[], picked: ReadonlySet<string>): Set<string> {
+  const look = (i: DiffItem) => JSON.stringify([i.how, i.version, i.rows]), at = new Map(now.map(i => [i.id, look(i)]))
+  return new Set(seen.filter(i => picked.has(i.id) && at.get(i.id) === look(i)).map(i => i.id))
 }
 export interface Applied { elements: LEl[]; done: number; /** 본 뒤에 보드에서 바뀌어 덮지 않은 것 */ skipped: number; undo: Undo }
 export interface Undo { was: LEl[]; /** 덮은 직후의 판 */ now: Map<string, number> }

@@ -2,7 +2,7 @@
 //  - 피그마 공개 API 는 디자인을 고치지 못하고 편집 알림도 늦음 → 피그마 안에서 도는 회사 플러그인(erp/figma-plugin)이 보드와 직접 주고받음.
 //  - 주고받는 곳 = Supabase 방송 방(저장 없음). 방 이름은 연결마다 만드는 짝 번호(64자)라 번호를 모르면 못 들어옴.
 //  - 이 파일은 규칙만: 짝 번호 · 나눠 보내기 · 보드에서 고친 것 → 피그마에 시킬 일(ops). 보드 쪽 진행은 figmaBridgeBoard.ts, 피그마 쪽은 figma-plugin/. 시험 tests/figma-bridge.test.ts
-import { anchorMoved, fingerprint, linkId, linkPrefix, safeNode, textAnchor, type LEl } from './figmaLink.ts'
+import { anchorMoved, besideMoved, fingerprint, linkId, linkPrefix, radiusOf, roundMoved, safeNode, textAnchor, type LEl } from './figmaLink.ts'
 import type { FlatEl } from './figmaToBoard.ts'
 
 // ── 짝 번호 ──
@@ -24,27 +24,36 @@ export interface OpFields {
   /** 글의 가로 기준 자리 (align 쪽 끝 또는 가운데) */
   ax?: number; align?: 'left' | 'center' | 'right'
   fill?: string | null; stroke?: string | null; text?: string; size?: number
+  /** 모서리 반경 */
+  rad?: number
+  /** 새 사진의 표 — 내용은 앞서 file 로 보냄 */
+  pic?: string
 }
-export interface NewNode extends OpFields { kind: 'rect' | 'ellipse' | 'text' | 'line' | 'arrow'; sw?: number; dashed?: boolean; round?: boolean }
+/** 플러그인의 판: 2 = 모서리 · 사진도 받음 (2027-01-02) */
+export const PLUGIN_V = 2
+export interface NewNode extends OpFields { kind: 'rect' | 'ellipse' | 'text' | 'line' | 'arrow' | 'image'; sw?: number; dashed?: boolean; round?: boolean }
 /** el = 보드 요소 id(답에 그대로 돌아옴) · id = 피그마 노드 id · frame = 그 프레임의 피그마 id */
 export type BridgeOp =
   | ({ t: 'set'; el: string; id: string; frame: string } & OpFields)
   | { t: 'hide'; el: string; id: string; frame: string }
   | { t: 'show'; el: string; id: string; frame: string; make: NewNode | null; set: OpFields }
   | { t: 'new'; el: string; frame: string; make: NewNode }
-export type NoWhy = 'gone' | 'lock' | 'auto' | 'part' | 'font' | 'long' | 'turn' | 'kind' | 'perm'
+export type NoWhy = 'gone' | 'lock' | 'auto' | 'part' | 'font' | 'long' | 'turn' | 'kind' | 'perm' | 'pic'
 export interface BridgeAck { b: string; map: Record<string, string>; no: { el: string; why: NoWhy }[] }
 export type FromPlugin =
-  | { t: 'hi'; name: string; lead: string | null }
+  | { t: 'hi'; name: string; lead: string | null; v?: number }
   | { t: 'snap'; full: boolean; frames: BridgeFrame[]; order: { id: string; name: string }[]; pics: string[]; ack?: BridgeAck }
   | { t: 'pic'; id: string; mime: string; data: string }
   | { t: 'err'; why: string }
   | { t: 'bye' }
+  /** 방송 방이 알려 줌: 플러그인 창이 닫혔거나 끊김 */
+  | { t: 'gone' }
 export type FromBoard =
   | { t: 'here'; focus: boolean }
   | { t: 'want'; key: string; title: string; page: string | null; nodes: { id: string; name: string }[] }
   | { t: 'ops'; b: string; ops: BridgeOp[] }
   | { t: 'pics'; ids: string[] }
+  | { t: 'file'; id: string; mime: string; data: string }
   | { t: 'bye' }
 
 /** 방송 한 건의 크기 한도(256KB)보다 넉넉히 작게 나눔 (한글은 한 글자가 3바이트) */
@@ -85,6 +94,10 @@ export interface EditCtx {
   held: ReadonlyMap<string, string>
   /** 프레임 바탕(보드의 '슬라이드 내부 색')을 마지막으로 본 색 */
   bgs: ReadonlyMap<string, string>
+  /** 플러그인이 모서리 · 사진도 받는 판인지 */
+  rich?: boolean
+  /** 보드 그림 → 사진의 표 (보낼 수 없는 그림이면 null) */
+  pic?: (e: LEl) => string | null
 }
 export interface Edits { ops: BridgeOp[]; keys: Map<string, string>; waiting: string[]; only: string[] }
 
@@ -102,7 +115,7 @@ type XEl = LEl & { originalText?: string; strokeWidth?: number; strokeStyle?: st
 const r = (n: number) => Math.round(n)
 const alignOf = (e: LEl) => (e.textAlign === 'center' || e.textAlign === 'right' ? e.textAlign : 'left')
 const textOf = (e: XEl) => (typeof e.originalText === 'string' && e.originalText.replace(/\s/g, '') === (e.text ?? '').replace(/\s/g, '') ? e.originalText : e.text ?? '')
-export const editKey = (e: LEl, frame: Box | null) => `${e.isDeleted ? 'D' : ''}${fingerprint(e, frame)}${e.type === 'text' ? `|${r(textAnchor(e, frame))}` : ''}`
+export const editKey = (e: LEl, frame: Box | null) => `${e.isDeleted ? 'D' : ''}${fingerprint(e, frame)}${e.type === 'text' ? `|${r(textAnchor(e, frame))}` : ''}${e.type === 'rectangle' ? `|${radiusOf(e)}` : ''}`
 const outside = (e: Box, f: Box) => e.x + e.width <= f.x || e.y + e.height <= f.y || e.x >= f.x + f.width || e.y >= f.y + f.height
 
 /** 지문과 견주어 바뀐 칸만 · null = 피그마로 보낼 수 없는 고침 */
@@ -132,6 +145,7 @@ export function changedFields(e: XEl, frame: Box): OpFields | null {
   if (p[0] === 'S') {
     if ((e.backgroundColor ?? '') !== p[3]) { const c = colorOf(e.backgroundColor); if (c !== undefined) out.fill = c }
     if ((e.strokeColor ?? '') !== p[4]) { const c = colorOf(e.strokeColor); if (c !== undefined) out.stroke = c }
+    if (roundMoved(e)) out.rad = radiusOf(e)!
   } else if (p[0] === 'L') {
     if ((e.strokeColor ?? '') !== p[2]) { const c = colorOf(e.strokeColor); if (c !== undefined) out.stroke = c }
     const pts = (e.points ?? []).map(q => `${r(q[0])}:${r(q[1])}`).join(' ')
@@ -140,8 +154,8 @@ export function changedFields(e: XEl, frame: Box): OpFields | null {
   }
   return out
 }
-/** 보드에 새로 그린 것 → 피그마에 만들 것 (사진 · 손그림 · 돌린 것 · 거꾸로 그은 선은 못 만듦 → null) */
-export function makeNode(e: XEl, frame: Box): NewNode | null {
+/** 보드에 새로 그린 것 → 피그마에 만들 것 (손그림 · 돌린 것 · 거꾸로 그은 선은 못 만듦 → null · 사진은 표 pic 이 있을 때만) */
+export function makeNode(e: XEl, frame: Box, pic: string | null = null): NewNode | null {
   if (Math.abs(Number(e.angle) || 0) > 0.01) return null
   const at = { x: r(e.x - frame.x), y: r(e.y - frame.y) }
   const stroke = colorOf(e.strokeColor) ?? null
@@ -149,9 +163,10 @@ export function makeNode(e: XEl, frame: Box): NewNode | null {
     if (!(e.text ?? '').trim()) return null
     return { kind: 'text', y: at.y, ax: textAnchor(e, frame), align: alignOf(e), text: textOf(e).slice(0, 4000), size: r(Number(e.fontSize) || 20), fill: stroke ?? '#141414' }
   }
+  if (e.type === 'image') return pic && e.width >= 1 && e.height >= 1 ? { kind: 'image', ...at, w: r(e.width), h: r(e.height), pic } : null
   if (e.type === 'rectangle' || e.type === 'ellipse' || e.type === 'diamond') {
     if (e.type === 'diamond' || e.width < 1 || e.height < 1) return null
-    return { kind: e.type === 'ellipse' ? 'ellipse' : 'rect', ...at, w: r(e.width), h: r(e.height), fill: colorOf(e.backgroundColor) ?? null, stroke, sw: Number(e.strokeWidth) || 1, ...(e.strokeStyle && e.strokeStyle !== 'solid' ? { dashed: true } : {}), ...(e.roundness ? { round: true } : {}) }
+    return { kind: e.type === 'ellipse' ? 'ellipse' : 'rect', ...at, w: r(e.width), h: r(e.height), fill: colorOf(e.backgroundColor) ?? null, stroke, sw: Number(e.strokeWidth) || 1, ...(e.strokeStyle && e.strokeStyle !== 'solid' ? { dashed: true } : {}), ...(e.roundness ? { round: true, rad: radiusOf(e) ?? 0 } : {}) }
   }
   if (e.type === 'line' || e.type === 'arrow') {
     if (e.points?.length !== 2) return null
@@ -177,6 +192,7 @@ export function findEdits(els: readonly LEl[], c: EditCtx): Edits {
     if (!op) { out.only.push(e.id); return }
     out.ops.push(op); out.keys.set(e.id, key)
   }
+  const picOf = (e: LEl) => (c.rich && e.type === 'image' ? c.pic?.(e) ?? null : null)
   for (const e of els as readonly XEl[]) {
     if (e.type === 'frame') continue
     const lid = linkId(e), k = lid.startsWith(prefix) ? c.known.get(lid) : undefined
@@ -186,9 +202,12 @@ export function findEdits(els: readonly LEl[], c: EditCtx): Edits {
       if (!f) continue
       if (e.isDeleted) { if (k.live && !e.customData?.fgGone) put(e, editKey(e, f.el), { t: 'hide', el: e.id, id: k.id, frame: k.frame }); continue }
       const key = editKey(e, f.el)
-      if (!k.live) { const make = makeNode(e, f.el); put(e, key, { t: 'show', el: e.id, id: k.id, frame: k.frame, make, set: changedFields(e, f.el) ?? {} }); continue }
-      if (fingerprint(e, f.el) === e.customData?.fg && !anchorMoved(e, f.el)) continue
+      if (!k.live) { const make = makeNode(e, f.el, picOf(e)); put(e, key, { t: 'show', el: e.id, id: k.id, frame: k.frame, make, set: changedFields(e, f.el) ?? {} }); continue }
+      if (fingerprint(e, f.el) === e.customData?.fg && !besideMoved(e, f.el)) continue
       const set = outside(e, f.el) ? null : changedFields(e, f.el)
+      if (set && !c.rich) delete set.rad
+      // 다른 사진으로 바꾼 것
+      if (set && e.type === 'image' && (e.fileId ?? '') !== String(e.customData?.fg ?? '').split('|')[2]) { const p = picOf(e); if (p) set.pic = p; else { put(e, key, null); continue } }
       put(e, key, set && Object.keys(set).length ? { t: 'set', el: e.id, id: k.id, frame: k.frame, ...set } : null)
       continue
     }
@@ -203,7 +222,7 @@ export function findEdits(els: readonly LEl[], c: EditCtx): Edits {
       if (was !== undefined && was !== color && fill !== undefined) { out.ops.push({ t: 'set', el: e.id, id: `${f.raw}:bg`, frame: f.raw, fill }); out.keys.set(e.id, editKey(e, f.el)) }
       continue
     }
-    const make = outside(e, f.el) ? null : makeNode(e, f.el)
+    const make = outside(e, f.el) ? null : makeNode(e, f.el, picOf(e))
     put(e, editKey(e, f.el), make ? { t: 'new', el: e.id, frame: f.raw, make } : null)
   }
   return out
@@ -211,7 +230,7 @@ export function findEdits(els: readonly LEl[], c: EditCtx): Edits {
 
 const WHY: Record<NoWhy, string> = {
   gone: '피그마에서 이미 없어진 것', lock: '피그마에서 잠가 둔 것', auto: '피그마 자동 배치 안이라 자리 · 크기를 바꿀 수 없는 것', part: '피그마 컴포넌트 안이라 자리 · 크기를 바꿀 수 없는 것',
-  font: '피그마를 연 컴퓨터에 글꼴이 없는 글', long: '4,000자가 넘는 글', turn: '돌려 놓은 것', kind: '피그마에서 바꿀 수 없는 것', perm: '피그마 편집 권한이 없어 못 바꾼 것',
+  font: '피그마를 연 컴퓨터에 글꼴이 없는 글', long: '4,000자가 넘는 글', turn: '돌려 놓은 것', kind: '피그마에서 바꿀 수 없는 것', perm: '피그마 편집 권한이 없어 못 바꾼 것', pic: '피그마가 받지 못한 사진',
 }
 export function noText(no: BridgeAck['no']): string {
   const by = new Map<NoWhy, number>()

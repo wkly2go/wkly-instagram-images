@@ -5,7 +5,7 @@
 import { followMovedFrames, imageTag, keptImages, linkId, linkPrefix, planSync, safeNode, stampIncoming, type FigmaLink, type LEl } from './figmaLink.ts'
 import { diffLink, type DiffItem } from './figmaDiff.ts'
 import { figmaToSkeleton, type BoardFile, type FigmaContent, type TextBox } from './figmaToBoard.ts'
-import { editKey, findEdits, noText, type BridgeFrame, type BridgeOp, type FromBoard, type FromPlugin, type Known } from './figmaBridge.ts'
+import { editKey, findEdits, noText, PLUGIN_V, type BridgeFrame, type BridgeOp, type FromBoard, type FromPlugin, type Known } from './figmaBridge.ts'
 
 export interface BridgeRoom { send(to: string | null, msg: unknown): void; close(): void }
 export type OpenBridge = (code: string, me: string, on: (from: string, msg: { t: string }) => void) => BridgeRoom
@@ -15,6 +15,8 @@ export interface BridgeHost {
   elements(): readonly LEl[]
   hasFile(id: string): boolean
   addFiles(files: BoardFile[]): void
+  /** 보드의 그림을 피그마에 넣을 사진으로 (보이는 만큼 자르고 줄임 · 못 만들면 null) */
+  picture?(el: LEl): Promise<{ mime: string; data: string } | null>
   convert(skeleton: Record<string, unknown>[], boxes: Record<string, TextBox>): LEl[]
   apply(els: readonly LEl[]): void
   /** 지금 끌거나 쓰는 중이 아님 */
@@ -26,16 +28,23 @@ export interface BridgeHost {
   applied(): void
   focus(): boolean
 }
-export interface BridgeStatus { live: boolean; lead: boolean; who: string; waiting: number; only: number; note: string }
+export interface BridgeStatus { live: boolean; lead: boolean; who: string; waiting: number; only: number; note: string; /** 모서리 · 사진을 못 받는 예전 플러그인 */ old: boolean }
 const STALE_MS = 50_000
 const ACK_MS = 12_000
+/** 플러그인 창이 닫혔다고 들은 뒤 정말 없는지 보는 시간 (인터넷이 잠깐 끊긴 것이면 그 안에 다시 인사함) */
+const GONE_MS = 6_000
+/** 한 번에 보내는 사진 */
+const PICS_MAX = 3
 const HIDE_MAX = 20
+const picIn = (op: BridgeOp): string | undefined => (op.t === 'set' ? op.pic : op.t === 'new' ? op.make.pic : op.t === 'show' ? op.make?.pic ?? op.set.pic : undefined)
+/** 피그마가 못 받았을 때 보드의 것을 되돌리지 않고 두는 일: 새로 만든 것 · 사진 바꾸기 */
+const stays = (op: BridgeOp) => op.t === 'new' || op.t === 'show' || (op.t === 'set' && !!op.pic)
 
 export class BridgeSession {
-  status: BridgeStatus = { live: false, lead: false, who: '', waiting: 0, only: 0, note: '' }
+  status: BridgeStatus = { live: false, lead: false, who: '', waiting: 0, only: 0, note: '', old: false }
   private host: BridgeHost
   private room: BridgeRoom
-  private plugs = new Map<string, { at: number; name: string; lead: string | null }>()
+  private plugs = new Map<string, { at: number; name: string; lead: string | null; v: number }>()
   private active: string | null = null
   private started = false
   private base = new Map<string, BridgeFrame>()
@@ -43,6 +52,11 @@ export class BridgeSession {
   private held = new Map<string, string>()
   private bgs = new Map<string, string>()
   private pics = new Map<string, { mime: string; data: string }>()
+  /** 피그마에 넣을 사진: 표 → 내용 (null = 못 만듦) · sent = 플러그인이 이미 받은 것 */
+  private art = new Map<string, { mime: string; data: string } | null>()
+  private baking = new Set<string>()
+  private sent = new Set<string>()
+  private late: ReturnType<typeof setTimeout> | null = null
   private queue: Extract<FromPlugin, { t: 'snap' }>[] = []
   private flight: { b: string; keys: Map<string, string>; ops: BridgeOp[]; at: number; tries: number } | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
@@ -61,7 +75,7 @@ export class BridgeSession {
     this.status = next
     this.host.changed()
   }
-  private reset() { this.started = false; this.flight = null; this.queue = []; this.base.clear(); this.known.clear(); this.held.clear(); this.bgs.clear(); this.pics.clear(); this.undo = null }
+  private reset() { this.started = false; this.flight = null; this.queue = []; this.base.clear(); this.known.clear(); this.held.clear(); this.bgs.clear(); this.pics.clear(); this.sent.clear(); this.undo = null }
   private choose(now = Date.now()) {
     for (const [id, p] of this.plugs) if (now - p.at > STALE_MS) this.plugs.delete(id)
     // 피그마를 연 컴퓨터가 둘이면 모든 보드가 같은 하나를 씀 (둘 다 쓰면 새로 그린 것이 두 번 만들어짐)
@@ -70,7 +84,7 @@ export class BridgeSession {
     const p = id ? this.plugs.get(id)! : null
     const lead = p?.lead === this.host.me
     if (lead !== this.status.lead) this.reset()
-    this.set({ live: !!p, lead, who: p?.name ?? '', ...(p ? {} : { waiting: 0, only: 0 }), ...(lead === this.status.lead ? {} : { note: '' }) })
+    this.set({ live: !!p, lead, who: p?.name ?? '', old: !!p && p.v < PLUGIN_V, ...(p ? {} : { waiting: 0, only: 0 }), ...(lead === this.status.lead ? {} : { note: '' }) })
     if (lead && !this.started) this.want()
   }
   private want() {
@@ -81,13 +95,21 @@ export class BridgeSession {
   private hear(from: string, m: FromPlugin) {
     if (m.t === 'hi') {
       const fresh = !this.plugs.has(from)
-      this.plugs.set(from, { at: Date.now(), name: String(m.name ?? '').slice(0, 40), lead: typeof m.lead === 'string' ? m.lead : null })
+      this.plugs.set(from, { at: Date.now(), name: String(m.name ?? '').slice(0, 40), lead: typeof m.lead === 'string' ? m.lead : null, v: Number(m.v) || 1 })
       this.room.send(from, { t: 'here', focus: this.host.focus() } satisfies FromBoard)
       // 첫 모습을 부른 뒤 아직 못 받았으면 다음 인사 때 다시 부름
       if (fresh || !this.started || m.lead !== (this.status.lead ? this.host.me : null)) this.choose()
       return
     }
     if (m.t === 'bye') { this.plugs.delete(from); this.choose(); return }
+    if (m.t === 'gone') {
+      const p = this.plugs.get(from)
+      if (!p) return
+      p.at = Math.min(p.at, Date.now() - STALE_MS + GONE_MS)
+      if (this.late) clearTimeout(this.late)
+      this.late = setTimeout(() => { this.late = null; if (!this.closed) this.choose() }, GONE_MS + 100)
+      return
+    }
     if (from !== this.active || !this.status.lead) return
     if (m.t === 'err') { this.set({ note: String(m.why).slice(0, 200) }); return }
     if (m.t === 'pic') {
@@ -105,7 +127,7 @@ export class BridgeSession {
     const f = this.flight
     if (f && Date.now() - f.at > ACK_MS) {
       if (f.tries >= 3) { for (const [id, k] of f.keys) this.held.set(id, k); this.flight = null; this.host.say('피그마가 답하지 않아 고친 것을 보내지 못했습니다. 피그마의 플러그인 창을 확인해 주세요.') }
-      else { f.tries++; f.at = Date.now(); this.tell({ t: 'ops', b: f.b, ops: f.ops }) }
+      else { f.tries++; f.at = this.post(f.b, f.ops) }
     }
     this.pump()
   }
@@ -151,11 +173,12 @@ export class BridgeSession {
       for (const [id, key] of fl.keys) { const e = byId.get(id); if (e && editKey(e, homeOf(e)) === key) accept.add(id) }
       for (const n of m.ack.no) {
         const e = byId.get(n.el), op = fl.ops.find(o => o.el === n.el)
-        if (e && op && (op.t === 'new' || op.t === 'show')) this.held.set(n.el, editKey(e, homeOf(e)))
+        if (e && op && stays(op)) { this.held.set(n.el, editKey(e, homeOf(e))); accept.delete(n.el) }
       }
       for (const [el, raw] of Object.entries(m.ack.map)) if (this.elId(raw) !== el) made.set(el, this.elId(raw))
       for (const op of fl.ops) if (op.t === 'set' && op.id.endsWith(':bg')) { const e = byId.get(op.el); if (e?.customData?.frameBg) this.bgs.set(op.el, String(op.fill === null ? 'transparent' : e.backgroundColor)) }
-      if (m.ack.no.length) this.host.say(`피그마로 옮기지 못한 것이 있습니다 — ${noText(m.ack.no)}. 보드에서 고친 것은 피그마 내용으로 되돌렸습니다.`)
+      if (m.ack.no.length) this.host.say(`피그마로 옮기지 못한 것이 있습니다 — ${noText(m.ack.no)}. ${m.ack.no.every(n => { const op = fl.ops.find(o => o.el === n.el); return !!op && stays(op) }) ? '보드에는 그대로 둡니다.' : '보드에서 고친 것은 피그마 내용으로 되돌렸습니다.'}`)
+      for (const op of fl.ops) { const k = picIn(op); if (k && !m.ack.no.some(n => n.el === op.el)) { this.sent.add(k); this.art.delete(k) } }
     }
 
     const c: FigmaContent = { frames: m.frames, images: {}, skipped: 0 }
@@ -164,6 +187,8 @@ export class BridgeSession {
     const need: string[] = [...m.pics]
     if (flat.length) {
       const kept = keptImages(all, link.stamp, f => this.host.hasFile(f))
+      // 방금 피그마에 넣은 보드의 사진은 되받지 않고 보드의 것을 그대로
+      for (const [el, as] of made) { const f = byId.get(el); if (f?.type === 'image' && f.fileId) kept.set(as.slice(linkPrefix(link.stamp).length), f.fileId) }
       for (const e of flat) if (e.kind === 'raster') { const p = this.pics.get(e.id); if (p) { c.images[e.id] = p; this.pics.delete(e.id) } else if (!kept.has(safeNode(e.id))) need.push(e.id) }
       // 줄 간격이 '자동'인 글은 플러그인이 값을 모름 → 보드에 있던 값을 이어 씀
       for (const e of flat) if (e.kind === 'text' && !e.lineHeight) { const was = byLink.get(this.elId(e.id)) as { lineHeight?: number } | undefined; e.lineHeight = was?.lineHeight ?? 1.2 }
@@ -191,7 +216,26 @@ export class BridgeSession {
       this.set({ note: '' })
     } else for (const e of this.host.elements()) if (e.customData?.frameBg && !e.isDeleted && !this.bgs.has(e.id)) this.bgs.set(e.id, String(e.backgroundColor ?? ''))
   }
-  private edits() { return findEdits(this.host.elements(), { stamp: this.host.link()!.stamp, frames: [...this.base.keys()], known: this.known, held: this.held, bgs: this.bgs }) }
+  private edits() { return findEdits(this.host.elements(), { stamp: this.host.link()!.stamp, frames: [...this.base.keys()], known: this.known, held: this.held, bgs: this.bgs, rich: !this.status.old, pic: e => this.picKey(e) }) }
+  /** 사진의 표: 어느 그림을 어떻게 잘라 어떤 비율로 */
+  private picKey(e: LEl): string | null {
+    if (!this.host.picture || !e.fileId || !this.host.hasFile(e.fileId)) return null
+    const k = `p${imageTag(JSON.stringify([e.fileId, (e as { crop?: unknown }).crop ?? null, (e as { scale?: unknown }).scale ?? null, Math.round(100 * e.width / Math.max(1, e.height))]))}-${e.fileId.slice(-8)}`
+    return this.art.get(k) === null ? null : k
+  }
+  private bake(k: string, id: string) {
+    const e = this.host.elements().find(v => v.id === id)
+    if (!e || this.baking.has(k)) return
+    this.baking.add(k)
+    void this.host.picture!(e).then(p => { this.art.set(k, p) }, () => { this.art.set(k, null) }).then(() => { this.baking.delete(k); this.pump() })
+  }
+  /** 사진부터, 그다음 일 → 답을 기다리기 시작하는 때 (사진이 크면 그만큼 늦춰 셈) */
+  private post(b: string, ops: BridgeOp[]): number {
+    let size = 0
+    for (const k of new Set(ops.map(picIn))) { const p = k && !this.sent.has(k) ? this.art.get(k) : null; if (k && p) { size += p.data.length; this.tell({ t: 'file', id: k, ...p }) } }
+    this.tell({ t: 'ops', b, ops })
+    return Date.now() + size / 50
+  }
   private send() {
     if (!this.started || this.flight || !this.host.link()) return
     const e = this.edits()
@@ -204,11 +248,15 @@ export class BridgeSession {
       this.host.say(`보드에서 ${gone.length}개가 한꺼번에 지워져 피그마에는 아직 보내지 않았습니다. ‘피그마 연결’에서 보낼지 골라 주세요.`)
       this.send(); return
     }
-    const ops = e.ops.slice(0, 400)
-    this.sure = e.ops.length > 400 && this.sure
+    // 사진은 만들어진 것부터 몇 장씩 — 나머지는 준비되거나 답이 온 뒤에
+    let pics = 0
+    const able = e.ops.filter(o => { const k = picIn(o); if (!k || this.sent.has(k)) return true; if (!this.art.get(k)) { this.bake(k, o.el); return false } return ++pics <= PICS_MAX })
+    if (!able.length) return
+    const ops = able.slice(0, 400)
+    this.sure = able.length > 400 && this.sure
     const ids = new Set(ops.map(o => o.el))
     this.flight = { b: Math.random().toString(36).slice(2, 12), keys: new Map([...e.keys].filter(([k]) => ids.has(k))), ops, at: Date.now(), tries: 1 }
-    this.tell({ t: 'ops', b: this.flight.b, ops })
+    this.flight.at = this.post(this.flight.b, ops)
   }
   /** 연결 전에 고쳐 둔 것을 피그마로 */
   push() { this.held.clear(); this.sure = true; this.pump() }
@@ -263,6 +311,7 @@ export class BridgeSession {
     if (this.closed) return
     this.closed = true
     clearInterval(this.beat)
+    if (this.late) clearTimeout(this.late)
     if (this.timer) clearTimeout(this.timer)
     this.room.send(null, { t: 'bye' } satisfies FromBoard)
     this.room.close()
