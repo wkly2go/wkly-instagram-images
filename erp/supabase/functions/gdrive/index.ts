@@ -21,8 +21,8 @@
 //                         + 드라이브에만 있는 '연번 이름' 프로젝트 폴더를 인트라넷 프로젝트로 (importFolders · 2026-11-25)
 //  필요한 값: app_settings.google_oauth_client_id (관리자 등록) · Vault GOOGLE_CLIENT_SECRET (대표가 직접 등록)
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { GROUP_DIVISION, archiveName, categoryOf, folderYear, followFolder, gatherReady, groupName, groupWas, holdingName, holdingStatus, importable, moveCompany, movePlace, renumbered, parseProjectFolder, rollsOver, type Gather, type Seen } from './folders.ts'
-import { SCAN_MAX_DEPTH, missedBefore, tooBig, walkFolders } from './scan.ts'
+import { GROUP_DIVISION, archiveName, categoryOf, folderYear, followFolder, gatherReady, groupName, groupWas, groupYears, holdingName, holdingStatus, importable, moveCompany, movePlace, renumbered, parseProjectFolder, rollsOver, type Gather, type Seen } from './folders.ts'
+import { SCAN_MAX_DEPTH, followMoves, missedBefore, tooBig, walkFolders, type FolderSpot } from './scan.ts'
 import { autoVersionOf, docDay, isOtherProject } from '../drive-upload/docVersion.ts'
 import { folderKey } from '../drive-upload/submitDocs.ts'
 
@@ -381,15 +381,16 @@ async function importFolders(deadline: number): Promise<number> {
   const placed: { code: string; name: string; to: string }[] = []
   const folderKids = async (parent: string) =>
     (await drive<{ files?: Meta[] }>(`files?${new URLSearchParams({ q: `'${parent}' in parents and mimeType = '${FOLDER}' and trashed = false`, fields: 'files(id,name)', pageSize: '300' })}`)).files ?? []
-  for (const y of [year, year - 1]) {
+  for (const y of groupYears(projects.map(p => p.code))) {
     for (const [group, division] of Object.entries(GROUP_DIVISION)) {
       if (Date.now() > deadline) break
       const root = await findGroup(division, y).catch(() => undefined)
-      if (root === null) looked++
+      const counted = y <= year // 다음 해 묶음은 해마다 한 번 옮기는 일의 여섯 묶음에 세지 않음
+      if (root === null && counted) looked++
       if (!root) continue
       const top = await folderKids(root.id).catch(() => null)
       if (!top) continue
-      looked++
+      if (counted) looked++
       const cand: { f: Meta; status: string; place: string; at: string }[] = top.map(f => ({ f, status: '문의', place: '', at: root.id }))
       const held = top.map(h => ({ h, st: holdingStatus(h.name) })).filter(x => x.st)
       for (const { st, at, kids } of await Promise.all(held.map(async ({ h, st }) => ({ st: st!, at: h.id, kids: await folderKids(h.id).catch(() => { rollLeft = true; return [] as Meta[] }) }))))
@@ -519,6 +520,7 @@ interface DFile {
   iconLink?: string
   size?: string
   modifiedTime?: string
+  createdTime?: string
   lastModifyingUser?: { displayName?: string }
 }
 const F_FIELDS = 'id,name,mimeType,parents,trashed,webViewLink,iconLink,size,modifiedTime,lastModifyingUser(displayName)'
@@ -547,7 +549,8 @@ async function upsertRows(rows: Row[]) {
 
 /** 프로젝트 폴더 전체 훑기: 하위 폴더까지 (깊이 · 개수 제한) → 없어진 파일은 목록에서 뺌 */
 /** old = 처음 연결된 폴더: 그 안 기존 파일은 '새로 넣은 자료'가 아님 (수신방 정리 대상에서 뺌) */
-async function scanProject(projectId: string, folderId: string, now: string, old = false, deadline = Infinity): Promise<number> {
+/** base = 프로젝트 안의 하위 폴더 하나만 훑을 때 그 폴더의 경로 (이때는 없어진 파일을 빼지 않음) */
+async function scanProject(projectId: string, folderId: string, now: string, old = false, deadline = Infinity, base?: string): Promise<number> {
   const list = (parents: string[], pageToken?: string) => {
     const qs = new URLSearchParams({ q: `(${parents.map(p => `'${p}' in parents`).join(' or ')}) and trashed = false`, fields: `nextPageToken,files(${F_FIELDS},createdTime)`, pageSize: '1000', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true', ...(pageToken ? { pageToken } : {}) })
     return drive<{ nextPageToken?: string; files?: (DFile & { createdTime?: string })[] }>(`files?${qs}`)
@@ -555,7 +558,15 @@ async function scanProject(projectId: string, folderId: string, now: string, old
   const r = await walkFolders(folderId, FOLDER, list, { late: () => Date.now() > deadline })
   // 이미 목록에 있던 파일 — 처음 보는 것 가운데 오래전에 만든 파일은 '새로 넣은 자료'가 아님
   const had = new Set<string>()
-  for (let from = 0; !old; from += 1000) {
+  if (base !== undefined) {
+    const ids = r.found.map(x => x.file.id)
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data, error } = await sb.from('drive_index').select('id').in('id', ids.slice(i, i + 200))
+      if (error) throw new Error(`목록 읽기 실패: ${error.message}`)
+      for (const x of (data ?? []) as { id: string }[]) had.add(x.id)
+    }
+  }
+  for (let from = 0; !old && base === undefined; from += 1000) {
     const { data, error } = await sb.from('drive_index').select('id').eq('project_id', projectId).order('id').range(from, from + 999)
     if (error) throw new Error(`목록 읽기 실패: ${error.message}`)
     for (const x of (data ?? []) as { id: string }[]) had.add(x.id)
@@ -564,7 +575,7 @@ async function scanProject(projectId: string, folderId: string, now: string, old
   const past: Row[] = []
   const rows: Row[] = []
   for (const { file, path } of r.found) {
-    const row = toRow(file, projectId, path, now)
+    const row = toRow(file, projectId, [base, path].filter(Boolean).join('/'), now)
     if (old || (!had.has(file.id) && missedBefore(file.createdTime, now))) past.push({ ...row, first_seen_at: '2000-01-01T00:00:00Z' })
     else rows.push(row)
   }
@@ -576,7 +587,7 @@ async function scanProject(projectId: string, folderId: string, now: string, old
   // 시간이 다 됨: 본 것만 저장하고 다음 회차에 이 폴더를 처음부터 다시 (없어진 파일 정리는 다 훑었을 때만)
   if (r.timedOut) return -1
   // 이번에 못 본 파일 = 지워졌거나 밖으로 옮겨짐 → 목록에서만 뺌 (드라이브는 건드리지 않음)
-  if (r.complete) await sb.from('drive_index').delete().eq('project_id', projectId).lt('synced_at', now)
+  if (r.complete && base === undefined) await sb.from('drive_index').delete().eq('project_id', projectId).lt('synced_at', now)
   return r.found.length
 }
 
@@ -613,7 +624,9 @@ async function registerDocs(rows: Row[], deadline: number): Promise<boolean> {
 const DOC_TRIES = 12
 
 /** scan = 아직 다 훑지 못한 프로젝트 폴더 (하루 한 번 전체 훑기 · 새로 연결된 폴더) — 여러 회차에 나눠 이어서 훑음 (2026-12-17) */
-interface ScanItem { f: string; old?: boolean; tries?: number }
+/** sub = 프로젝트 폴더가 아니라 그 안으로 통째로 들어온 하위 폴더 하나 (2027-01-02) */
+interface ScanItem { f: string; old?: boolean; sub?: boolean; tries?: number }
+const SUB_MAX = 50
 interface SyncState { token?: string; full_at?: string; folders?: string[]; scan?: ScanItem[]; /** 차수로 적지 못해 같은 쪽을 다시 본 횟수 */ doc_tries?: number }
 async function readState(): Promise<SyncState> {
   const { data } = await sb.from('app_settings').select('value').eq('key', 'gdrive_sync').maybeSingle()
@@ -665,10 +678,22 @@ async function syncAll(force: boolean, deadline = Date.now() + 110_000): Promise
 
   // ① 바뀐 것만: 각 파일의 부모를 거슬러 올라가 어느 프로젝트 폴더 안인지 찾음 · 쪽(200개)마다 저장
   const where = new Map<string, { project: string; path: string } | null>()
-  for (const [f, p] of folders) where.set(f, { project: p, path: '' })
+  const fresh = new Map<string, DFile>() // 이 쪽에서 바뀐 폴더 — 목록에 적힌 예전 자리보다 먼저
+  const resetWhere = () => {
+    where.clear()
+    for (const [f, p] of folders) where.set(f, { project: p, path: '' })
+  }
+  resetWhere()
   const locate = async (parent: string | undefined, depth = 0): Promise<{ project: string; path: string } | null> => {
     if (!parent || depth > SCAN_MAX_DEPTH) return null
     if (where.has(parent)) return where.get(parent)!
+    const just = fresh.get(parent)
+    if (just) {
+      const up = await locate(just.parents?.[0], depth + 1)
+      const v = up ? { project: up.project, path: up.path ? `${up.path}/${just.name}` : just.name } : null
+      where.set(parent, v)
+      return v
+    }
     const hit = await sb.from('drive_index').select('project_id,path,name,mime_type').eq('id', parent).maybeSingle()
     if (hit.data && hit.data.mime_type === FOLDER) {
       const v = { project: hit.data.project_id as string, path: [hit.data.path, hit.data.name].filter(Boolean).join('/') }
@@ -681,12 +706,46 @@ async function syncAll(force: boolean, deadline = Date.now() + 110_000): Promise
     where.set(parent, v)
     return v
   }
+  /** 이 쪽의 폴더 변경을 그 안의 줄에 · 시간이 다 됐으면 false */
+  const moveUnder = async (changes: { fileId: string; removed?: boolean; file?: DFile }[]): Promise<boolean> => {
+    const ids = [...new Set(changes.map(c => c.fileId))].filter(id => !folders.has(id))
+    const was = new Map<string, FolderSpot>()
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data, error } = await sb.from('drive_index').select('id,project_id,path,name').eq('mime_type', FOLDER).in('id', ids.slice(i, i + 200))
+      if (error) throw new Error(`목록 읽기 실패: ${error.message}`)
+      for (const x of (data ?? []) as (FolderSpot & { id: string })[]) was.set(x.id, x)
+    }
+    const under = async (p: { p_folder: string; p_project?: string; p_path?: string }) => {
+      const { data: n, error } = await sb.rpc('drive_index_under', p)
+      // 멈추지 않음: 여기서 던지면 5분마다 같은 쪽에서 계속 멈춤 — 안 고친 줄은 하루 한 번 훑기가 고침
+      if (error) return console.error('폴더 안 목록 고치기 실패', p.p_folder, error.message)
+      changed += Number(n ?? 0)
+    }
+    const { came, done } = await followMoves({
+      ids, fresh, was, now, locate, late: () => Date.now() > deadline,
+      move: async (f, at, path) => {
+        await under({ p_folder: f.id, p_project: at.project, p_path: path })
+        await upsertRows([toRow(f, at.project, at.path, now)]) // 안의 줄을 고친 뒤에 — 끊겨도 다음 회차가 다시 고침
+        resetWhere()
+      },
+      drop: id => under({ p_folder: id }),
+    })
+    if (!done) return false
+    const queued = new Set((state.scan ?? []).map(x => x.f))
+    const add = came.filter(id => !queued.has(id)).slice(0, Math.max(0, SUB_MAX - (state.scan ?? []).filter(x => x.sub).length))
+    if (add.length) await save({ scan: [...(state.scan ?? []), ...add.map(f => ({ f, sub: true }))] })
+    return true
+  }
   if (!fullDue) {
     let token = state.token!
     for (let guard = 0; guard < 30; guard++) {
       if (Date.now() > deadline) break
-      const qs = new URLSearchParams({ pageToken: token, fields: `nextPageToken,newStartPageToken,changes(fileId,removed,file(${F_FIELDS}))`, pageSize: '200', includeRemoved: 'true', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })
+      const qs = new URLSearchParams({ pageToken: token, fields: `nextPageToken,newStartPageToken,changes(fileId,removed,file(${F_FIELDS},createdTime))`, pageSize: '200', includeRemoved: 'true', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })
       const r = await drive<{ nextPageToken?: string; newStartPageToken?: string; changes?: { fileId: string; removed?: boolean; file?: DFile }[] }>(`changes?${qs}`)
+      // 옮기거나 이름을 바꾸거나 뺀 폴더 먼저: 그 안의 줄도 함께 고침 (구글은 폴더 하나만 알려 줌) — 못 고치면 이 쪽을 다음 회차에 다시
+      fresh.clear()
+      for (const c of r.changes ?? []) if (!c.removed && c.file && !c.file.trashed && c.file.mimeType === FOLDER && !folders.has(c.fileId)) fresh.set(c.fileId, c.file)
+      if (!(await moveUnder(r.changes ?? []))) break
       // 이 쪽 파일들의 부모 폴더를 먼저 8개씩 나란히 찾아 둠 (2026-12-17 · 한 파일씩 거슬러 올라가면 밀린 날 한 회차에 100개 남짓밖에 못 봄)
       const parents = [...new Set((r.changes ?? []).map(c => c.file?.parents?.[0]).filter((x): x is string => !!x && !where.has(x)))]
       for (let i = 0; i < parents.length && Date.now() < deadline; i += 8) await Promise.all(parents.slice(i, i + 8).map(id => locate(id).catch(() => null)))
@@ -733,15 +792,16 @@ async function syncAll(force: boolean, deadline = Date.now() + 110_000): Promise
   // ② 다 못 훑은 프로젝트 폴더 이어서 (폴더마다 저장 · 세 번 끊기면 다음 전체 훑기 때로 미룸)
   while ((state.scan?.length ?? 0) > 0 && Date.now() < deadline - 3_000) {
     const [head, ...rest] = state.scan!
-    const project = folders.get(head.f)
+    const spot = head.sub ? ((await sb.from('drive_index').select('project_id,path,name').eq('id', head.f).maybeSingle()).data as FolderSpot | null) : null
+    const project = head.sub ? spot?.project_id : folders.get(head.f)
     // 파일이 너무 많은 폴더는 한 회차의 처리 한도(2초)를 넘겨 함수째 멈춤 → 바뀐 것(①)만 따라감. 처음 연결한 폴더는 한 번은 훑음
-    const big = !!project && !head.old && tooBig((await sb.from('drive_index').select('id', { count: 'exact', head: true }).eq('project_id', project)).count)
+    const big = !!project && !head.old && !head.sub && tooBig((await sb.from('drive_index').select('id', { count: 'exact', head: true }).eq('project_id', project)).count)
     if (project && !big) {
       // 훑는 도중에 함수가 멈추면 아래 기록이 안 남으니 횟수를 먼저 적음 (안 적으면 같은 폴더에서 끝없이 멈춤 · 2027-01-02)
       if ((head.tries ?? 0) >= 3) { await save({ scan: rest }); continue }
       head.tries = (head.tries ?? 0) + 1
       await save({ scan: [head, ...rest] })
-      const n = await scanProject(project, head.f, now, !!head.old, deadline).catch(() => -1)
+      const n = await scanProject(project, head.f, now, !!head.old, deadline, spot ? [spot.path, spot.name].filter(Boolean).join('/') : undefined).catch(() => -1)
       if (n < 0) {
         if (head.tries >= 3) await save({ scan: rest })
         break
