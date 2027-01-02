@@ -1,6 +1,6 @@
 // 함께 만들기 DB (20270102150000_ai_talk.sql): 관리자만, 한 번에 한 건, 지급 크레딧 확인이 있어야 시작
 // 서버 함수 ai-team 은 실제 코드를 가짜 AI 와 이 임시 DB 에 이어 끝까지 돌린다. 진짜 AI 는 부르지 않는다
-// 이 파일은 아직 운영에 적용하지 않았다 — 적용하는 날 ai-team-fixture 의 CHAIN 과 ai-collab-rebuild 의 지문에 함께 넣는다
+// 2027-01-02 운영에 적용했다. ai-team-fixture 의 CHAIN 과 ai-collab-rebuild 의 지문에 함께 들어 있다
 import { before, beforeEach, after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -127,7 +127,7 @@ test('부르는 길은 하나: talk 에서만 두 곳이 함께, 함께 묻기�
   assert.ok((await hold('claude', '2'.repeat(64), 'wkly-draft')).stop !== 'invalid', '제작실의 길은 참여 스위치와 상관없이 그대로')
   await db.exec("update private.ai_team_members set use = true; update private.wkly_grant_checks set checked_at = now() - interval '25 hours', valid_until = now() - interval '1 hour'")
   assert.match((await hold('claude', '3'.repeat(64))).say, /다시 확인/, '24시간 확인이 지나면 멈춤')
-  // 적용하는 날 ai-collab-rebuild 의 지문을 이 값으로 바꾼다
+  // ai-collab-rebuild 의 지문과 같은 값
   assert.equal((await db.query("select md5(prosrc) h from pg_proc where proname = 'wkly_grant_hold'")).rows[0].h, WKLY_GRANT_HOLD)
 })
 
@@ -185,8 +185,8 @@ async function serve(body, { lost = 0, cut = 0, full = 0, age = 0, say, who = BO
   const flat = v => (v !== null && typeof v === 'object' ? JSON.stringify(v) : v)
   const from = table => (table === 'profiles' ? { select: () => ({ eq: () => ({ single: async () => ({ data: { active: true, is_agent: false, role }, error: null }) }) }) } : {
     update: patch => ({ eq: (_c, id) => {
-      const run = async open => { const k = Object.keys(patch); await db.query(`update ai_talks set ${k.map((x, i) => `${x} = $${i + 2}`).join(', ')} where id = $1${open ? ' and done_at is null' : ''}`, [id, ...k.map(x => flat(patch[x]))]); return { error: null } }
-      return { is: () => run(true), then: (ok, no) => run(false).then(ok, no) }
+      const run = async open => { const k = Object.keys(patch); await db.query(`update ai_talks set ${k.map((x, i) => `${x} = $${i + 2}`).join(', ')} where id = $1${open}`, [id, ...k.map(x => flat(patch[x]))]); return { error: null } }
+      return { is: () => run(' and done_at is null'), neq: (c, v) => { assert.equal(c, 'status'); return run(` and status <> '${v}'`) }, then: (ok, no) => run('').then(ok, no) }
     } }),
     select: () => ({ eq: (_c, id) => ({ maybeSingle: async () => ({ data: (await db.query('select done_at from ai_talks where id = $1', [id])).rows[0] ?? null, error: null }) }) }),
   })

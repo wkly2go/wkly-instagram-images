@@ -89,7 +89,8 @@ async function askTalker(id: string, p: Talker, q: { system: string; prompt: str
 }
 async function talk(id: string, state: TalkState) {
   talking.add(id)
-  const open = () => sb.from('ai_talks').update({ lease_until: null }).eq('id', id)
+  // 넘겨받은 다른 서버가 잡아 둔 것('진행 중')은 풀지 않는다
+  const open = () => sb.from('ai_talks').update({ lease_until: null }).eq('id', id).neq('status', '진행 중')
   try {
     await runTalk(state, {
       ask: (p, q) => askTalker(id, p, q), problem: said,
