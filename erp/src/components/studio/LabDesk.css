@@ -1,0 +1,48 @@
+/* 분석실 (2027-01-02) — 회색 토큰만. 넓으면 두 칸, 좁으면 한 줄. 표 안에 스크롤을 두지 않음 */
+.lab { container: lab / inline-size; display: flex; flex-direction: column; gap: 14px; min-width: 0; color: var(--tx-body); font-size: var(--fs-body); }
+.lab :is(h2, h3, p, ul) { margin: 0; padding: 0; }
+.lab ul { list-style: none; }
+.lab h3 { padding-top: 6px; font-size: var(--fs-body); font-weight: 700; color: var(--tx-title); }
+.lab-sub { color: var(--tx-sub); }
+.lab-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.lab-week { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.lab-week h2 { font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); white-space: nowrap; }
+.lab-week .lab-sub { white-space: nowrap; }
+.lab-week button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--fx-stroke); border-radius: 3px; background: none; color: var(--tx-title); cursor: pointer; }
+.lab-week button:disabled { opacity: 0.35; cursor: default; }
+.lab-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* 넓으면 두 줄기로 따로 쌓아 빈칸이 생기지 않게, 좁으면 한 줄로 o1 ~ o7 차례 */
+.lab-two { display: flex; flex-direction: column; gap: 14px; }
+.lab-col { display: contents; }
+.lab-o1 { order: 1; } .lab-o2 { order: 2; } .lab-o3 { order: 3; } .lab-o4 { order: 4; } .lab-o5 { order: 5; } .lab-o6 { order: 6; } .lab-o7 { order: 7; }
+@container lab (min-width: 820px) {
+  .lab-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .lab-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+}
+.lab .sl-row { grid-template-columns: 84px minmax(0, 1fr); }
+.lab-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 16px; }
+.lab-list li { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-top: 1px solid var(--fx-stroke); }
+.lab-list li:first-child { border-top: 0; padding-top: 2px; }
+.lab-list b { font-weight: 600; color: var(--tx-title); }
+.lab-list p { color: var(--tx-body); }
+.lab-line { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.lab-line > :last-child { flex: none; }
+.lab-text { width: fit-content; padding: 0; border: 0; background: none; font: inherit; color: var(--tx-sub); text-decoration: underline; cursor: pointer; }
+.lab-posts li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 7px 0; border-bottom: 1px solid var(--fx-stroke); }
+.lab-posts li:last-child { border-bottom: 0; }
+.lab-posts a { color: var(--tx-title); font-weight: 600; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.lab-n { text-align: right; white-space: nowrap; font-weight: 600; color: var(--tx-title); font-variant-numeric: tabular-nums; }
+.lab-posts .lab-sub { grid-column: 1 / -1; }
+html .lab:is(#_, .lab) .lab-table { width: 100%; table-layout: fixed; border: 0 !important; border-radius: 0 !important; border-collapse: collapse; background: none !important; }
+html .lab:is(#_, .lab) .lab-table :is(th, td) { padding: 7px 0 7px 8px; border: 0; border-bottom: 1px solid var(--fx-stroke); background: none; vertical-align: top; text-align: right; font-variant-numeric: tabular-nums; }
+html .lab:is(#_, .lab) .lab-table :is(th, td):first-child { width: 31%; padding-left: 0; text-align: left; color: var(--tx-sub); font-weight: 400; }
+html .lab:is(#_, .lab) .lab-table th { color: var(--tx-sub); font-weight: 400; white-space: nowrap; }
+html .lab:is(#_, .lab) .lab-table tbody td:not(:first-child) { color: var(--tx-title); font-weight: 600; white-space: nowrap; }
+html .lab:is(#_, .lab) .lab-table tbody td.none:not(:first-child) { color: var(--tx-sub); font-weight: 400; }
+.lab-table td > .lab-sub { display: block; font-weight: 400; }
+/* 배포 창과 멘트 확인에 끼워 넣는 작은 칸 */
+.lab-note { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; color: var(--tx-body); font-size: var(--fs-body); }
+.lab-note b { font-weight: 600; color: var(--tx-title); }
+.lab-note ul { margin: 0; padding: 0; list-style: none; }
+.lab-note li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
+.lab-note em { font-style: normal; color: var(--red); white-space: nowrap; }
