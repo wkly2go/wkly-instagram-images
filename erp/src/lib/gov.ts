@@ -96,6 +96,8 @@ export interface GovApi {
   /** id 가 없으면 새로 — 저장한 초안의 id */
   saveGovPlanDraft(draft: Omit<GovPlanDraft, 'id' | 'updated_at'> & { id?: string }): Promise<string>
   listGovPrograms(): Promise<GovProgram[]>
+  /** 경영 계획 화면용: 추천 · 진행 중 공고의 이름과 마감만 */
+  listGovPlan(): Promise<Pick<GovProgram, 'id' | 'title' | 'org' | 'apply_end' | 'status' | 'fit' | 'fits' | 'owner_id'>[]>
   listGovCompanies(): Promise<GovCompany[]>
   updateGovProgram(id: string, patch: Partial<Pick<GovProgram, 'status' | 'owner_id' | 'decision_note'>>): Promise<void>
   /** 관리자: 회사 기준(관심 · 제외 낱말)을 고치고 전체 다시 판정 — 다시 판정한 공고 수 */

@@ -51,6 +51,7 @@ const Design = lazy(() => import('./pages/Design'))
 const Ilwi = lazy(() => import('./pages/Ilwi'))
 const InterviewQuestions = lazy(() => import('./pages/InterviewQuestions'))
 const Gov = lazy(() => import('./pages/Gov'))
+const PlanBoard = lazy(() => import('./pages/PlanBoard'))
 const Board = lazy(() => import('./pages/Board'))
 const Boards = lazy(() => import('./pages/Boards'))
 const OrderListPage = lazy(() => import('./pages/OrderListPage'))
@@ -104,6 +105,7 @@ const PAGES: Record<string, React.ComponentType> = {
   '/ledger': Ledger,
   '/interview-questions': InterviewQuestions,
   '/gov': Gov,
+  '/plan': PlanBoard,
   '/agents': Agents,
   '/ads': AdsMoved,
   '/help': Help,

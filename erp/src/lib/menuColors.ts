@@ -35,5 +35,6 @@ export const MENU_COLORS: Record<string, string> = {
   clients: '#3b8a7a',
   library: '#8a7a1f',
   work: '#0e8f6e',
+  plan: '#3a6b9f',
 }
 export const menuColor = (key: string) => MENU_COLORS[key] ?? '#1f4dff'
