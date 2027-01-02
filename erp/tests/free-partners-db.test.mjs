@@ -9,6 +9,7 @@ before(async () => {
       values('chatgpt','gpt-5.4-mini-2026-03-17',now(),now()+interval '5 days',now()+interval '30 days',60,4,null);
     insert into private.wkly_gpt_approval values(true,'org-testtest','proj_testtest',60,30,now(),now()+interval '24 hours',true,true);
   `)
+  await db.query("insert into private.wkly_grant_checks(provider,balance_usd,billing_off,checked_by,valid_until) values('claude',30,true,$1,now()+interval '24 hours')",[BOSS])
   await apply('20270102181325_ai_free_partners.sql')
 })
 after(()=>db.close())
@@ -36,8 +37,11 @@ test('기존 미분리 기록과 구버전 RPC 차단. 무료액만 저장하고
   await assert.rejects(boss('wkly_grant_confirm','chatgpt',50,true,false),/permission denied/)
   await assert.rejects(as('authenticated',"select public.wkly_free_grant_confirm('chatgpt',50,4,54,true,true,false)",[],STAFF))
   for(const values of [[50,4,50],[50,-1,49],[50,null,50],[50,1,51,false,true],[50,1,51,true,false],[50,1,51,true,null],[50.001,0,50.001]]) await assert.rejects(confirm(...values))
-  assert.equal((await db.query('select count(*)::int n from private.wkly_grant_checks')).rows[0].n,0)
-  const s=await confirm(50,4,54)
+  assert.equal((await db.query("select count(*)::int n from private.wkly_grant_checks where provider='chatgpt'")).rows[0].n,0)
+  assert.equal((await db.query("select valid_until<=now()+interval '2 minutes' ended from private.wkly_grant_checks where provider='claude'")).rows[0].ended,true)
+  for(const provider of ['claude','chatgpt']) await assert.rejects(boss('wkly_free_grant_confirm',provider,50,4,54,true,true,false),/구매 잔액/)
+  for(const values of [[50,0,50,false,true],[50,0,50,true,false],[50,0,50,true,null]]) await assert.rejects(confirm(...values))
+  const s=await confirm(50,0,50)
   assert.equal(s.checks.chatgpt.balance,50)
   assert.equal(Number((await db.query('select hard_limit_usd as n from private.wkly_gpt_approval')).rows[0].n),4)
   assert.equal(Number((await db.query("select available_usd as n from private.wkly_editor_policy where provider='chatgpt'")).rows[0].n),50)

@@ -38,6 +38,9 @@ begin
       and p_free=round(p_free,2) and p_paid=round(p_paid,2) and p_total=p_free+p_paid) is not true then
     raise exception '무료 지급 잔액과 구매 잔액의 합이 현재 총 잔액과 일치해야 합니다.' using errcode='22023';
   end if;
+  if p_paid <> 0 then
+    raise exception '구매 잔액이 섞인 연결은 사용할 수 없습니다. 무료 지급분만 있는 계정이 필요합니다.' using errcode='22023';
+  end if;
   if p_paid_blocked is not true or p_billing_off is not true then
     raise exception '구매분 사용과 추가 결제 차단을 모두 확인해야 합니다.' using errcode='22023';
   end if;
@@ -53,11 +56,12 @@ end $$;
 revoke all on function public.wkly_free_grant_confirm(text,numeric,numeric,numeric,boolean,boolean,boolean) from public,anon,service_role;
 grant execute on function public.wkly_free_grant_confirm(text,numeric,numeric,numeric,boolean,boolean,boolean) to authenticated;
 
--- 예전 GPT 확인에는 구매분이 섞여 있었다. 이력은 그대로 두고 분리 확인 전까지 중지한다.
+-- 기존 확인에는 구매분 분리 근거가 없다. 금액과 확인 이력은 보존하고 예전 사용 승인만 만료한다.
+-- 신규 확인과 동시에 작동하지 않도록 예약과 같은 자물쇠를 쓴다. 참여 설정이나 시범 한도를 올리지 않는다.
+select pg_advisory_xact_lock(hashtext('wkly_grant_hold'));
 update private.wkly_gpt_approval set enabled=false where singleton;
--- 함께 만들기의 Claude만 활성화한다. 매 차례 기존 지급분 확인과 공동 한도를 다시 적용한다.
-update private.ai_team_members set use=true where provider='claude'
-  and not shared and error is null and private.wkly_other_block() is null;
+update private.wkly_grant_checks set valid_until=greatest(checked_at + interval '1 second', statement_timestamp())
+  where valid_until>statement_timestamp() and checked_at<=statement_timestamp();
 insert into public.usage_checks(key,area,device,who,title,steps,expect,path,since,sort) values
 ('ai-free-partners','AI','PC','관리자','무료 협업 경로와 차단 확인',
  '공개 예시로 Meta, Gemini, Grok을 각각 선택합니다. 무료 조건을 확인할 수 없으면 요청을 중단합니다.',

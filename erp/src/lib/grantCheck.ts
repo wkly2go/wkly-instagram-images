@@ -55,7 +55,7 @@ export function separateBalance(free: number | null, paid: number | null, total:
     && cents(free) + cents(paid) === cents(total)
 }
 export async function grantConfirm(provider: Provider, balance: number, paid: number, total: number, blocked: boolean, newGrant: boolean): Promise<void> {
-  if (!blocked || !separateBalance(balance, paid, total)) throw new Error('잔액 구분과 결제 차단을 확인해 주세요.')
+  if (!blocked || paid !== 0 || !separateBalance(balance, paid, total)) throw new Error('잔액 구분과 결제 차단을 확인해 주세요.')
   if (!demo) { await studioRpc('wkly_free_grant_confirm', { p_provider: provider, p_free: balance, p_paid: paid, p_total: total, p_paid_blocked: blocked, p_billing_off: true, p_new_grant: newGrant }); return }
   const now = Date.now()
   sample.checks[provider] = { at: new Date(now).toISOString(), until: new Date(now + 24 * 3600000).toISOString(), by: '관리자', balance, used: 0, open: 0 }

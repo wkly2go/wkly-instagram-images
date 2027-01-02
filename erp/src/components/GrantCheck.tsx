@@ -32,7 +32,7 @@ function One({ provider, data, onSaved }: { provider: Provider; data: GrantState
   const paid = dollarValue(paidText), total = dollarValue(totalText)
   const matches = separateBalance(value, paid, total)
   const changed = () => { setOff(0); setBlocked(false); setFresh(false); setAsk(false); setError('') }
-  const ready = matches && blocked && !!off && (!more || fresh)
+  const ready = matches && paid === 0 && blocked && !!off && (!more || fresh)
   useEffect(() => { if (edit) link.current?.focus(); else if (note) opener.current?.focus() }, [edit, note])
   const close = () => { setEdit(false); setText(''); setPaidText(''); setTotalText(''); setBlocked(false); setOff(0); setFresh(false); setAsk(false); setError('') }
   const save = async () => {
@@ -49,7 +49,7 @@ function One({ provider, data, onSaved }: { provider: Provider; data: GrantState
   return <section className="grant-one" aria-label={`${b.name} 크레딧 확인`}>
     <div className="pair-row"><b>{b.name}</b><span className={stop ? 'grant-off' : 'grant-on'}>{stop ? '멈춤' : '열림'}</span></div>
     <p role="status">{note && `${note} `}{stop ?? (live && `${when(live.at)}까지 열려 있습니다.${live.soon ? ' 곧 끝납니다.' : ''}`)}</p>
-    {check?.at && <p className="grant-cap">지난 확인 {when(check.at)}{check.by ? ` · ${check.by}` : ''}{!edit && check.balance != null ? ` · 남은 크레딧 $${dollarText(check.balance)}` : ''}</p>}
+    {check?.at && <p className="grant-cap">지난 확인 {when(check.at)}{check.by ? ` · ${check.by}` : ''}{!edit && check.balance != null && !stop ? ` · 남은 크레딧 $${dollarText(check.balance)}` : ''}</p>}
     {!edit ? <button type="button" ref={opener} onClick={() => { setNote(''); setEdit(true) }}>{stop ? '확인하기' : '다시 확인하기'}</button> :
       <form onSubmit={e => { e.preventDefault(); void save() }}>
         <a ref={link} href={b.page} target="_blank" rel="noreferrer">{b.label} ↗</a>
@@ -60,7 +60,8 @@ function One({ provider, data, onSaved }: { provider: Provider; data: GrantState
         <label>전체 미사용 잔액<input inputMode="decimal" autoComplete="off" value={totalText} disabled={busy} onChange={e => { setTotalText(dollars(e.target.value)); changed() }} /></label>
         <p className="grant-cap">최초 지급액 대신 남은 금액을 확인하세요. 구분이 어렵거나 다른 프로젝트의 사용으로 구매분이 소진될 수 있으면 확인을 중단하세요.</p>
         {value != null && paid != null && total != null && !matches && <p role="alert" className="grant-error">무료 잔액과 구매 잔액의 합이 전체 잔액과 다릅니다.</p>}
-        <label><input type="checkbox" checked={blocked} disabled={busy} onChange={e => setBlocked(e.target.checked)} />구매분 차감과 추가 결제가 차단된 것을 확인했습니다.</label>
+        {paid != null && paid > 0 && <p role="alert" className="grant-error">구매 잔액이 섞인 계정은 참여할 수 없습니다. 구매 잔액을 임의로 0으로 입력하지 마세요.</p>}
+        <label><input type="checkbox" checked={blocked} disabled={busy} onChange={e => setBlocked(e.target.checked)} />공급사에서 후불 결제와 유료 전환이 차단되고 무료분이 소진되면 요청이 거절되는 것을 확인했습니다.</label>
         {gap >= 1 && <p className="grant-cap">인트라넷 기록보다 ${dollarText(gap)} 더 줄었습니다. 다른 곳에서 쓴 것이 있는지 봐 주세요.</p>}
         {same && <p className="grant-cap">지난번과 같은 금액입니다. 결제 화면의 숫자가 맞는지 다시 봐 주세요.</p>}
         {more && <label><input type="checkbox" checked={fresh} disabled={busy} onChange={e => setFresh(e.target.checked)} />기록보다 많이 남아 있습니다. 무료 지급분만 늘어난 것을 확인했습니다.</label>}
