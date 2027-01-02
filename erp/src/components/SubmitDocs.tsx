@@ -90,8 +90,8 @@ export function SubmitDocs({ project }: { project: Project }) {
     const rows = data?.versions ?? []
     const all = submitItems(data?.files ?? [], data?.docs ?? [], data?.vendors ?? [])
     const groups: Partial<Record<SubmitKind, VersionGroup[]>> = { 계약서: versionGroups(rows, '계약서'), '최종 견적서': versionGroups(rows, '견적서'), 입찰제안서: versionGroups(rows, '제안서') }
-    return { items: withoutVersioned(all, rows), extras: versionExtras(all, rows), history: groups, loose: unversioned({ id: project.id, code: project.code }, data?.files ?? [], rows) }
-  }, [data, project.id, project.code])
+    return { items: withoutVersioned(all, rows), extras: versionExtras(all, rows), history: groups, loose: unversioned({ id: project.id, code: project.code, old_code: project.old_code }, data?.files ?? [], rows) }
+  }, [data, project.id, project.code, project.old_code])
   const verCount = (k: SubmitKind) => (history[k] ?? []).reduce((n, g) => n + 1 + g.older.length, 0)
   const total = SUBMIT_KINDS.reduce((n, k) => n + items[k].length + verCount(k), 0)
   const confirmed = confirmedQuoteTotal(versions)
