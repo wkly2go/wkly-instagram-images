@@ -98,3 +98,33 @@
   .plan-bar-row .track { grid-row: 2; grid-column: 1 / -1; }
   .plan-bar-row.axis .nm, .plan-bar-row.axis .end { display: none; }
 }
+
+/* 2단계: 매출 · 수금 · 계획 항목 */
+.plan .sub { color: var(--tx-sub); font-weight: 400; }
+.plan .meter { display: block; height: 6px; margin-top: 5px; border-radius: 3px; background: var(--v8-line); overflow: hidden; }
+.plan .meter i { display: block; height: 100%; background: var(--v9-ink); }
+.plan-money :is(th, td):not(:first-child), .plan-quarter :is(th, td):not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.plan-money th em { display: block; font-weight: 400; }
+.plan-quarter { table-layout: fixed; margin-top: 12px; }
+.plan-money :is(th, td):not(:first-child) { white-space: nowrap; }
+.plan td em.only-s { display: none; }
+.plan-items .g th { background: var(--v8-bg); padding-top: 6px; padding-bottom: 6px; }
+.plan-items td { vertical-align: top; }
+.plan-items :is(th, td):not(:first-child) { white-space: nowrap; }
+.plan-items :is(th, td):nth-child(2) { width: 96px; } .plan-items :is(th, td):nth-child(3) { width: 84px; } .plan-items .opt { width: 84px; }
+.plan-cash a { align-items: baseline; } .plan-cash span { flex: 1; } .plan-cash b { min-width: 104px; text-align: right; font-variant-numeric: tabular-nums; }
+.plan-rates { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; font-size: var(--fs-body); color: var(--tx-body); }
+.plan-rates span:first-child { display: block; color: var(--tx-sub); }
+.plan-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.plan-form .wide { grid-column: 1 / -1; }
+.plan-goal { display: flex; flex-direction: column; gap: 12px; }
+.plan-goal fieldset { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.plan-goal .all { grid-column: 1 / -1; }
+.plan-goal legend { padding: 0 0 4px; font-weight: 600; }
+.plan-goal label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-body); color: var(--tx-sub); }
+.plan-goal .input { text-align: right; font-variant-numeric: tabular-nums; width: 100%; }
+@container plan (max-width: 620px) {
+  .plan-money .opt, .plan-items .opt { display: none; }
+  .plan-quarter { display: none; } .plan td em.only-s { display: block; }
+}
+@media (max-width: 620px) { .plan-goal fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
