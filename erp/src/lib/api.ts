@@ -243,6 +243,8 @@ export type AgentDraft = { agent_id: string; seq: number; text: string; status: 
  */
 export interface Api extends AfterContractApi, MailSendApi, WaitingApi, FollowApi, AutoWeekApi, HomePostApi, DraftApi, OutreachApi, SalesStrategyApi, SalesApi, GrowthApi, SalesReportApi, DesignApi, IlwiApi, GovApi, AcctApi, CollabApi, BoardApi, FigmaApi, NaverMailApi, PersonalAccountsApi, BoardAiApi, AdminConsoleApi, CompanyApi, PlansApi, AdAutopilotApi, VideoEditsApi, CompetitorApi, ApiAgentsApi, EstimateShareApi, ContentReviewApi, ContentPerfApi, LabApi, AdPlanApi, AbTestApi, ContentPlansApi, AdPhotosApi, AdBatchApi, ReelPublishApi, CommentApi, BacklinkApi, TrafficApi, SearchIndexApi, SeoDeskApi, ConnectApi, AiTeamApi, StudioApi, InterviewArticleApi, LetterApi, TrendApi, StoryApi, PopupApi, PopupItemApi, TrashApi, TemplateApi {
   newsroom(): Promise<import('./studio/newsApi').NewsApi>
+  /** 아티스트 일정 (취재·기사 › 아티스트 일정) */
+  starDesk(): Promise<import('./studio/starApi').StarApi>
   mode: 'supabase' | 'demo'
 
   // 인증

@@ -823,7 +823,7 @@ export function createDemoApi(): Api {
 
   const studio = createDemoStudioApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' }))
   const stories = lazyApi<StoryApi>(() => import('./studio/storyDemo').then(m => m.createDemoStoryApi()), STORY_NAMES)
-  let news: ReturnType<Api['newsroom']> | undefined
+  let news: ReturnType<Api['newsroom']> | undefined, stars: ReturnType<Api['starDesk']> | undefined
   // 외부 협업방과 공유한 보드는 한 벌 (지어낸 자료 · 처음 부를 때만)
   let collab: Promise<ReturnType<typeof import('./collabDemo').createCollabDemo>> | undefined
   const collabDemo = () => (collab ??= import('./collabDemo').then(m => m.createCollabDemo(requireMe, store.profiles.find(p => p.role !== 'admin' && !p.is_agent)?.id ?? requireMe(), store.projects.find(p => p.name.includes('플래그십'))?.id ?? store.projects[0]?.id ?? null)))
@@ -922,6 +922,7 @@ export function createDemoApi(): Api {
     ...mailDemo,
     ...waitDemo,
     ...followDemo,
+    starDesk: () => (stars ??= import('./studio/starApi').then(m => m.demoStars())),
     newsroom: () => (news ??= import('./studio/newsDemo').then(m => m.demoNews(stories, requireMe))),
     ...lazyApi<PopupApi>(() => import('./studio/popupDemo').then(m => m.createDemoPopupApi()), POPUP_NAMES),
     ...lazyApi<PopupItemApi>(() => import('./studio/popupItemDemo').then(m => m.createDemoPopupItemApi()), POPUP_ITEM_NAMES),

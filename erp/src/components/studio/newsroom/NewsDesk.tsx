@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, RefreshCw } from 'lucide-react'
 import { friendlyError } from '../../../lib/api'
 import { useApp, useAsync } from '../../../lib/app'
@@ -14,13 +14,15 @@ import NewsSchedule from './NewsSchedule'
 import ArticleDesk from './ArticleDesk'
 import './desk.css'
 
+const StarDesk = lazy(() => import('./StarDesk'))
+
 interface Props { reviews: Review[]; roles: ReviewRoles }
 type Board = { news: NewsApi; articles: Head[]; events: NewsEvent[] }
 const path = '/review?s=news'
 export default function NewsDesk({ reviews, roles }: Props) {
   const { api, toast } = useApp()
   const { query, navigate } = useRouter()
-  const article = query.get('article'), section = query.get('view') === 'articles' ? 'articles' : 'calendar'
+  const article = query.get('article'), view = query.get('view'), section = view === 'articles' || view === 'artists' ? view : 'calendar'
   const { data, error, reload, setData } = useAsync<Board | null>(async () => {
     const news = await api.newsroom()
     return { news, ...await news.list() }
@@ -28,7 +30,8 @@ export default function NewsDesk({ reviews, roles }: Props) {
   const [seed, setSeed] = useState<NewsEvent[]>([])
   const [plan, setPlan] = useState('편집안을 확인하고 있습니다.')
   const [refresh, setRefresh] = useState(0)
-  const ready = !!data
+  const ready = !!data, latest = useRef(data)
+  latest.current = data
   useEffect(() => {
     if (!ready) return
     if (api.mode === 'demo') { setSeed(newsSeed); setPlan('체험용 일정입니다. 새로 고침하면 초기화되며 실제 발행은 하지 않습니다.'); return }
@@ -55,6 +58,12 @@ export default function NewsDesk({ reviews, roles }: Props) {
   }
   if (error) return <Empty>{error} <Button kind="outline" onClick={reload}>다시 불러오기</Button></Empty>
   if (!data) return <Empty>취재 일정을 불러오는 중</Empty>
+  const saveEvent = async (e: NewsEvent) => {
+    const next = await data.news.saveEvent(e)
+    // 여러 건을 이어서 넣을 때 앞의 것을 잃지 않게 지금 값에 더한다
+    const d = latest.current ?? data
+    setData(latest.current = { ...d, events: [next, ...d.events.filter(v => v.id !== e.id)] })
+  }
   const articles = data.articles, n = articles.filter(a => a.status === 'review').length
   const shown = articles.filter(a => (!filter || a.status === filter) && a.title.toLowerCase().includes(find.trim().toLowerCase()))
   const untouched = stories.data.filter(s => !articles.some(a => a.story_id === s.id) && !reviews.some(r => r.id === s.home_review_id && ['승인', '게시함'].includes(r.status)))
@@ -75,16 +84,13 @@ export default function NewsDesk({ reviews, roles }: Props) {
         untouched.map(s => <button key={s.id} type="button" className="nd-choice" disabled={busy} onClick={() => void create(undefined, s.id)}>{s.title || '제목 없음'} · {dateTimeLabel(s.updated_at)}</button>))}
     </div>}
     <ViewTabs<string> label="취재 업무" active={section} onPick={k => navigate(path + '&view=' + k)}
-      items={[{ key: 'calendar', label: '취재 일정' }, { key: 'articles', label: api.mode === 'demo' ? '기사·발행·성과' : '기사·검수', count: articles.length || undefined }]} />
+      items={[{ key: 'calendar', label: '취재 일정' }, { key: 'artists', label: '아티스트 일정' }, { key: 'articles', label: api.mode === 'demo' ? '기사·발행·성과' : '기사·검수', count: articles.length || undefined }]} />
     {section === 'calendar' ? <>
       {n > 0 && <button className="nd-choice" onClick={() => { setFilter('review'); navigate(path + '&view=articles') }}>검수 요청 {n}건 보기 →</button>}
       <NewsSchedule events={events} articles={articles} selectedId={query.get('event')} readOnly={busy}
         onSelectArticle={open} onCreateArticle={e => create(e)}
-        onSave={async e => {
-          const next = await data.news.saveEvent(e)
-          setData({ ...data, events: [next, ...data.events.filter(v => v.id !== e.id)] })
-        }} />
-    </> : <>
+        onSave={async e => { await saveEvent(e) }} />
+    </> : section === 'artists' ? <Suspense fallback={<Empty>아티스트 일정을 불러오는 중</Empty>}><StarDesk events={events} saved={data.events} onSave={saveEvent} /></Suspense> : <>
       <div className="nd-actions nd-form">
         <select aria-label="진행 단계" value={filter} onChange={e => setFilter(e.target.value)}><option value="">모든 단계</option>
           {Object.entries(stages).map(([k, v]) => <option key={k} value={k}>{v} ({articles.filter(a => a.status === k).length})</option>)}
