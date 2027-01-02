@@ -235,7 +235,7 @@ export function newVersionOf(projectId: string, kind: VersionKind, f: { name: st
 }
 
 /** 드라이브에 있지만 차수 기록에 없는 우리 견적서 · 계약서 · 제안서 (오래된 것 먼저 · pdf 와 pptx 처럼 같은 차수는 한 번 · 이전 차수가 든 old 폴더도 포함 · 다른 프로젝트 연번이 든 참고 사본은 뺌) */
-export function unversioned(project: { id: string; code?: string | null; old_code?: string | null }, files: readonly DriveIndexFile[], rows: readonly DocVersion[]): NewDocVersion[] {
+export function unversioned(project: { id: string; code?: string | null; old_code: string | null | undefined }, files: readonly DriveIndexFile[], rows: readonly DocVersion[]): NewDocVersion[] {
   const { find } = rowFinder(rows, files.map(f => ({ id: f.id, name: f.name, size: f.size ?? null, day: '' })))
   const picked = new Map<string, { v: NewDocVersion; at: string; size: number | null; day: string }[]>()
   const pdf = (n: string) => /\.pdf$/i.test(n)

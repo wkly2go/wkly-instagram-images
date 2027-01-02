@@ -1,6 +1,6 @@
 import { DIVISIONS, DIVISION_KEYS, projectBrand, type Division, type Project } from '../lib/types'
 
-type P = Pick<Project, 'id' | 'name'> & Partial<Pick<Project, 'code' | 'division' | 'status'>>
+type P = Pick<Project, 'id' | 'name'> & Partial<Pick<Project, 'code' | 'old_code' | 'division' | 'status'>>
 const DONE = new Set(['완료', '보류'])
 /** 상태 순서: 진행 → 기획 → NIC(계약 전) → 완료 → 보류 · 그 밖은 맨 뒤 (대표 지시 2026-11-18 '프로젝트 구분') */
 const STATUS_ORDER = ['진행', '제안 · 견적', '문의', 'NIC', '완료', '보류']
@@ -49,9 +49,9 @@ export function ProjectOptions({ projects }: { projects: P[] }) {
   )
 }
 
-/** 검색형 선택 칸(SearchPick)용: 구분별 묶음 정보가 붙은 항목 */
+/** 검색형 선택 칸(SearchPick)용: 구분별 묶음 정보가 붙은 항목 · find = 보이지 않지만 찾아지는 예전 번호 */
 export function projectPickItems(projects: P[]) {
   return groupProjects(projects).flatMap((g, order) =>
-    g.list.map(p => ({ id: p.id, label: p.name, sub: p.code ?? undefined, section: { key: g.division, label: DIVISIONS[g.division].full, color: DIVISIONS[g.division].color, order } })),
+    g.list.map(p => ({ id: p.id, label: p.name, sub: p.code ?? undefined, find: p.old_code ?? undefined, section: { key: g.division, label: DIVISIONS[g.division].full, color: DIVISIONS[g.division].color, order } })),
   )
 }

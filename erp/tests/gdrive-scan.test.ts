@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { missedBefore, walkFolders, type ScanFile } from '../supabase/functions/gdrive/scan.ts'
+import { readFileSync } from 'node:fs'
+import { SCAN_MAX_FILES, missedBefore, tooBig, walkFolders, type ScanFile } from '../supabase/functions/gdrive/scan.ts'
 
 const F = 'folder'
 /** 부모 → 자식 목록으로 만든 가짜 드라이브 (한 쪽에 page 개씩) */
@@ -58,4 +59,22 @@ test('이틀 넘게 전에 만든 파일만 예전에 놓친 것', () => {
   assert.equal(missedBefore('2026-12-20T00:00:00Z', now), true)
   assert.equal(missedBefore('2026-12-26T00:00:00Z', now), false)
   assert.equal(missedBefore(undefined, now), false)
+})
+
+test('아주 큰 폴더 하나가 5분 맞추기를 통째로 멈추지 않는다', () => {
+  assert.equal(tooBig(61_531), true)
+  assert.equal(tooBig(50_127), false)
+  assert.equal(tooBig(null), false)
+  assert.ok(52_000 < SCAN_MAX_FILES)
+  // 훑기 전에 횟수를 먼저 저장해야 함수가 도중에 죽어도 세 번 뒤에 넘어감
+  const code = readFileSync(new URL('../supabase/functions/gdrive/index.ts', import.meta.url), 'utf8')
+  const wrote = code.indexOf('await save({ scan: [head, ...rest] })'), walked = code.indexOf('const n = await scanProject(')
+  assert.ok(wrote > 0 && wrote < walked)
+})
+
+test('프로젝트 이름은 드라이브 폴더 이름으로 덮지 않는다(폴더 이름이 바뀐 때만 followFolder 가)', () => {
+  const code = readFileSync(new URL('../supabase/functions/gdrive/index.ts', import.meta.url), 'utf8')
+  assert.doesNotMatch(code, /pullName/)
+  // 사람이 다른 묶음에 둔 폴더는 상태를 바꿔도 그 묶음 안에서
+  assert.match(code, /const dest = other \? company : division/)
 })

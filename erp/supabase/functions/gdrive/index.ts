@@ -22,7 +22,7 @@
 //  필요한 값: app_settings.google_oauth_client_id (관리자 등록) · Vault GOOGLE_CLIENT_SECRET (대표가 직접 등록)
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { GROUP_DIVISION, archiveName, categoryOf, folderYear, followFolder, gatherReady, groupName, groupWas, holdingName, holdingStatus, importable, moveCompany, movePlace, renumbered, parseProjectFolder, rollsOver, type Gather, type Seen } from './folders.ts'
-import { SCAN_MAX_DEPTH, missedBefore, walkFolders } from './scan.ts'
+import { SCAN_MAX_DEPTH, missedBefore, tooBig, walkFolders } from './scan.ts'
 import { autoVersionOf, docDay, isOtherProject } from '../drive-upload/docVersion.ts'
 import { folderKey } from '../drive-upload/submitDocs.ts'
 
@@ -409,11 +409,13 @@ async function importFolders(deadline: number): Promise<number> {
             if (moves >= 10) { rollLeft = true; continue }
             moves++
             try {
-              await moveFolder(f.id, at, await placeFolder(company, roll ? year : y, to ?? place))
-              seen[f.id] = { ...now, n: prev?.n ?? f.name, s: to ?? place } // 이름도 함께 바뀌었으면 다음 회차에 따라감
+              // 회사를 바꾼 때만 그 회사 묶음으로 — 사람이 다른 묶음에 둔 폴더는 상태 · 해가 바뀌어도 그 묶음 안에서
+              const dest = other ? company : division
+              await moveFolder(f.id, at, await placeFolder(dest, roll ? year : y, to ?? place))
+              seen[f.id] = { ...now, n: prev?.n ?? f.name, s: to ?? prev?.s ?? place } // 이름 · 자리도 함께 바뀌었으면 다음 회차에 따라감
               seenChanged = true
               if (roll) rolled.push(`${mine[0].code ?? ''} ${mine[0].name}`)
-              placed.push({ code: mine[0].code ?? '', name: mine[0].name, to: `${groupOf(company, roll ? year : y)}${(to ?? place) ? ` › ${to ?? place}` : ''}` })
+              placed.push({ code: mine[0].code ?? '', name: mine[0].name, to: `${groupOf(other ? company : division, roll ? year : y)}${(to ?? place) ? ` › ${to ?? place}` : ''}` })
             } catch (e) {
               rollLeft = true
               console.error('폴더 옮기기 실패', mine[0].code, (e as Error).message)
@@ -541,23 +543,6 @@ async function upsertRows(rows: Row[]) {
     const { error } = await sb.from('drive_index').upsert(rows.slice(i, i + 500))
     if (error) throw new Error(`목록 저장 실패: ${error.message}`)
   }
-}
-
-/**
- * 드라이브가 기준 (대표 지시 2026-10-31 "인트라넷은 구글 드라이브에 연동돼야 해"):
- * 프로젝트 폴더 이름이 바뀌면 인트라넷 프로젝트 이름도 따라감.
- * 앞의 상태 표시(-대기- 등)와 연번(AR2609 · AR2609-03_)은 빼고 이름만 씀. 드라이브는 읽기만.
- */
-const nameFromFolder = (title: string) =>
-  title
-    .trim()
-    .replace(/^-[^-\s]{1,8}-\s*/, '')
-    .replace(/^[A-Z]{2}\d{4}(-\d{1,3})?[_\s]+/, '')
-    .trim()
-async function pullName(projectId: string, folderTitle: string) {
-  const name = nameFromFolder(folderTitle)
-  if (!name || name.length > 200) return
-  await sb.from('projects').update({ name, updated_at: new Date().toISOString() }).eq('id', projectId).neq('name', name)
 }
 
 /** 프로젝트 폴더 전체 훑기: 하위 폴더까지 (깊이 · 개수 제한) → 없어진 파일은 목록에서 뺌 */
@@ -713,11 +698,8 @@ async function syncAll(force: boolean, deadline = Date.now() + 110_000): Promise
           cut = true
           break
         }
-        // 프로젝트 폴더 자체의 이름이 바뀌었으면 프로젝트 이름도
-        if (!c.removed && c.file && !c.file.trashed && folders.has(c.fileId)) {
-          await pullName(folders.get(c.fileId)!, c.file.name).catch(() => undefined)
-          continue
-        }
+        // 프로젝트 폴더 자체의 이름 · 자리는 importFolders 가 맡음
+        if (!c.removed && c.file && !c.file.trashed && folders.has(c.fileId)) continue
         if (c.removed || !c.file || c.file.trashed) {
           gone.push(c.fileId)
           continue
@@ -752,16 +734,19 @@ async function syncAll(force: boolean, deadline = Date.now() + 110_000): Promise
   while ((state.scan?.length ?? 0) > 0 && Date.now() < deadline - 3_000) {
     const [head, ...rest] = state.scan!
     const project = folders.get(head.f)
-    if (project) {
+    // 파일이 너무 많은 폴더는 한 회차의 처리 한도(2초)를 넘겨 함수째 멈춤 → 바뀐 것(①)만 따라감. 처음 연결한 폴더는 한 번은 훑음
+    const big = !!project && !head.old && tooBig((await sb.from('drive_index').select('id', { count: 'exact', head: true }).eq('project_id', project)).count)
+    if (project && !big) {
+      // 훑는 도중에 함수가 멈추면 아래 기록이 안 남으니 횟수를 먼저 적음 (안 적으면 같은 폴더에서 끝없이 멈춤 · 2027-01-02)
+      if ((head.tries ?? 0) >= 3) { await save({ scan: rest }); continue }
+      head.tries = (head.tries ?? 0) + 1
+      await save({ scan: [head, ...rest] })
       const n = await scanProject(project, head.f, now, !!head.old, deadline).catch(() => -1)
       if (n < 0) {
-        const tries = (head.tries ?? 0) + 1
-        await save({ scan: tries >= 3 ? rest : [{ ...head, tries }, ...rest] })
+        if (head.tries >= 3) await save({ scan: rest })
         break
       }
       files += n
-      const m = await drive<DFile>(`files/${encodeURIComponent(head.f)}?supportsAllDrives=true&fields=id,name,trashed`).catch(() => null)
-      if (m && !m.trashed) await pullName(project, m.name).catch(() => undefined)
     }
     await save({ scan: rest })
   }

@@ -67,6 +67,7 @@ import type { MaterialMove, MaterialStockRow, SalesInterview, SlackLink, SlackMe
 import { ApiError, groupIps, type Api, type DriveFolder, type ImportResult, type MessageEvent, type OrderLine } from './api'
 import { addDays, nextMonday, toDateKey, todayKey } from './date'
 import type { DocVersion } from './submitDocs'
+import type { FolderCount } from '../../supabase/functions/drive-upload/projectFolders.ts'
 import { cleanFolded } from './menuFold'
 import { defaultDue, failNoteOk, type UsageCheck } from './usageChecks'
 import { createDemoPoll } from './pollDemo'
@@ -267,6 +268,7 @@ const U = {
   seoyeon: '00000000-0000-4000-8000-000000000004',
   garam: '00000000-0000-4000-8000-000000000005',
   pm: '00000000-0000-4000-8000-000000000006',
+  intern: '00000000-0000-4000-8000-000000000007',
 }
 
 /** 체험 모드의 비서 권한 (브라우저를 닫으면 사라짐) */
@@ -276,6 +278,7 @@ export const DEMO_USERS = [
   { id: U.admin, email: 'admin@thewklyn.com', label: '관리자 (대표)' },
   { id: U.haneul, email: 'haneul@thewklyn.com', label: '김하늘 (매니저)' },
   { id: U.doyun, email: 'doyun@thewklyn.com', label: '이도윤 (매니저)' },
+  { id: U.intern, email: 'maru@thewklyn.com', label: '이마루 (인턴)' },
 ]
 
 
@@ -289,8 +292,9 @@ function seed(): Store {
     p(U.haneul, '김하늘', 'member', '매니저', '외근', '오후엔 성수 현장에 있어요.', 'haneul@thewklyn.com'),
     p(U.doyun, '이도윤', 'member', '매니저', '미팅', '루프앤코 미팅 15:00', 'doyun@thewklyn.com'),
     p(U.seoyeon, '박서연', 'member', '에디터', '출근', '3주차 원고 마감 데이 ✍️', 'seoyeon@thewklyn.com'),
-    p(U.garam, '최가람', 'member', '인턴', '휴가', '내일 복귀합니다', 'garam@thewklyn.com'),
+    p(U.garam, '최가람', 'member', '사원', '휴가', '내일 복귀합니다', 'garam@thewklyn.com'),
     p(U.pm, 'WKLY 총괄', 'member', '프로젝트 총괄 (AI)', '출근', '매일 08:30 할 일을 나누고, 18:00에 일일 보고를 올려요.', 'agent@thewklyn.com', true),
+    { ...p(U.intern, '이마루', 'member', '인턴', '출근', '', 'maru@thewklyn.com'), active: false },
   ]
   const c = (name: string, category: Client['category'], extra: Partial<Client> = {}): Client => ({
     id: uid(), name, category, business_no: null, phone: null, email: null, address: null, website: null, memo: null, created_by: U.admin, created_at: at(-40, '10:00'), updated_at: at(-40, '10:00'), ...extra,
@@ -311,6 +315,7 @@ function seed(): Store {
     id: uid(), name, client_id: client?.id ?? null, category, status, owner_id: owner, start_date: addDays(t, s), end_date: addDays(t, e), location, description, created_by: U.admin, created_at: at(-20, '10:00'), updated_at: at(-1, '10:00'),
   })
   const objetWeek = pj("성수 팝업 '오브제 위크'", objet, '팝업', '진행', U.haneul, -2, 14, '서울 성동구 성수동', '오브제랩 브랜드 팝업 운영 · 현장 사진 · 철수')
+  objetWeek.drive_url = 'https://drive.google.com/drive/folders/demoprojectfolder'
   const autumn = pj('가을 시즌 인스타 캠페인', loop, '캠페인', '진행', U.doyun, -11, 19, null, '릴스 6편 + 피드 12장')
   const weekly = pj('주간 핫 마케팅 3주차', null, '콘텐츠', '문의', U.seoyeon, 1, 7)
   const paper = pj("연남 팝업 '페이퍼 마켓'", high, '팝업', 'NIC', U.seoyeon, 21, 34, '서울 마포구 연남동')
@@ -971,6 +976,21 @@ export function createDemoApi(): Api {
         /* noop */
       }
       authListeners.forEach(cb => cb(me))
+    },
+    async intern<T>(fn: Parameters<Api['intern']>[0], args: Record<string, unknown> = {}) {
+      const { internDemo } = await import('./internDemo')
+      const r = internDemo({
+        me: requireMe(), intern: U.intern, boss: U.haneul, admin: isAdmin(), profiles: store.profiles, projects: store.projects, tasks: store.tasks,
+        addTask: t => { store.tasks.push({ ...store.tasks[0], id: uid(), memo: null, phase: null, start_date: null, origin: null, origin_ref: null, completed_at: null, status: '할 일', assignee_id: me, created_by: me, created_at: now(), updated_at: now(), ...t }) },
+        setTask: (id, status) => { const t = store.tasks.find(x => x.id === id && (x.assignee_id === me || x.created_by === me)); if (!t) throw new ApiError('내 할 일만 바꿀 수 있습니다.'); t.status = status },
+      }, fn, args)
+      if (fn !== 'desk' && fn !== 'list') persist()
+      return clone(r ?? null) as T
+    },
+    async prefs(put) {
+      const k = `wkly-demo-prefs:${requireMe()}`, all = { ...JSON.parse(localStorage.getItem(k) ?? '{}'), ...put } as Record<string, string>
+      if (put) localStorage.setItem(k, JSON.stringify(all))
+      return all
     },
     async signOut() {
       me = null
@@ -3166,6 +3186,9 @@ export function createDemoApi(): Api {
     async submitDocDone() {
       return null
     },
+    async folderUploadStart(): Promise<{ url: string; folder_id: string; path: string } | null> {
+      throw new Error('체험 모드에서는 드라이브에 올릴 수 없습니다.')
+    },
     async meetingUploadStart(): Promise<{ url: string; folder_id: string; path: string } | null> {
       throw new Error('체험 모드에서는 드라이브에 올릴 수 없습니다.')
     },
@@ -3266,13 +3289,13 @@ export function createDemoApi(): Api {
       const day = (n: number) => new Date(Date.now() - n * 86400000).toISOString()
       for (const [i, p] of store.projects.filter(x => !projectId || x.id === projectId).entries()) {
         const sub: [string, [string, string, number][]][] = [
-          ['01_도면', [['평면도_v3.pdf', 'application/pdf', 2400000], ['입면도.pdf', 'application/pdf', 1800000]]],
-          ['02_견적 · 계약', [['견적서_최종', 'application/vnd.google-apps.spreadsheet', 0], ['계약서.pdf', 'application/pdf', 900000]]],
-          ['03_현장 사진', [['현장_01.jpg', 'image/jpeg', 3100000], ['현장_02.jpg', 'image/jpeg', 2900000], ['현장_03.jpg', 'image/jpeg', 3300000]]],
+          ['02.성과물/01.도면', [['평면도_v3.pdf', 'application/pdf', 2400000], ['입면도.pdf', 'application/pdf', 1800000]]],
+          ['01.협의자료/05.견적서', [['견적서_최종', 'application/vnd.google-apps.spreadsheet', 0], ['계약서.pdf', 'application/pdf', 900000]]],
+          ['03.현장일보/01.현장사진/20261210', [['현장_01.jpg', 'image/jpeg', 3100000], ['현장_02.jpg', 'image/jpeg', 2900000], ['현장_03.jpg', 'image/jpeg', 3300000]]],
         ]
         sub.forEach(([folder, files], j) => {
           const fid = `demo-${p.id}-${j}`
-          out.push({ id: fid, project_id: p.id, name: folder, mime_type: F, parent_id: null, path: null, url: 'https://drive.google.com/drive/my-drive', icon_url: null, size: null, modified_at: day(i + j), modified_by: null })
+          out.push({ id: fid, project_id: p.id, name: folder.split('/').pop()!, mime_type: F, parent_id: null, path: folder.split('/').slice(0, -1).join('/'), url: 'https://drive.google.com/drive/my-drive', icon_url: null, size: null, modified_at: day(i + j), modified_by: null })
           files.forEach(([name, mime, size], k) =>
             out.push({ id: `${fid}-${k}`, project_id: p.id, name, mime_type: mime, parent_id: fid, path: folder, url: `https://drive.google.com/file/d/demo${j}${k}xxxxxxxx/view`, icon_url: null, size: size || null, modified_at: day(i + j + k * 0.3), modified_by: null }),
           )
@@ -3289,6 +3312,25 @@ export function createDemoApi(): Api {
       return out.sort((a, b) => (b.modified_at ?? '').localeCompare(a.modified_at ?? ''))
     },
     driveIndexCut: () => false,
+    async projectFolders(projectId) {
+      const rows = new Map<string, FolderCount>()
+      for (const f of await this.listDriveIndex(projectId)) {
+        const [a = '', b = ''] = (f.path ?? '').replace(/ /g, '').split('/'), dir = f.mime_type === 'application/vnd.google-apps.folder'
+        if (dir && b) continue
+        const own = f.name.replace(/ /g, ''), [x, y] = dir ? (a ? [a, own] : [own, '']) : [a, b]
+        const r = rows.get(`${x}/${y}`) ?? { a: x, b: y, files: 0, own: 0, docs: 0, latest: null, folder: null }
+        if (dir) r.folder = f.id
+        else { r.files++; r.own++; if (!/^(image|video)\//.test(f.mime_type ?? '')) r.docs++; if ((f.modified_at ?? '') > (r.latest ?? '')) r.latest = f.modified_at }
+        rows.set(`${x}/${y}`, r)
+      }
+      return { mail: 0, rows: [...rows.values()] }
+    },
+    async projectFolderFiles(projectId, keys, only) {
+      return (await this.listDriveIndex(projectId)).filter(f => {
+        const [a = '', b = ''] = (f.path ?? '').replace(/ /g, '').split('/')
+        return f.mime_type !== 'application/vnd.google-apps.folder' && keys.includes(`${a}/${b}`) && (only !== 'docs' || !/^(image|video)\//.test(f.mime_type ?? ''))
+      })
+    },
     async listSiteFolders(projectId) { return indexFolderRows(await this.listDriveIndex(projectId)) },
     async listFolderMedia(projectId, folderId) { return (await this.listDriveIndex(projectId)).filter(f => f.parent_id === folderId) },
     async findDriveIndex(projectId, words) {

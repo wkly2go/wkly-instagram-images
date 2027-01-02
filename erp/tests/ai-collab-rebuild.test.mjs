@@ -32,7 +32,7 @@ test('저장소 파일을 번호순으로 적용하면 운영과 같은 함수�
   // 2027-01-02 운영의 md5(pg_proc.prosrc). 함수를 일부러 바꾸는 날에만 함께 고친다
   const live = { 'private.ai_budget_group': '63e59bda351ba2f82138de9970ba7c81', 'private.ai_budget_now': '2c11b732107e2374f332003c09ebc099', 'public.ai_usage_record': '35e1f8173d7caab2933a7e4a6b977e7c',
     'private.ai_team_block': '951d68a4bb37a6e09a2d7427c07162d4', 'public.ai_team_hold': '9acc554b3adf03d49d82502e4b61d74f', 'public.ai_team_start': '13fa21175f0af2a5628133f067a1abda', 'public.ai_team_status': '4cdb31033bc0d8e52c1dffdeef2c0145', 'public.ai_team_ticket': '2cc3516156480c30bb7336d350b8c13e',
-    'private.wkly_gpt_block': 'e06cf7dacfbf25a34ecdbf2a6fc46567', 'private.wkly_other_block': '9f4c0f477097987ba23e33257388565d', 'public.wkly_grant_hold': 'e5d479de4c17331c1de8512153a4dabb', 'public.wkly_grant_status': '66de658cfe0b4d296f7e35e152bb1235',
+    'private.wkly_gpt_block': 'e06cf7dacfbf25a34ecdbf2a6fc46567', 'private.wkly_other_block': '9f4c0f477097987ba23e33257388565d', 'public.wkly_grant_hold': '1af7777b6484c49c7a13b4268af33398', 'public.wkly_grant_status': '66de658cfe0b4d296f7e35e152bb1235',
     'public.wkly_editor_hold': '1967b111e166cdec7dc4bc08defeaaa6', 'public.wkly_editor_finish': '5bc18267c5b4b089aa74fa1748393722', 'public.wkly_editor_receipt': 'b8296aa99256f4bb4ec11227bddaeae0', 'public.wkly_editor_totals': 'f8a1a4dbaa996e26112eac8fe5e804ba',
     'private.wkly_grant_used': 'f766634f79662eb672fd67d734662c5b', 'public.wkly_grant_confirm': '07107aca93825aa7b426d7e229ee34c4',
     'public.admin_ai_usage': '319462b342a9e77c782b769ee6c390dd', 'public.admin_console_overview': '7e488c930227b7a59418b1e77a1f526e' }

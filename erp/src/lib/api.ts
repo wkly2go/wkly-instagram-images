@@ -3,8 +3,10 @@ import type { CompanyKey } from './company'
 import type { MailSendApi } from './mailApi'
 import type { WaitingApi } from './waiting'
 import type { FollowApi } from './followApi'
+import type { InternFn } from './intern'
 import type { DocConfirm, DocConfirmLook, ProjectBid } from './docConfirm'
 import type { BuildStats, CapabilityResult } from './capability'
+import type { FolderCount } from '../../supabase/functions/drive-upload/projectFolders.ts'
 import type { DocVersion, DocVersionStatus, NewDocVersion } from './submitDocs'
 import type { SenderAction, SenderRule, UnlinkedSender } from './mailSenders'
 import type { ContactSuggestion } from './contactSuggest'
@@ -252,6 +254,10 @@ export interface Api extends AfterContractApi, MailSendApi, WaitingApi, FollowAp
   signOut(): Promise<void>
   changePassword(password: string): Promise<void>
   isActiveMember(): Promise<boolean>
+  /** 인턴 화면과 승인 (DB 함수 intern_<이름> · lib/intern.ts) */
+  intern<T = unknown>(fn: InternFn, args?: Record<string, unknown>): Promise<T>
+  /** 내 화면 설정 (어느 PC 에서나 같게 · lib/sameEnv.ts) — put 을 주면 그 이름만 바꿈 */
+  prefs(put?: Record<string, string>): Promise<Record<string, string>>
   /** Discard in-flight read sharing before refreshing after a change. */
   invalidateReadRequests(): void
   getNavigationCounts(viewer: Pick<Profile, 'id' | 'role'>): Promise<NavigationCounts>
@@ -791,7 +797,11 @@ export interface Api extends AfterContractApi, MailSendApi, WaitingApi, FollowAp
   /** 제출 · 계약 자료 (2026-12-17): 프로젝트 드라이브 01.협의자료/04.계약서 · 02.발신/<YYYYMMDD> - <종류> 이어 올리기 주소 · 프로젝트에 드라이브 폴더가 없으면 null */
   submitDocStart(projectId: string, kind: string, f: { name: string; mime: string; size: number; day: string }): Promise<{ url: string; folder_id: string; path: string } | null>
   /** 올린 파일을 드라이브 색인에 적음 (화면에 바로 · 수신방 '수신 자료'로 안 올라감) */
-  submitDocDone(projectId: string, f: { file_id: string; folder_id: string }): Promise<DriveIndexFile | null>
+  submitDocDone(projectId: string, f: { file_id: string; folder_id: string; slot?: string }): Promise<DriveIndexFile | null>
+  /** 프로젝트 화면의 폴더 칸 (2027-01-02): 표준 자리마다 건수 · 최근 · 드라이브 폴더 / 한 자리의 파일(최근 200개) / 그 폴더로 올릴 주소(폴더가 없으면 null · 올린 뒤 submitDocDone 에 slot) */
+  projectFolders(projectId: string): Promise<{ mail: number; rows: FolderCount[] }>
+  projectFolderFiles(projectId: string, keys: string[], only?: 'all' | 'own' | 'docs'): Promise<DriveIndexFile[]>
+  folderUploadStart(projectId: string, slot: string, f: { name: string; mime: string; size: number }): Promise<{ url: string; folder_id: string; path: string } | null>
   /** 회의 녹음 · 받아쓴 글 (2026-12-21 화이트보드 '회의 녹음'): 프로젝트 드라이브 01.협의자료/03.회의록/<YYMMDD>_회의 이어 올리기 주소 · 폴더가 없으면 null · 올린 뒤 submitDocDone 으로 기록 */
   meetingUploadStart(projectId: string, f: { name: string; mime: string; size: number; day: string }): Promise<{ url: string; folder_id: string; path: string } | null>
   saveFieldUpload(row: Pick<FieldUpload, 'shot_on' | 'place' | 'memo' | 'project_id' | 'folder_id' | 'folder_url' | 'files'> & { in_project?: boolean }): Promise<FieldUpload>
