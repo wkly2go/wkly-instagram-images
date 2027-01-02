@@ -3,6 +3,7 @@ import { breakName } from '../lib/breakName'
 import { ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronRight, Clipboard, Copy, Download, ExternalLink, FileText, FolderPlus, Folder, FolderOpen, HardDrive, LayoutGrid, Link2, List, Pencil, RefreshCw, Scissors, Search, Star, Clock, Users, Trash2, Upload } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { groupName } from '../../supabase/functions/gdrive/folders.ts'
+import { canAddIn, isGroup } from '../lib/driveAdd'
 import { copyInto, driveApi, DriveAuthError, editUrl, FOLDER_MIME, LIST_FIELDS, listChildren, moveFile, newFolder, renameFile, trashFile, uploadToDrive, visible, isHiddenName, YEAR_RE, type GFile } from '../lib/gdrive'
 import type { DriveIndexFile } from '../lib/types'
 import { openLink, openPopup } from './WebSearch'
@@ -16,7 +17,8 @@ import { hasWords, nfc, plain } from '../lib/nfc'
  *  - Ctrl+C · Ctrl+X · Ctrl+V · Delete · F2 · Ctrl+A · Enter · Backspace · Alt+← →
  *  - 끌어다 놓기: 항목 → 폴더로 옮기기, 컴퓨터 파일 → 지금 폴더에 올리기
  *  - 20초마다 · 창으로 돌아올 때 저절로 새로 고침 (다른 사람이 바꾼 것도 바로 보임)
- *  - 안전 규칙 (대표 지시 2026-10-21): 기존 드라이브 자료는 열기 · 복사만. 만들기 · 이름 바꾸기 · 옮기기 · 삭제는 인트라넷 '#연도' 폴더 안에서만
+ *  - 안전 규칙: 기존 드라이브 자료는 열기만. 새 폴더 · 올리기는 올해 연도 묶음 안에서만(canAddIn · 보관 폴더는 읽기만) ·
+ *    이름 바꾸기 · 옮기기 · 붙여넣기 · 삭제는 닫아 둠(예전 '#연도' 폴더에만 열리는데 그 폴더는 이제 없음 · 여는 것은 대표가 정한 뒤)
  */
 type Kind = 'folder' | 'my' | 'shared' | 'recent' | 'starred' | 'drives' | 'search' | 'idx'
 export interface Loc {
@@ -215,6 +217,8 @@ export function DriveExplorer({ token, source, companyFolders, start, onOpenDoc,
   const upload = useRef<HTMLInputElement>(null)
   // 인트라넷 '#연도' 폴더 안인지 (만들기 · 고치기 · 옮기기 · 삭제는 여기서만)
   const editable = !src.readOnly && here.kind === 'folder' && path.some(l => l.kind === 'folder' && YEAR_RE.test(l.name))
+  /** 새 폴더 · 올리기 */
+  const addable = !src.readOnly && here.kind === 'folder' && canAddIn(path.filter(l => l.kind === 'folder').map(l => l.name))
   const editableIn = (p: Loc[]) => !src.readOnly && p[p.length - 1]?.kind === 'folder' && p.some(l => l.kind === 'folder' && YEAR_RE.test(l.name))
 
   const fail = useCallback(
@@ -311,7 +315,12 @@ export function DriveExplorer({ token, source, companyFolders, start, onOpenDoc,
   // ---------------------------------------------------------------- 작업
   const guard = (what: string) => {
     if (editable) return true
-    toast(`${what}는 인트라넷 '#연도' 폴더 안에서만 됩니다. 기존 드라이브 자료는 열기 · 복사만 할 수 있어요.`)
+    toast(`${what}는 구글 드라이브에서 해 주세요. 여기서는 열기 · 새 폴더 · 올리기만 됩니다.`)
+    return false
+  }
+  const guardAdd = (what: string) => {
+    if (addable) return true
+    toast(`${what}는 올해 폴더(#PROJECT · #WKLY · #RESEARCH) 안에서만 됩니다. 보관 폴더와 그 밖의 자료는 읽기만 됩니다.`)
     return false
   }
   const work = async (label: string, fn: () => Promise<void>, done?: string) => {
@@ -375,7 +384,7 @@ export function DriveExplorer({ token, source, companyFolders, start, onOpenDoc,
     void work('이름 바꾸는 중', () => renameFile(tk, f.id, v).then(() => undefined))
   }
   const makeFolder = async () => {
-    if (!guard('새 폴더')) return
+    if (!guardAdd('새 폴더')) return
     let name = '새 폴더'
     for (let i = 2; items.some(x => x.name === name); i++) name = `새 폴더 (${i})`
     setBusy('폴더 만드는 중')
@@ -393,14 +402,14 @@ export function DriveExplorer({ token, source, companyFolders, start, onOpenDoc,
   const uploadFiles = (all: File[]) => {
     // 숨김 파일(._ · .DS_Store 등)은 올리지 않음
     const files = all.filter(f => !isHiddenName(f.name))
-    if (!files.length || !guard('파일 올리기')) return
+    if (!files.length || !guardAdd('파일 올리기')) return
     void work(`${files.length}개 올리는 중`, async () => {
       for (const file of files) await uploadToDrive(tk, file, here.id!)
     }, `${files.length}개를 올렸습니다.`)
   }
   const moveTo = (ids: string[], dest: GFile | Loc, destPath: Loc[]) => {
     const destId = 'mimeType' in dest ? targetId(dest) : dest.id
-    if (!destId || !editable || !editableIn(destPath)) return toast("옮기기는 인트라넷 '#연도' 폴더 안끼리만 됩니다.")
+    if (!destId || !editable || !editableIn(destPath)) return toast("옮기기는 구글 드라이브에서 해 주세요.")
     const list = items.filter(f => ids.includes(f.id) && f.id !== destId)
     if (!list.length) return
     void work('옮기는 중', async () => {
@@ -551,10 +560,10 @@ export function DriveExplorer({ token, source, companyFolders, start, onOpenDoc,
         </form>
       </div>
       <div className="ex-tools">
-        <button type="button" className="ex-tool" onClick={() => void makeFolder()} disabled={!editable}>
+        <button type="button" className="ex-tool" onClick={() => void makeFolder()} disabled={!addable}>
           <FolderPlus size={14} /> 새 폴더
         </button>
-        <button type="button" className="ex-tool" onClick={() => upload.current?.click()} disabled={!editable}>
+        <button type="button" className="ex-tool" onClick={() => upload.current?.click()} disabled={!addable}>
           <Upload size={14} /> 올리기
         </button>
         <input ref={upload} type="file" multiple hidden onChange={e => (uploadFiles([...(e.target.files ?? [])]), (e.target.value = ''))} />
@@ -576,7 +585,7 @@ export function DriveExplorer({ token, source, companyFolders, start, onOpenDoc,
         </button>
         <span className="grow" />
         {busy && <span className="t-cap">{busy}…</span>}
-        {src.readOnly ? <span className="t-cap ex-ro">보기 전용 · 열기 · 링크</span> : !editable && here.kind === 'folder' && <span className="t-cap ex-ro">읽기 · 복사만 (기존 자료)</span>}
+        {src.readOnly ? <span className="t-cap ex-ro">보기 전용 · 열기 · 링크</span> : here.kind === 'folder' && !editable && <span className="t-cap ex-ro">{addable ? '새 폴더 · 올리기' : '읽기만'}</span>}
         <button type="button" className={`icon-btn sm${view === 'grid' ? ' on' : ''}`} onClick={() => setV('grid')} aria-label="큰 아이콘" title="큰 아이콘">
           <LayoutGrid size={14} />
         </button>
@@ -624,7 +633,7 @@ export function DriveExplorer({ token, source, companyFolders, start, onOpenDoc,
           )}
           {!loading && !sorted.length && (
             <div className="ex-empty">
-              {src.emptyHint?.(here)?.text ?? (editable ? '비어 있습니다. 파일을 끌어다 놓으면 올라갑니다.' : '이 폴더는 비어 있습니다.')}
+              {src.emptyHint?.(here)?.text ?? (addable ? '비어 있습니다. 파일을 끌어다 놓으면 올라갑니다.' : '이 폴더는 비어 있습니다.')}
               {src.emptyHint?.(here)?.url && (
                 <div style={{ marginTop: 10 }}>
                   <button type="button" className="btn btn-outline btn-sm" onClick={() => openLink(src.emptyHint!(here)!.url!)}>
@@ -689,8 +698,8 @@ export function DriveExplorer({ token, source, companyFolders, start, onOpenDoc,
               ) : (
                 <>
                   <MenuItem icon={Clipboard} label="붙여넣기" hint="Ctrl+V" disabled={!clip || !editable} onClick={() => (setMenu(null), paste())} />
-                  <MenuItem icon={FolderPlus} label="새 폴더" disabled={!editable} onClick={() => (setMenu(null), void makeFolder())} />
-                  <MenuItem icon={Upload} label="파일 올리기" disabled={!editable} onClick={() => (setMenu(null), upload.current?.click())} />
+                  <MenuItem icon={FolderPlus} label="새 폴더" disabled={!addable} onClick={() => (setMenu(null), void makeFolder())} />
+                  <MenuItem icon={Upload} label="파일 올리기" disabled={!addable} onClick={() => (setMenu(null), upload.current?.click())} />
                   <hr />
                   <MenuItem icon={RefreshCw} label="새로 고침" hint="F5" onClick={() => (setMenu(null), void load())} />
                   <MenuItem icon={LayoutGrid} label={view === 'grid' ? '자세히 보기' : '큰 아이콘 보기'} onClick={() => (setMenu(null), setV(view === 'grid' ? 'list' : 'grid'))} />
@@ -763,7 +772,7 @@ function TreeNode({ src, loc, icon: Icon, path, current, onPick, expandable, onD
         ) : (
           <span className="ex-twisty" />
         )}
-        <Icon size={14} className={YEAR_RE.test(loc.name) ? 't-blue' : ''} />
+        <Icon size={14} className={isGroup(loc.name) ? 't-blue' : ''} />
         <span className="truncate">{loc.name}</span>
       </div>
       {open &&
