@@ -1,4 +1,4 @@
-// 인턴은 승인받은 프로젝트만 (20270102080000_intern_access) — 이름은 모두 지어낸 것
+// 인턴은 승인받은 프로젝트만 (20270102160000_intern_access) — 이름은 모두 지어낸 것
 import { before, after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -41,7 +41,7 @@ before(async () => {
   create table work_plans(user_id uuid,reason text);alter table work_plans enable row level security;grant all on work_plans to authenticated;create policy own on work_plans for all to authenticated using(user_id=auth.uid()) with check(user_id=auth.uid());
   create table left_log(id uuid);create function private.planbox_left() returns trigger language plpgsql security definer as $$begin insert into public.left_log values(new.id);return null;end$$;
   grant update on profiles to authenticated;grant select on profiles to authenticated;`)
-  await db.exec(await readFile(new URL('../supabase/migrations/20270102080000_intern_access.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../supabase/migrations/20270102160000_intern_access.sql', import.meta.url), 'utf8'))
   await db.query(`update profiles set title='인턴',active=true where id=$1`, [IN])
 })
 after(() => db.close())
@@ -141,6 +141,6 @@ test('부서장이 AI 면 신청은 관리자에게 감 · 마이그레이션을
   await as(IN, `select intern_ask('새 일')`)
   assert.deepEqual((await all('select u from notes')).map(x => x.u), [BOSS])
   await db.query(`update profiles set is_agent=false where id=$1`, [LEAD])
-  await db.exec(await readFile(new URL('../supabase/migrations/20270102080000_intern_access.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../supabase/migrations/20270102160000_intern_access.sql', import.meta.url), 'utf8'))
   assert.deepEqual((await as(MEM, `select field_survey_merge('a','b','c','{"x":2}') v`))[0].v, { x: 2 })
 })

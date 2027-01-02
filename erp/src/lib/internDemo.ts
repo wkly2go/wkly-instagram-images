@@ -1,4 +1,4 @@
-// 체험 모드의 인턴 (운영과 같은 규칙 · 20270102080000_intern_access.sql)
+// 체험 모드의 인턴 (운영과 같은 규칙 · 20270102160000_intern_access.sql)
 import { ApiError } from './api'
 import { todayKey } from './date'
 import type { InternDesk, InternFn, InternPerson } from './intern'

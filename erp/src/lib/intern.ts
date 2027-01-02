@@ -1,4 +1,4 @@
-// 인턴은 승인받은 프로젝트만 (2027-01-02 · 20270102080000_intern_access.sql) — 통신은 api.intern(이름, 값) 하나 (첫 화면 묶음 한도)
+// 인턴은 승인받은 프로젝트만 (2027-01-02 · 20270102160000_intern_access.sql) — 통신은 api.intern(이름, 값) 하나 (첫 화면 묶음 한도)
 import type { TaskStatus } from './types'
 
 export interface InternProject { id: string; code: string | null; name: string; status: string; start: string | null; end: string | null; place: string | null }
