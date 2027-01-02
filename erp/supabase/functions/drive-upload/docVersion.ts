@@ -38,8 +38,8 @@ const tidy = (s: string) => s.replace(/_/g, ' ').replace(/\(\s*\)|\[\s*\]/g, ' '
 export function parseDocName(name: string): DocName {
   const stem = name.normalize('NFC').trim().replace(/\.[a-z][a-z0-9]{1,4}$/i, '').trim()
   // 우리 회사 이름표와 연번은 뺌 · 다른 이름표('[B동]')는 문서를 가르는 말이라 글자를 남김
-  let s = stem.replace(/^\s*(?:\[[^\]]*(?:아트리어|더위클리|arterior|weekly)[^\]]*\]|\([^)]*(?:아트리어|더위클리|arterior|weekly)[^)]*\)|\[[^\]]*\](?=[\s_]*(?:AR|TW|RS)\d{4}))[\s_]*/i, '')
-  s = s.replace(/(^|[\s_[(-])(?:AR|TW|RS)\d{4}(?:-\d{1,3})?(?=$|[\s_\])-])/gi, '$1').replace(/^\s*\[([^\]]*)\]/, '$1 ')
+  let s = stem.replace(/^\s*(?:\[[^\]]*(?:아트리어|더위클리|arterior|weekly)[^\]]*\]|\([^)]*(?:아트리어|더위클리|arterior|weekly)[^)]*\)|\[[^\]]*\](?=[\s_]*(?:AR|TW|RS|PJ)\d{4}))[\s_]*/i, '')
+  s = s.replace(/(^|[\s_[(-])(?:AR|TW|RS|PJ)\d{4}(?:-\d{1,3})?(?=$|[\s_\])-])/gi, '$1').replace(/^\s*\[([^\]]*)\]/, '$1 ')
   const date = lastDate(s)
   const tail: string[] = []
   if (date) s = `${s.slice(0, date.at).replace(/(?:ver|v)\.?\s*$/i, '')} ${s.slice(date.end)}`
@@ -71,13 +71,13 @@ export const kstDate = (at: string | null) => new Date((at ? Date.parse(at) || D
 export const docDay = (path: string | null, name: string, at: string | null): string =>
   parseDocName(name).day ?? (path ?? '').split('/').reverse().map(s => lastDate(s.normalize('NFC'))?.day).find(Boolean) ?? kstDate(at)
 
-const FULL_CODE = /(?<![A-Z0-9])(AR|TW|RS)(\d{4})-(\d{1,3})(?!\d)/gi
+const FULL_CODE = /(?<![A-Z0-9])(AR|TW|RS|PJ)(\d{4})-(\d{1,3})(?!\d)/gi
 const codesOf = (s: string) => [...s.matchAll(FULL_CODE)].map(m => `${m[1].toUpperCase()}${m[2]}-${+m[3]}`)
-/** 이름의 연번이 다른 프로젝트 것인지 (참고로 복사해 넣은 것 — 이 프로젝트의 차수로 적지 않음) */
-export function isOtherProject(name: string, own: string | null | undefined): boolean {
-  const mine = codesOf(own ?? '')[0]
+/** 이름의 연번이 다른 프로젝트 것인지 (참고로 복사해 넣은 것 — 이 프로젝트의 차수로 적지 않음) · before = 새로 매기기 전 번호 */
+export function isOtherProject(name: string, own: string | null | undefined, before?: string | null): boolean {
+  const mine = codesOf(`${own ?? ''} ${before ?? ''}`)
   const codes = codesOf(name.normalize('NFC'))
-  return !!mine && codes.length > 0 && !codes.includes(mine)
+  return mine.length > 0 && codes.length > 0 && !codes.some(c => mine.includes(c))
 }
 
 const DOC_EXT = /\.(pdf|docx?|hwpx?|xlsx|pptx|key)$/i

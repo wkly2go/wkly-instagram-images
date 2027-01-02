@@ -1,8 +1,13 @@
 // 드라이브 폴더 → 인트라넷 프로젝트 자동 가져오기 규칙 (대표 지시 2026-11-25 '드라이브 폴더 자동으로 인트라넷에 넣는 기능 만들어')
 // 순수 규칙만 — 시험 tests/drive-folder-import.test.ts
 
-/** 연도 묶음 폴더 이름 → 구분 */
+/** 연도 묶음 → 구분 (폴더 이름은 groupName) */
 export const GROUP_DIVISION: Record<string, 'AR' | 'TW' | 'RS'> = { ARTERIOR: 'AR', WKLY: 'TW', RESEARCH: 'RS' }
+
+/** 연도 묶음의 이름 — 아트리어는 2027년부터 '#PROJECT_연도' (2027-01-02 대표 '아트리어 폴더는 PROJECT 로 변경해'), 지난 해 것은 '#ARTERIOR_연도' 그대로 */
+export const groupName = (division: string, year: number) => `#${division === 'AR' ? (year >= 2027 ? 'PROJECT' : 'ARTERIOR') : division === 'RS' ? 'RESEARCH' : 'WKLY'}_${year}`
+/** 이름을 바꾸기 전의 묶음 이름 (없으면 null) — 이 이름의 폴더를 보면 새로 만들지 않고 그 폴더의 이름을 바꿔 씀 */
+export const groupWas = (division: string, year: number) => (division === 'AR' && year >= 2027 ? `#ARTERIOR_${year}` : null)
 
 /** 묶음 폴더 안의 보관 폴더(예: 'AR0000 NIC') → 그 안 프로젝트의 상태 */
 export function holdingStatus(name: string): string | null {
@@ -17,19 +22,20 @@ export function holdingStatus(name: string): string | null {
 export interface FolderPick { code: string; division: 'AR' | 'TW' | 'RS'; name: string }
 
 /**
- * 프로젝트 폴더 이름 'AR2611-15 성수 향수 팝업 - 케이월드미디어' → 연번 · 구분 · 이름.
+ * 프로젝트 폴더 이름 'PJ2701-02 성수 향수 팝업 - 케이월드미디어' → 연번 · 구분 · 이름.
+ * 연번 앞 글자 PJ 는 두 회사가 함께 쓰므로 구분은 들어 있는 묶음으로 (2027-01-02 · 예전 연번은 AR · TW).
  * 연번이 두 개 붙은 이름 · 운영 칸(0000) · 이름 없는 것 · 구분이 묶음과 다른 것은 가져오지 않음.
  */
 export function parseProjectFolder(title: string, division: 'AR' | 'TW' | 'RS'): FolderPick | null {
   // 팀이 앞에 붙이는 '-완료- ' · '-대기- ' 표시는 떼고 읽음 (맥의 풀어쓴 한글 이름도 같게)
-  const m = /^(AR|TW|RS)(\d{4})-(\d{1,3})[\s_]+(.+)$/.exec(title.normalize('NFC').trim().replace(/^-\s*(완료|대기|진행대기|보류)\s*-\s*/, ''))
+  const m = /^(AR|TW|RS|PJ)(\d{4})-(\d{1,3})[\s_]+(.+)$/.exec(title.normalize('NFC').trim().replace(/^-\s*(완료|대기|진행대기|보류)\s*-\s*/, ''))
   if (!m) return null
   const [, div, ym, seq, rest] = m
-  if (div !== division) return null
+  if (div === 'PJ' ? division === 'RS' : div !== division) return null
   if (ym === '0000') return null
   const mm = Number(ym.slice(2))
   if (mm < 1 || mm > 12) return null
-  if (/^(AR|TW|RS)\d{4}(-\d{1,3})?[\s_]/.test(rest)) return null // 'AR2611-07 AR2611-12 …' 처럼 연번이 둘
+  if (/^(AR|TW|RS|PJ)\d{4}(-\d{1,3})?[\s_]/.test(rest)) return null // 'AR2611-07 AR2611-12 …' 처럼 연번이 둘
   const name = rest.replace(/[\s_]+/g, ' ').trim()
   if (!name || name.length > 200) return null
   return { code: `${div}${ym}-${seq.padStart(2, '0')}`, division, name }
@@ -45,8 +51,8 @@ export function importable(code: string, groupYear: number, now: { year: number;
 }
 
 /** 지난번에 본 프로젝트 폴더의 이름(n)과 놓인 자리(s · '' = 묶음 바로 아래, 'NIC' · '완료' · '보류' = 보관 폴더) */
-/** t = 그때의 인트라넷 상태 — 인트라넷에서 상태가 바뀌었는지 보는 데 씀 (2027-01-01) */
-export interface Seen { n: string; s: string; t?: string }
+/** t · d = 그때의 인트라넷 상태와 회사 — 인트라넷에서 바뀌었는지 보는 데 씀 */
+export interface Seen { n: string; s: string; t?: string; d?: string }
 export interface Follow { status?: string; name?: string; ask?: boolean }
 
 /**
@@ -63,7 +69,7 @@ export function followFolder(prev: Seen | undefined, now: Seen, p: { code: strin
     else if (!now.s && p.status === prev.s) out.ask = true
   }
   if (prev.n !== now.n && p.code) {
-    const div = p.code.slice(0, 2) as 'AR' | 'TW' | 'RS'
+    const head = p.code.slice(0, 2), div = (head === 'PJ' ? 'AR' : head) as 'AR' | 'TW' | 'RS'
     const was = parseProjectFolder(prev.n, div), is = parseProjectFolder(now.n, div)
     const mine = p.name.normalize('NFC').replace(/[\s_]+/g, ' ').trim()
     if (was && is && is.code === p.code && was.name === mine && is.name !== mine) out.name = is.name
@@ -74,7 +80,7 @@ export function followFolder(prev: Seen | undefined, now: Seen, p: { code: strin
 /** 지난 해의 세 묶음을 모아 두는 맨 위 폴더 (2027-01-01 대표 '2026년 자료들은 모두 모아서') */
 export const archiveName = (year: number) => `#${year}_보관`
 /** 연도 묶음이나 지난해 보관 폴더 이름인지 — 맨 위 정리(drive-tidy)가 '자료정리'로 옮기지 않게 */
-export const isYearGroup = (name: string) => /^#((ARTERIOR|WKLY|RESEARCH)_\d{4}|\d{4}_보관)$/.test(name.normalize('NFC').trim())
+export const isYearGroup = (name: string) => /^#((PROJECT|ARTERIOR|WKLY|RESEARCH)_\d{4}|\d{4}_보관)$/.test(name.normalize('NFC').trim())
 
 const kstYear = (at: number) => new Date(at + 9 * 3600_000).getUTCFullYear()
 /** 새 폴더를 만들 연도 묶음: 올해(한국 시간), 연번이 내년 것이면 그 해 */
@@ -97,6 +103,19 @@ export function movePlace(prev: Seen | undefined, now: Seen, status: string): st
   if (!prev?.t || prev.t === status || prev.s !== now.s) return null
   const want = placeOf(status)
   return want === now.s ? null : want
+}
+
+/**
+ * 인트라넷에서 회사(그룹)를 바꾸면 폴더도 그 회사의 묶음으로 옮길지 (2027-01-02 대표 '광고와 인터뷰 관련 문의는 더위클리 폴더에 넣고 나머지 실행 관련 프로젝트는 아트리어 폴더에')
+ *  - 지난번에 본 회사와 달라진 때만 — 처음 본 폴더는 적어 두기만 하고, 사람이 드라이브에서 다른 묶음에 둔 것은 되돌리지 않음
+ */
+export const moveCompany = (prev: Seen | undefined, company: string, group: string) => !!prev?.d && prev.d !== company && group !== company
+
+/** 연번을 새로 매긴 프로젝트: 폴더 이름의 예전 번호만 새 번호로 (앞의 '-대기- ' 같은 표시와 뒤의 이름은 그대로 · 2027-01-02) · 바꿀 것이 없으면 null */
+export function renumbered(title: string, code: string | null, old: string | null | undefined): string | null {
+  if (!code || !old || code === old) return null
+  const at = new RegExp(`(^|[\\s_-])${old}(?=[\\s_]|$)`)
+  return at.test(title) && !title.includes(code) ? title.replace(at, `$1${code}`) : null
 }
 
 /** 해가 바뀌면 새해 묶음으로 옮길 폴더인지: 상태와 자리가 맞고, 완료 · NIC 이 아닌 것 */

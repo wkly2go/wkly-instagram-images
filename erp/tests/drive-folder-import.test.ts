@@ -1,12 +1,48 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { categoryOf, folderYear, followFolder, gatherReady, holdingName, holdingStatus, importable, isYearGroup, movePlace, parseProjectFolder, rollsOver } from '../supabase/functions/gdrive/folders.ts'
+import { categoryOf, folderYear, followFolder, gatherReady, holdingName, holdingStatus, importable, isYearGroup, moveCompany, movePlace, renumbered, groupName, groupWas, parseProjectFolder, rollsOver } from '../supabase/functions/gdrive/folders.ts'
 
 test('프로젝트 폴더 이름 → 연번 · 이름', () => {
   assert.deepEqual(parseProjectFolder('AR2611-15 성수 향수 팝업 - 케이월드미디어', 'AR'), { code: 'AR2611-15', division: 'AR', name: '성수 향수 팝업 - 케이월드미디어' })
   assert.deepEqual(parseProjectFolder('AR2611-01_로레알 게릴라 이벤트', 'AR')?.name, '로레알 게릴라 이벤트')
   assert.equal(parseProjectFolder('TW2610-4 광고 운영', 'TW')?.code, 'TW2610-04')
+})
+
+test('함께 쓰는 연번 PJ: 회사는 들어 있는 묶음으로 (2027-01-02)', () => {
+  assert.deepEqual(parseProjectFolder('PJ2701-02 예시 팝업', 'AR'), { code: 'PJ2701-02', division: 'AR', name: '예시 팝업' })
+  assert.equal(parseProjectFolder('PJ2701-02 예시 인터뷰', 'TW')?.division, 'TW')
+  assert.equal(parseProjectFolder('PJ2701-02 예시', 'RS'), null)
+  assert.equal(parseProjectFolder('AR2611-07 PJ2701-02 예시 팝업', 'AR'), null)
+  assert.ok(importable('PJ2701-02', 2027, { year: 2027, month: 1 }))
+  assert.equal(folderYear('PJ2801-01', Date.parse('2027-12-20T00:00:00Z')), 2028)
+  const p = { code: 'PJ2701-02', name: '예시 팝업', status: '문의' }
+  assert.deepEqual(followFolder({ n: 'PJ2701-02 예시 팝업', s: '' }, { n: 'PJ2701-02 예시 팝업 2차', s: '' }, p), { name: '예시 팝업 2차' })
+})
+
+test('연번을 새로 매기면 폴더 이름의 번호만 바꾼다', () => {
+  assert.equal(renumbered('AR2612-11 예시 팝업', 'PJ2701-09', 'AR2612-11'), 'PJ2701-09 예시 팝업')
+  assert.equal(renumbered('-대기- AR2407-01 예시', 'PJ2701-01', 'AR2407-01'), '-대기- PJ2701-01 예시')
+  assert.equal(renumbered('PJ2701-09 예시 팝업', 'PJ2701-09', 'AR2612-11'), null)
+  assert.equal(renumbered('AR2612-110 예시', 'PJ2701-09', 'AR2612-11'), null)
+  assert.equal(renumbered('예시 팝업', 'PJ2701-09', 'AR2612-11'), null)
+  assert.equal(renumbered('AR2612-11 예시', 'AR2612-11', null), null)
+})
+
+test('아트리어 묶음은 2027년부터 PROJECT, 예전 이름의 폴더가 있으면 그것을 바꿔 쓴다', () => {
+  assert.deepEqual([groupName('AR', 2027), groupName('AR', 2026), groupName('TW', 2027), groupName('RS', 2027)], ['#PROJECT_2027', '#ARTERIOR_2026', '#WKLY_2027', '#RESEARCH_2027'])
+  assert.deepEqual([groupWas('AR', 2027), groupWas('AR', 2026), groupWas('TW', 2027)], ['#ARTERIOR_2027', null, null])
+  assert.match(readFileSync(new URL('../supabase/functions/gdrive/index.ts', import.meta.url), 'utf8'), /const was = groupWas\(division, year\)/)
+})
+
+test('인트라넷에서 회사를 바꾸면 폴더를 그 회사 묶음으로 (처음 본 폴더와 사람이 드라이브에서 둔 자리는 그대로)', () => {
+  const was = { n: 'TW2612-08 예시', s: '', t: '문의', d: 'TW' }
+  assert.ok(moveCompany(was, 'AR', 'TW'))
+  assert.ok(!moveCompany(was, 'TW', 'TW') && !moveCompany(was, 'TW', 'AR') && !moveCompany(was, 'AR', 'AR'))
+  assert.ok(!moveCompany(undefined, 'AR', 'TW') && !moveCompany({ n: 'x', s: '' }, 'AR', 'TW'))
+  const body = readFileSync(new URL('../supabase/functions/gdrive/index.ts', import.meta.url), 'utf8')
+  assert.match(body, /to !== null \|\| roll \|\| other/)
+  assert.match(body, /placeFolder\(company, roll \? year : y, to \?\? place\)/)
 })
 
 test('가져오지 않는 폴더', () => {
@@ -81,10 +117,10 @@ test('새 폴더의 연도 묶음은 한국 시간 올해 · 연번이 내년이
 })
 
 test('새해 묶음은 맨 위 정리가 옮기지 않는다', () => {
-  for (const n of ['#ARTERIOR_2027', '#WKLY_2028', '#RESEARCH_2027', '#2026_보관']) assert.ok(isYearGroup(n))
+  for (const n of ['#PROJECT_2027', '#ARTERIOR_2027', '#WKLY_2028', '#RESEARCH_2027', '#2026_보관']) assert.ok(isYearGroup(n))
   for (const n of ['#2027', '#2026_보관 사본', '#WKLY_2027 사본', 'WKLY_2027', '#PORTFOLIO']) assert.ok(!isYearGroup(n))
   const tidy = readFileSync(new URL('../supabase/functions/drive-tidy/index.ts', import.meta.url), 'utf8')
-  assert.match(tidy, /isYearGroup\(f\.name\)/)
+  assert.match(tidy, /whereTo\(f, rule\)/)
 })
 
 test('인트라넷에서 상태를 바꾸면 폴더를 그 자리로', () => {

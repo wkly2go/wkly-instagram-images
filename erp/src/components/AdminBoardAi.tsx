@@ -44,7 +44,7 @@ export function AdminBoardAi() {
     try { await api.restoreBoardAi(b.board, c.hour); toast('되돌렸습니다. 열어 둔 보드에는 몇 초 안에 보입니다.'); bump() } catch (e) { toast(e instanceof Error ? e.message : '되돌리지 못했습니다.') }
   }
   const q = find.trim().toLowerCase()
-  const shown = projects.data.filter(p => !q || `${p.code ?? ''} ${p.name}`.toLowerCase().includes(q)).slice(0, 60)
+  const shown = projects.data.filter(p => !q || `${p.code ?? ''} ${p.old_code ?? ''} ${p.name}`.toLowerCase().includes(q)).slice(0, 60)
 
   return (
     <section className="section" id="board-ai" aria-label="AI 위클리 보드 연결">

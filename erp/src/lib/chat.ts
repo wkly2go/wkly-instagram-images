@@ -207,8 +207,8 @@ export function takeQuickRoom(): string | null {
 /** 끝난 프로젝트 방 (대표 지시 2026-11-19 '아트리어와 더위클리 진행중인 목록이 상단에 노출되고 완료와 nic는 하단에 숨김') — 완료 · NIC · 보류 */
 export const ENDED_PROJECT_STATUSES = ['완료', 'NIC', '보류']
 export const ENDED_ROOMS_LABEL = '끝난 프로젝트 (완료 · NIC · 보류)'
-/** 방 이름(연번)에서 구분: TW 더위클리 · RS 공통 회사운영업무 · 나머지 아트리어 */
-export const roomDivisionOf = (title: string): 'AR' | 'TW' | 'RS' => {
-  const c = title.replace(/^#\s*/, '').trim().slice(0, 2).toUpperCase()
+/** 프로젝트 방의 구분: 프로젝트를 모를 때만 방 이름의 예전 연번으로 (새 연번 PJ 는 회사를 알려 주지 않음 · 2027-01-02) */
+export const roomDivisionOf = (title: string, division?: string | null): 'AR' | 'TW' | 'RS' => {
+  const c = division || title.replace(/^#\s*/, '').trim().slice(0, 2).toUpperCase()
   return c === 'TW' || c === 'RS' ? c : 'AR'
 }

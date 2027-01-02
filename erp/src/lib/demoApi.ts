@@ -1042,14 +1042,14 @@ export function createDemoApi(): Api {
       return {}
     },
     async saveProject(p) {
-      // 연번 (0046): 구분 + 시작 연월 + '-' + 그달 일련번호, 구분을 바꾸면 새 번호
+      // 연번 (20270102070000): PJ + 시작 연월 + '-' + 두 회사가 이어 쓰는 번호, 회사를 바꿔도 그대로
       const prev = p.id ? store.projects.find(x => x.id === p.id) : undefined
       const div = p.division ?? prev?.division ?? 'AR'
-      if (!p.code || (prev && prev.division !== div && p.code === prev.code && /^(AR|TW|RS)\d{4}-\d+$/.test(p.code))) {
+      if (!p.code && !prev?.code) {
         const d = p.start_date ?? prev?.start_date ?? todayKey()
-        const base = `${div}${d.slice(2, 4)}${d.slice(5, 7)}-`
-        const n = Math.max(0, ...store.projects.filter(x => x.code?.startsWith(base)).map(x => Number(x.code!.slice(base.length)) || 0)) + 1
-        p = { ...p, division: div, code: `${base}${String(n).padStart(2, '0')}` }
+        const ym = d.slice(2, 4) + d.slice(5, 7), same = new RegExp(`^(${div === 'RS' ? 'RS' : 'PJ|AR|TW'})${ym}-(\\d+)$`)
+        const n = Math.max(0, ...store.projects.map(x => Number(same.exec(x.code ?? '')?.[2] ?? 0))) + 1
+        p = { ...p, division: div, code: `${div === 'RS' ? 'RS' : 'PJ'}${ym}-${String(n).padStart(2, '0')}` }
       }
       if (p.start_date && p.end_date && p.end_date < p.start_date) throw new ApiError('종료일이 시작일보다 빠릅니다.')
       return upsert<'projects', Project>('projects', p, () => ({ ...base(), name: '', client_id: null, category: '팝업', status: '문의', owner_id: null, start_date: null, end_date: null, location: null, description: null }) as Project)
