@@ -252,6 +252,8 @@ export interface Api extends AfterContractApi, MailSendApi, WaitingApi, FollowAp
   signOut(): Promise<void>
   changePassword(password: string): Promise<void>
   isActiveMember(): Promise<boolean>
+  /** 내 화면 설정 (어느 PC 에서나 같게 · lib/sameEnv.ts) — put 을 주면 그 이름만 바꿈 */
+  prefs(put?: Record<string, string>): Promise<Record<string, string>>
   /** Discard in-flight read sharing before refreshing after a change. */
   invalidateReadRequests(): void
   getNavigationCounts(viewer: Pick<Profile, 'id' | 'role'>): Promise<NavigationCounts>
