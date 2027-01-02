@@ -1,4 +1,4 @@
-// 아티스트 일정 DB (20270102080000_artist_schedule). 지어낸 자료만 씀
+// 아티스트 일정 DB (20270102100000_artist_schedule). 지어낸 자료만 씀
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -17,7 +17,7 @@ before(async () => {
   create function private.db_calm()returns boolean language sql as $$select true$$;create function private.auto_week_call(text,text)returns bigint language sql as $$select 7::bigint$$;
   create table cron.made(name text,at text);create function cron.schedule(a text,b text,c text)returns bigint language sql as $$insert into cron.made values(a,b) returning 1::bigint$$;
   create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);`)
-  const sql = await readFile(new URL('../supabase/migrations/20270102080000_artist_schedule.sql', import.meta.url), 'utf8')
+  const sql = await readFile(new URL('../supabase/migrations/20270102100000_artist_schedule.sql', import.meta.url), 'utf8')
   await db.exec(sql); await db.exec(sql)
 })
 after(() => db.close())

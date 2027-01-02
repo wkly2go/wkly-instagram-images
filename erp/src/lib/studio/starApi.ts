@@ -1,4 +1,4 @@
-// 아티스트 일정 통신 (DB 20270102080000_artist_schedule · 서버 함수 artist-schedule). 화면을 열 때만 불러온다
+// 아티스트 일정 통신 (DB 20270102100000_artist_schedule · 서버 함수 artist-schedule). 화면을 열 때만 불러온다
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from '../api'
 import { addDays, todayKey, weekday } from '../date'
