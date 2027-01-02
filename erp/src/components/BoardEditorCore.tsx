@@ -25,6 +25,7 @@ import { pluginZip, useFigmaBridge } from './useFigmaBridge'
 import { BoardPropsPanel } from './BoardPropsPanel'
 import { BoardMinimap, type MinimapSize, type MinimapSource } from './BoardMinimap'
 import { autoBoxOf, reflow, wrapAuto } from '../lib/boardFlow'
+import { movePages, snapPages, type SnapLine } from '../lib/boardSnap'
 import { lookKey, lookOf, styleAt, syncStyle, type BoardStyle } from '../lib/boardStyles'
 import { type PEl, boxOf, editable, fontSizeOf } from '../lib/boardProps'
 import { FRAME_FILLS, FRAME_SIZES, FRAME_STROKES, bgFields, frameColors, frameOfSelection, isFrame, isSection, keepFrameBoxes, resizeFrames, sizeKey, tidyPages, nextSectionFill, nextSectionName, sectionBox, setFrameColors, syncFrameBgs, whiteSlides, wrapInFrame, type FEl } from '../lib/boardFrames'
@@ -54,7 +55,7 @@ type BinaryFile = { id: string; mimeType: string; dataURL: string; created: numb
 /** 화면을 떠날 때 저장할 그림 — 마지막으로 받은 onChange (편집기에 다시 묻지 않음) */
 type Snap = { elements: readonly BoardElement[]; files: Record<string, BinaryFile> }
 /** 지금 손으로 하고 있는 일 (편집기 상태) */
-type Hand = { selectedElementIds?: Record<string, boolean>; selectedElementsAreBeingDragged?: boolean; isResizing?: boolean; isRotating?: boolean; editingTextElement?: unknown; newElement?: unknown; resizingElement?: unknown }
+type Hand = { selectedElementIds?: Record<string, boolean>; selectedElementsAreBeingDragged?: boolean; isResizing?: boolean; isRotating?: boolean; editingTextElement?: unknown; newElement?: unknown; resizingElement?: unknown; snapLines?: readonly unknown[]; scrollX?: number; scrollY?: number; width?: number; height?: number; zoom?: { value: number } }
 /** 지운 표시가 빠진 배열이면 되돌려 넣음 (저장 · 합치기가 지운 것을 알아야 함) */
 const withDead = (next: readonly PEl[], all: readonly PEl[]) => { const has = new Set(next.map(e => e.id)); const dead = all.filter(e => e.isDeleted && !has.has(e.id)); return dead.length ? [...next, ...dead] : next }
 type SaveState = '불러오는 중' | '저장됨' | '고치는 중' | '저장 중' | '저장 실패' | '사진 빼고 저장됨' | '읽기 전용'
@@ -129,7 +130,7 @@ interface BoardEditorCoreProps {
 const NO_IMAGES = '이 방에서는 사진을 넣을 수 없습니다. 담당자에게 문의해 주세요.'
 const PHOTO_LATER = '사진을 올리지 못해 나머지만 저장했습니다. 사진은 잠시 뒤 다시 올립니다.'
 /** 되돌리기(Ctrl+Z): 사람이 누른 것은 한 단계로 남기고, 다른 사람 저장 합치기 · 바탕 맞추기는 남기지 않음 (되돌리기로 남의 변경이 지워지지 않게 · 2026-12-26) */
-const UNDO = { step: CaptureUpdateAction.IMMEDIATELY, skip: CaptureUpdateAction.NEVER }
+const UNDO = { step: CaptureUpdateAction.IMMEDIATELY, skip: CaptureUpdateAction.NEVER, later: CaptureUpdateAction.EVENTUALLY }
 /** 휴대폰으로 보는 폭 (Board.css 의 휴대폰 규칙과 같은 값) */
 const PHONE_MQ = '(max-width: 640px)'
 /** 외부 대화를 펴면 슬라이드 목록 · 디자인 칸을 함께 둘 수 없는 폭 — 둘 다 펴면 그리기 판이 700px 아래로 줄어 편집기가 휴대폰 모양이 됨 */
@@ -402,7 +403,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
         }
         const part = missing.size ? elements.filter(e => !heldBack(e)) : elements
         if (missing.size && (!part.length || sceneSignature(part) === partSig.current)) throw new Error(PHOTO_LATER)
-        const r = await api.saveBoard(board.id, sceneForSave(part, fileRefs.current), ver)
+        const r = await api.saveBoard(board.id, sceneForSave(part, fileRefs.current, undefined, undefined, guest ? undefined : linksRef.current.map(l => l.stamp)), ver)
         if (r.ok) {
           version.current = r.version
           wrote.current = true
@@ -602,6 +603,23 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
   const lastSum = useRef(-1)
   /** 자동 정렬 상자: 손을 뗀 뒤에만 다시 줄 세움 (끄는 동안 · 글 쓰는 동안은 그대로) */
   const flow = useRef<{ due: boolean; moved: Set<string>; els: readonly unknown[] | null }>({ due: false, moved: new Set(), els: null })
+  /** 슬라이드를 끄는 동안 다른 슬라이드에 줄을 맞춤 (2027-01-02 · lib/boardSnap.ts) · Ctrl(맥은 Cmd)을 누르고 끌면 편집기의 맞춤(모든 글 · 도형 기준)을 씀. 자리를 바꿨으면 true (편집기가 곧 다시 부름) */
+  const slideDrag = useRef({ on: false, free: false })
+  const snapSlides = (elements: readonly unknown[], app: Hand | undefined, ids: readonly string[]): boolean => {
+    const d = slideDrag.current, dragging = !!app?.selectedElementsAreBeingDragged
+    if (!dragging && !d.on) return false
+    d.on = dragging && !d.free
+    const x = ex.current
+    if (!x || d.free) return false
+    const s = snapPages(elements as never, ids, { scrollX: app?.scrollX ?? 0, scrollY: app?.scrollY ?? 0, zoom: app?.zoom?.value ?? 1, width: app?.width ?? 0, height: app?.height ?? 0 })
+    if (!s) return false
+    const lines: SnapLine[] = dragging ? s.lines : []
+    const shift = Math.abs(s.dx) > 0.01 || Math.abs(s.dy) > 0.01
+    if (!shift && JSON.stringify(lines) === JSON.stringify(app?.snapLines ?? [])) return false
+    // 끄는 중에는 되돌리기 기준을 건드리지 않음 (손을 떼면 편집기가 한 칸으로 남김)
+    x.updateScene({ ...(shift ? { elements: movePages(elements as PEl[], s.ids, s.dx, s.dy) as never } : {}), appState: { snapLines: lines } as never, captureUpdate: dragging ? UNDO.later : UNDO.skip })
+    return shift
+  }
   const onChange = useCallback((elements: readonly unknown[], app?: Hand, files?: Record<string, BinaryFile>) => {
     // 고른 것이 프레임 하나면 색 고르기 칸을 보여 줌 (2026-11-29 대표 '슬라이드 내부 와 스트로크 색상을 바꿀수있게')
     const ids = Object.keys(app?.selectedElementIds ?? {}).filter(k => app?.selectedElementIds?.[k])
@@ -612,6 +630,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
     const key = pb ? `${picked.map(e => e.id).join()}|${Math.round(pb.x)},${Math.round(pb.y)},${Math.round(pb.width)},${Math.round(pb.height)}|${fontSizeOf(elements as PEl[], ids) ?? ''}` : ''
     if (key !== selKey.current) { selKey.current = key; setSel({ ids: picked.map(e => e.id), key }) }
     if (state === '불러오는 중' || readOnly) return
+    if (snapSlides(elements, app, ids)) return
     noticeRef.current(elements, app)
     const f = flow.current
     if (elements !== f.els) { f.els = elements; f.due = true }
@@ -1813,7 +1832,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
         onRemove={(l, w) => void removeLink(l, w)} onClose={() => { closeCompare(); setLinksOpen(false) }} />}
       {figmaOpen && board && figma?.({ projectId: board.project_id, links, onOpenLinks: figmaSync && !readOnly ? () => { setFigmaOpen(false); setLinksOpen(true) } : undefined, onClose: () => setFigmaOpen(false), onPick: p => { setFigmaOpen(false); addFigma(p) }, onContent: c => { setFigmaOpen(false); void addFigmaContent(c) } })}
       <div className={`board-main${notesWide ? ' notes-wide' : ''}`}>
-      <div className={`board-canvas fig${moreStyle ? " fig-more" : ""}${sel.ids.length > 0 && !readOnly ? " fig-sel" : ""}${designOn && initial && !readOnly ? " has-design" : slidesShown && initial ? " has-slides" : ""}`}
+      <div onPointerMoveCapture={e => { slideDrag.current.free = e.ctrlKey || e.metaKey }} className={`board-canvas fig${moreStyle ? " fig-more" : ""}${sel.ids.length > 0 && !readOnly ? " fig-sel" : ""}${designOn && initial && !readOnly ? " has-design" : slidesShown && initial ? " has-slides" : ""}`}
         onDropCapture={e => {
           // 보드에 파일을 끌어다 놓으면 슬라이드로 (사진만 놓을 때는 그 자리에 그림으로 — 원래 동작)
           const files = [...(e.dataTransfer?.files ?? [])]
