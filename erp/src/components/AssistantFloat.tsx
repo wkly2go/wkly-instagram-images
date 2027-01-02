@@ -10,6 +10,7 @@ import { ErrorBoundary } from './ErrorBoundary'
 import { AssistantSettingsButton } from './AssistantSettings'
 import { dropSelectLists } from '../lib/screenText'
 import { AssistantChat } from './TaskAssistant'
+import { deedAsk, menuKey } from '../../supabase/functions/agent-chat/deeds.ts'
 import { QUICK_ASKS } from '../../supabase/functions/agent-chat/quick.ts'
 import './AssistantFloat.css'
 
@@ -41,7 +42,8 @@ function loadTab(): Tab {
  * 제목 · 입력값 · 글 일부를 함께 보내 비서가 화면을 보고 일하게 한다. 대화는 비서 1:1 방에 남는다.
  */
 // 빠른 물음은 인트라넷이 AI 없이 바로 답하는 것 (2026-12-30) · 화면을 읽어야 하는 것은 하나만 뒤에
-const QUICK = [...QUICK_ASKS, '이 화면 요약해 줘']
+//  맨 앞은 지금 메뉴에서 비서가 대신 하는 일 (2027-01-02 · deeds.ts · AI 없이 답함)
+const quickFor = (label: string) => [...(menuKey(label) ? [deedAsk(label)] : []), ...QUICK_ASKS, '이 화면 요약해 줘']
 const MAX = 2200
 
 /** 비서 창 크기 (대표 지시 2026-11-30 '채팅창 늘릴 수 있게' · 기본은 작은 창 360×300 · 모서리를 끌어 늘림 · 두 번 누르면 기본) */
@@ -262,7 +264,7 @@ export function AssistantFloat({ pageLabel }: { pageLabel: string }) {
               roomId={assistant.room_id}
               agentId={assistant.agent_id}
               name={name}
-              quick={QUICK}
+              quick={quickFor(pageLabel)}
               hint="보고 있는 화면 내용을 함께 보냅니다"
               placeholder={`${name}에게 이 화면에서 할 일을 말해 보세요`}
               context={() => screenContext(pageLabel, window.location.pathname + window.location.search)}

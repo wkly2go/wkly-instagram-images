@@ -26,6 +26,7 @@ import { readHwpBytes } from './hwp.ts'
 import { attachmentNote, docxText, folderName, MAX_SAVE_BYTES, pickFiles, pickImages, pickShared, type Row as ImgRow } from './images.ts'
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4'
+import { menusIn } from './deeds.ts'
 import { findGuides, GUIDES, guideById } from './guides.ts'
 import { leaveDraft, leaveLine, planDraft, planLine, LEAVE_KINDS, PLAN_KINDS } from './requests.ts'
 import { driveIdOf, drivePlan, sheetText, subPath, MAX_TEXT_CHARS } from './drive.ts'
@@ -1438,8 +1439,10 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
     case 'intranet_help': {
       const id = s('id')
       const list = id ? [guideById(id)].filter(Boolean) : findGuides(s('question') ?? '', 3)
-      if (!list.length) return { guides: [], all: GUIDES.map(g => ({ id: g.id, title: g.title })), note: '맞는 안내가 없으면 all 에서 골라 다시 부르거나, 아는 만큼 쉽게 설명하고 화면 주소를 알려 준다.' }
+      const menus = menusIn(s('question') ?? '', { admin: ctx.requester.role === 'admin', ceo: isCeo(ctx.requester) })
+      if (!list.length) return { guides: [], menus, all: GUIDES.map(g => ({ id: g.id, title: g.title })), note: '맞는 안내가 없으면 all 에서 골라 다시 부르거나, 아는 만큼 쉽게 설명하고 화면 주소를 알려 준다.' }
       return {
+        menus, // 그 메뉴에서 대신 할 수 있는 일(말하는 법)과 사람이 직접 할 일
         guides: list.map(g => ({ id: g!.id, title: g!.title, open: g!.path, steps: g!.steps, media: [g!.image ? '화면 사진' : null, g!.video ? '따라 하기 영상' : null].filter(Boolean) })),
         how: "단계를 쉬운 말로 짧게 설명하고, 답 맨 끝에 '[[안내:id]]' 를 한 줄씩(최대 2개) 넣는다. 그러면 사진 · 영상 카드가 붙는다.",
       }

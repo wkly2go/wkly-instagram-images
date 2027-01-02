@@ -8,6 +8,7 @@ import { SectionHead } from '../components/ui'
 import { AutoStartGuide, PushToggle } from '../components/PushSetup'
 import { GuideCard } from '../components/GuideCard'
 import { GUIDES } from '../lib/guides'
+import { DEEDS } from '../../supabase/functions/agent-chat/deeds.ts'
 
 /** 사용법: 직원·관리자용 짧은 설명서 (관리자 전용 부분은 관리자에게만 보임) */
 export default function Help() {
@@ -43,6 +44,12 @@ export default function Help() {
                   <span className="t-smallb">사람이 하는 것</span>
                   <ul>{m.you.map(x => <li key={x}>{x}</li>)}</ul>
                 </div>
+                {(DEEDS[t.key]?.deeds.length ?? 0) > 0 && (
+                  <div>
+                    <span className="t-smallb">비서에게 맡기는 말</span>
+                    <ul>{DEEDS[t.key].deeds.filter(x => admin || !x.boss).map(x => <li key={x.say}>{`"${x.say}"`}{x.how === 'draft' ? ' (준비까지만)' : ''}{x.boss ? ' (대표와 비서의 1:1에서만)' : ''}</li>)}</ul>
+                  </div>
+                )}
                 {m.tip && <p className="manual-tip">{m.tip}</p>}
                 <Link to={t.path}>{t.label} 열기 ›</Link>
               </div>
