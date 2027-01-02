@@ -1,5 +1,5 @@
 // 인사관리 서류 · 급여명세서 · 법정 의무 (DB 20270102190000_hr_desk.sql)
-//  서류와 명세서는 비서 · 검색 · 드라이브 · 공유 링크 · 메일에 잇지 않는다. 명세서를 보내는 것은 관리자가 누를 때만
+//  서류와 명세서는 비서 · 검색 · 회사 드라이브 · 공유 링크 · 메일에 잇지 않는다(백업은 대표 개인 드라이브로만 · 함수 hr-backup). 명세서를 보내는 것은 관리자가 누를 때만
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from './api'
 import type { Firm, Training } from './hrDuties'
@@ -8,7 +8,11 @@ import { HR_COMPANIES, slipProblem, sumOf, type MyPayslip, type PayBody, type Pa
 export * from './payslip'
 export interface HrDoc { id: string; company: string; profile_id: string | null; person: string; kind: string; title: string; starts_on: string | null; ends_on: string | null; note: string; file_path: string; file_name: string; file_size: number; mime: string; created_at: string }
 export type HrDocInput = Pick<HrDoc, 'company' | 'profile_id' | 'person' | 'kind' | 'title' | 'starts_on' | 'ends_on' | 'note'>
+/** 대표 개인 드라이브 백업 상태 (함수 hr-backup · 열쇠는 돌려주지 않음) */
+export interface HrBackup { client_id: string | null; account: string | null; connected_at: string | null; ran_at: string | null; last_error: string | null; folders: { name: string; url: string }[]; done: number; left: number; failed: number }
+export type HrBackupAsk = { action: 'status' | 'run' } | { action: 'setup'; client_id: string; client_secret: string } | { action: 'connect'; code: string }
 export interface HrDeskApi {
+  backup(ask: HrBackupAsk): Promise<HrBackup>
   docs(): Promise<HrDoc[]>; addDoc(file: File, v: HrDocInput): Promise<void>; dropDoc(d: HrDoc): Promise<void>; docUrl(d: HrDoc, download?: boolean): Promise<string>
   slips(): Promise<Payslip[]>; saveSlip(id: string | null, v: PayBody & { profile_id: string }): Promise<string>
   /** seen = 화면에서 본 판의 updated_at. false = 잠긴 계정이라 알림은 가지 않음 */
@@ -22,6 +26,12 @@ export function createHrDeskApi(sb: SupabaseClient): HrDeskApi {
   const ok = <T,>(r: { data: T; error: { message: string } | null }) => { if (r.error) throw new ApiError(r.error.message); return r.data }
   const box = () => sb.storage.from('hr-files'), rpc = async <T,>(fn: string, args: Record<string, unknown> = {}) => ok(await sb.rpc(fn, args)) as T
   return {
+    async backup(body) {
+      const { data, error } = await sb.functions.invoke('hr-backup', { body })
+      if (!error) return data as HrBackup
+      const said = await ((error as { context?: Response }).context?.json() as Promise<{ error?: string }> | undefined)?.catch(() => null)
+      throw new ApiError(said?.error ?? '백업 상태를 확인하지 못했습니다.')
+    },
     docs: async () => (ok(await sb.from('hr_docs').select('*').order('created_at', { ascending: false })) ?? []) as HrDoc[],
     async addDoc(file, v) {
       if (file.size > 50 * 1024 * 1024) throw new ApiError('파일 하나는 50MB 까지 올릴 수 있습니다.')
@@ -47,6 +57,7 @@ const mem = { docs: [] as HrDoc[], slips: [] as (Payslip & { sent: MyPayslip | n
 export function createDemoHrDeskApi(me: () => string, nameOf: (id: string) => string): HrDeskApi {
   const at = () => new Date().toISOString(), id = () => crypto.randomUUID(), copy = <T,>(v: T): T => structuredClone(v), slip = (i: string) => { const s = mem.slips.find(x => x.id === i); if (!s) throw new ApiError('없는 명세서입니다.'); return s }
   return {
+    async backup(a) { if (a.action === 'setup') throw new ApiError('체험 모드에서는 연결할 수 없습니다.'); return { client_id: null, account: null, connected_at: null, ran_at: null, last_error: null, folders: [], done: 0, left: mem.docs.length + mem.slips.filter(s => s.sent).length + mem.trainings.length, failed: 0 } },
     docs: async () => copy(mem.docs), async addDoc(f, v) { mem.docs.unshift({ ...v, title: v.title || f.name, id: id(), file_path: f.name, file_name: f.name, file_size: f.size, mime: f.type, created_at: at() }) },
     async dropDoc(d) { mem.docs = mem.docs.filter(x => x.id !== d.id) }, docUrl: async () => { throw new ApiError('체험 모드에서는 파일을 열 수 없습니다.') },
     slips: async () => copy(mem.slips),
