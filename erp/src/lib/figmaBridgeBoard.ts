@@ -63,6 +63,8 @@ export class BridgeSession {
   private beat: ReturnType<typeof setInterval>
   private closed = false
   private sure = false
+  /** 플러그인이 나갔다고 들었고 아직 돌아오지 않음 — 이동안은 보내지 않고, 살피기(FigmaWatch)가 대신함 */
+  private lost = false
   private undo: { was: LEl[]; now: Map<string, number> } | null = null
   constructor(host: BridgeHost, open: (on: (from: string, msg: { t: string }) => void) => BridgeRoom) {
     this.host = host
@@ -75,7 +77,7 @@ export class BridgeSession {
     this.status = next
     this.host.changed()
   }
-  private reset() { this.started = false; this.flight = null; this.queue = []; this.base.clear(); this.known.clear(); this.held.clear(); this.bgs.clear(); this.pics.clear(); this.sent.clear(); this.undo = null }
+  private reset() { this.lost = false; this.started = false; this.flight = null; this.queue = []; this.base.clear(); this.known.clear(); this.held.clear(); this.bgs.clear(); this.pics.clear(); this.sent.clear(); this.undo = null }
   private choose(now = Date.now()) {
     for (const [id, p] of this.plugs) if (now - p.at > STALE_MS) this.plugs.delete(id)
     // 피그마를 연 컴퓨터가 둘이면 모든 보드가 같은 하나를 씀 (둘 다 쓰면 새로 그린 것이 두 번 만들어짐)
@@ -84,7 +86,7 @@ export class BridgeSession {
     const p = id ? this.plugs.get(id)! : null
     const lead = p?.lead === this.host.me
     if (lead !== this.status.lead) this.reset()
-    this.set({ live: !!p, lead, who: p?.name ?? '', old: !!p && p.v < PLUGIN_V, ...(p ? {} : { waiting: 0, only: 0 }), ...(lead === this.status.lead ? {} : { note: '' }) })
+    this.set({ live: !!p && !this.lost, lead, who: p?.name ?? '', old: !!p && p.v < PLUGIN_V, ...(p ? {} : { waiting: 0, only: 0 }), ...(lead === this.status.lead ? {} : { note: '' }) })
     if (lead && !this.started) this.want()
   }
   private want() {
@@ -97,6 +99,8 @@ export class BridgeSession {
       const fresh = !this.plugs.has(from)
       this.plugs.set(from, { at: Date.now(), name: String(m.name ?? '').slice(0, 40), lead: typeof m.lead === 'string' ? m.lead : null, v: Number(m.v) || 1 })
       this.room.send(from, { t: 'here', focus: this.host.focus() } satisfies FromBoard)
+      // 잠깐 끊겼다가 돌아옴 — 쥐고 있던 것은 그대로 두고, 그사이 피그마가 바뀐 것을 통째로 다시 받음
+      if (from === this.active && this.lost) { this.lost = false; this.choose(); if (this.status.lead && this.started) this.want(); this.touched(); return }
       // 첫 모습을 부른 뒤 아직 못 받았으면 다음 인사 때 다시 부름
       if (fresh || !this.started || m.lead !== (this.status.lead ? this.host.me : null)) this.choose()
       return
@@ -106,6 +110,8 @@ export class BridgeSession {
       const p = this.plugs.get(from)
       if (!p) return
       p.at = Math.min(p.at, Date.now() - STALE_MS + GONE_MS)
+      // 화면에는 바로 알리고(그래야 살피기가 바로 이어받음), 이어 두던 것을 버리는 것은 잠깐 기다린 뒤에
+      if (from === this.active) { this.lost = true; this.set({ live: false }) }
       if (this.late) clearTimeout(this.late)
       this.late = setTimeout(() => { this.late = null; if (!this.closed) this.choose() }, GONE_MS + 100)
       return
@@ -125,7 +131,7 @@ export class BridgeSession {
     if (this.closed) return
     this.choose()
     const f = this.flight
-    if (f && Date.now() - f.at > ACK_MS) {
+    if (f && !this.lost && Date.now() - f.at > ACK_MS) {
       if (f.tries >= 3) { for (const [id, k] of f.keys) this.held.set(id, k); this.flight = null; this.host.say('피그마가 답하지 않아 고친 것을 보내지 못했습니다. 피그마의 플러그인 창을 확인해 주세요.') }
       else { f.tries++; f.at = this.post(f.b, f.ops) }
     }
@@ -237,7 +243,7 @@ export class BridgeSession {
     return Date.now() + size / 50
   }
   private send() {
-    if (!this.started || this.flight || !this.host.link()) return
+    if (!this.started || this.lost || this.flight || !this.host.link()) return
     const e = this.edits()
     this.set({ waiting: e.waiting.length, only: e.only.length })
     if (!e.ops.length) return

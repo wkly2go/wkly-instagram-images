@@ -67,6 +67,10 @@ export function fakeFigma(page: Fake, key = 'rtWIhgScUBgrE114JCTlVd') {
     createText() { return add(new Fake('TEXT', { fill: '#000000' })) }, createRectangle() { return add(new Fake('RECTANGLE', { width: 100, height: 100 })) },
     createEllipse() { return add(new Fake('ELLIPSE', { width: 100, height: 100 })) }, createVector() { return add(new Fake('VECTOR')) }, createLine() { return add(new Fake('LINE', { width: 100 })) },
     async saveVersionHistoryAsync(t: string) { this.log.push(t) }, commitUndo() {},
+    /** 넣은 사진들 (번호 → 내용) */
+    images: new Map<string, Uint8Array>(),
+    createImage(b: Uint8Array) { if (!(b instanceof Uint8Array) || !b.length) throw new Error('Image is not valid'); const hash = `img${this.images.size + 1}`; this.images.set(hash, b); return { hash } },
+    base64Decode(s: string) { return Uint8Array.from(atob(s), c => c.charCodeAt(0)) },
     base64Encode(b: Uint8Array) { return btoa(String.fromCharCode(...b)) },
     poke(node: Fake, properties: string[], type = 'PROPERTY_CHANGE') { for (const f of page.hear) f({ nodeChanges: [{ type, id: node.id, node, properties }] }) },
   }

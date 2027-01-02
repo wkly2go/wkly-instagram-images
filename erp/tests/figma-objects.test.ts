@@ -1,7 +1,7 @@
 // 피그마 → 위클리 보드: 객체마다 맞추기 · 차이 보기 · 덮기 · 되돌리기 (2027-01-02)
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyDiff, diffLink, undoDiff } from '../src/lib/figmaDiff.ts'
+import { applyDiff, compareNote, diffLink, stillSame, undoDiff } from '../src/lib/figmaDiff.ts'
 import { importGroups } from '../src/lib/figmaImport.ts'
 import { figmaToSkeleton, type FlatEl } from '../src/lib/figmaToBoard.ts'
 import { followMovedFrames, keptSigs, linkPrefix, planSync, stampIncoming, type FigmaLink, type LEl } from '../src/lib/figmaLink.ts'
@@ -121,4 +121,28 @@ test('불러오기 창: 연결된 파일이 먼저 골라지고, 새로 가져�
   assert.deepEqual(g.groups.map(v => v.options.map(o => o.id)), [['연결 파일', 'link:K9'], ['다른 파일'], ['남의 파일']])
   assert.equal(importGroups(files, [], 'P1', () => '').first, '다른 파일')
   assert.equal(importGroups(files, [], null, () => '').first, null, '공통 보드에서는 다른 프로젝트 파일을 저절로 고르지 않음')
+})
+
+test('오래 열어 둔 비교 창: 본 것과 그대로인 것만 바꾸고 · 달라진 것은 까닭과 함께 다시 고르게', () => {
+  let b = edit(first(), '1:2', { text: '보드 글' }); b = edit(b, '1:3', { backgroundColor: '#000000' }); b = edit(b, '1:4', { isDeleted: true })
+  const seen = diffLink(b, inc(base, b), S), picked = new Set(seen.map(i => i.id))
+  // 고르는 사이: 피그마의 글이 또 바뀌고, 노랑은 피그마도 검정이 됨
+  const later = base.map(e => (e.id === '1:2' ? { ...e, text: '피그마가 또 바꿈' } : e.id === '1:3' ? { ...e, fill: '#000000' } : e))
+  const f = inc(later, b), now = diffLink(b, f, S), use = stillSame(seen, now, picked)
+  assert.deepEqual([...use], [id('1:4')])
+  const a = applyDiff(b, f, S, now, use); assert.equal(a.done, 1)
+  assert.equal(get(a.elements, '1:4').isDeleted, false); assert.equal(get(a.elements, '1:2').text, '보드 글')
+  const t = compareNote(picked, use, now, a.done)
+  assert.deepEqual([...t.again], [id('1:2')]); assert.equal(t.gone, 1)
+  assert.match(t.note, /다시 읽었습니다.*1개를 피그마 내용으로 바꿨습니다.*1개는 본 것과 달라져/)
+  assert.equal(compareNote(picked, picked, seen, 3).note, '3개를 피그마 내용으로 바꿨습니다.')
+})
+test('모서리 표시가 없는 예전 요소: 고친 것으로 보지 않음 · 각진 것을 몰래 둥글게 바꾸지도 않음', () => {
+  const round = base.map(e => (e.id === '1:3' ? { ...e, radius: 20 } : e)) as FlatEl[]
+  const old = (roundness: unknown) => sync([], round).elements.map(e => { if (e.id !== id('1:3')) return e; const c = { ...(e.customData as Record<string, unknown>) }; delete c.fgr; return { ...e, roundness, customData: c } as LEl })
+  const square = old(null), r = sync(square, round)
+  assert.equal((get(r.elements, '1:3') as any).roundness, null); assert.deepEqual(diffLink(square, inc(round, square), S), [])
+  // 표시가 있는 요소는 0 도 사람이 고친 값
+  const zero = edit(sync([], round).elements, '1:3', { roundness: null } as never)
+  assert.equal((get(sync(zero, round).elements, '1:3') as any).roundness, null); assert.equal(diffLink(zero, inc(round, zero), S).length, 1)
 })

@@ -57,6 +57,20 @@ export function stillSame(seen: readonly DiffItem[], now: readonly DiffItem[], p
   const look = (i: DiffItem) => JSON.stringify([i.how, i.version, i.rows]), at = new Map(now.map(i => [i.id, look(i)]))
   return new Set(seen.filter(i => picked.has(i.id) && at.get(i.id) === look(i)).map(i => i.id))
 }
+/** 고른 것을 넣은 뒤 창에 이어서 보일 것 · again = 고르는 사이 내용이 달라져 바꾸지 않은 것 */
+export interface CompareNext { items: DiffItem[]; keep: ReadonlySet<string>; again: ReadonlySet<string>; note: string }
+/** 무엇을 바꿨고 무엇을 왜 두었는지 한 글로 (picked = 고른 것 · use = 그중 지금도 본 그대로인 것 · now = 다시 읽은 차이 · done = 바꾼 수) */
+export function compareNote(picked: ReadonlySet<string>, use: ReadonlySet<string>, now: readonly DiffItem[], done: number): { note: string; again: Set<string>; gone: number } {
+  const left = new Set(now.map(i => i.id)), again = new Set([...picked].filter(id => !use.has(id) && left.has(id)))
+  const gone = picked.size - use.size - again.size, skipped = use.size - done
+  return { again, gone, note: [
+    again.size || gone ? '고르시는 사이 내용이 바뀌어 피그마를 다시 읽었습니다.' : '',
+    done ? `${done}개를 피그마 내용으로 바꿨습니다.` : '아직 바꾼 것은 없습니다.',
+    again.size ? `${again.size}개는 본 것과 달라져 그대로 두었습니다. 다시 보고 골라 주세요.` : '',
+    gone ? `${gone}개는 이제 피그마와 다르지 않습니다.` : '',
+    skipped ? `그사이 보드에서 또 고친 ${skipped}개는 그대로 두었습니다.` : '',
+  ].filter(Boolean).join(' ') }
+}
 export interface Applied { elements: LEl[]; done: number; /** 본 뒤에 보드에서 바뀌어 덮지 않은 것 */ skipped: number; undo: Undo }
 export interface Undo { was: LEl[]; /** 덮은 직후의 판 */ now: Map<string, number> }
 /** 고른 것만 피그마 내용으로 */

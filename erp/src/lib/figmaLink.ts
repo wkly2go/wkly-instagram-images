@@ -1,6 +1,6 @@
 // 화이트보드 ↔ 피그마 페이지 연결 (2026-12-19 대표 '피그마 페이지 바로 연결할 수 있도록 만들고 연동 되도록')
 //  - 보드에 피그마 파일의 한 페이지(또는 고른 프레임)를 이어 두고, 피그마가 바뀌면 보드의 그 요소들을 다시 맞춘다.
-//  - 방향은 피그마 → 보드 하나뿐(피그마 열쇠가 읽기 전용이고 피그마 공개 API 에 쓰기가 없음). 피그마 원본은 바뀌지 않는다.
+//  - 여기의 방향은 피그마 → 보드(피그마 열쇠가 읽기 전용이고 피그마 공개 API 에 쓰기가 없음). 피그마 원본을 고치는 것은 양방향을 켠 연결의 플러그인뿐(figmaBridge.ts).
 //  - 보드에서 사람이 고친 요소는 그대로 둔다(지문 비교) · 보드에 새로 얹은 요소는 건드리지 않는다.
 //  - 순수 규칙만 (시험 tests/figma-link.test.ts) — 받아 오기 · 그리기는 편집기가 함.
 
@@ -30,7 +30,7 @@ export interface FigmaLink {
   /** 여러 화면이 같은 변경을 동시에 받아 오지 않게: 지금 맞추고 있는 화면 */
   claim?: { by: string; at: string } | null
   /** 양방향 연결(피그마 플러그인)의 짝 번호 — 이 번호를 아는 플러그인만 이 연결과 주고받음 (lib/figmaBridge.ts · 2027-01-02) */
-  bridge?: { code: string; at: string } | null
+  bridge?: { code: string; at: string; /** 꺼 둠 — 다시 켜면 같은 번호를 씀 */ off?: boolean } | null
 }
 
 export interface LinkFrame { id: string; name: string; type: string; page: string; w: number; h: number }
@@ -330,7 +330,9 @@ export function planSync<T extends LEl>(current: readonly T[], incoming: readonl
       // 가로 기준 자리 표시가 없는 예전 글: 내용은 그대로 두고 표시만 붙임
       if (e.type === 'text' && typeof e.customData?.fga !== 'number' && typeof fresh.customData?.fga === 'number') out.push({ ...fresh, version: e.version + 1, versionNonce: nonce(), updated: now })
       // 모서리 표시가 없는 예전 사각형: 보드에서 값을 정한 적이 있으면 그것을 두고(고친 것으로 봄), 아니면 피그마의 모서리로
+      //  피그마는 둥근데 보드는 각진 것은 누가 바꿨는지 알 수 없음(사람이 0 으로 · 그 뒤 피그마에서 둥글게) → 모르는 채로 두고 아무것도 바꾸지 않음. 피그마에서 그 요소가 바뀔 때 함께 맞춰짐
       else if (typeof fresh.customData?.fgr === 'number' && typeof e.customData?.fgr !== 'number') {
+        if (!e.roundness && fresh.customData.fgr > 0) { out.push(e); stats.same++; continue }
         const own = typeof (e.roundness as { value?: number } | null | undefined)?.value === 'number' && radiusOf(e) !== fresh.customData.fgr
         out.push({ ...e, ...(own ? {} : { roundness: fresh.roundness }), customData: { ...(e.customData ?? {}), fgr: fresh.customData.fgr }, version: e.version + 1, versionNonce: nonce(), updated: now })
       }

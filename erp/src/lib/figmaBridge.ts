@@ -2,7 +2,7 @@
 //  - 피그마 공개 API 는 디자인을 고치지 못하고 편집 알림도 늦음 → 피그마 안에서 도는 회사 플러그인(erp/figma-plugin)이 보드와 직접 주고받음.
 //  - 주고받는 곳 = Supabase 방송 방(저장 없음). 방 이름은 연결마다 만드는 짝 번호(64자)라 번호를 모르면 못 들어옴.
 //  - 이 파일은 규칙만: 짝 번호 · 나눠 보내기 · 보드에서 고친 것 → 피그마에 시킬 일(ops). 보드 쪽 진행은 figmaBridgeBoard.ts, 피그마 쪽은 figma-plugin/. 시험 tests/figma-bridge.test.ts
-import { anchorMoved, besideMoved, fingerprint, linkId, linkPrefix, radiusOf, roundMoved, safeNode, textAnchor, type LEl } from './figmaLink.ts'
+import { anchorMoved, besideMoved, fingerprint, linkId, linkPrefix, radiusOf, roundMoved, safeNode, textAnchor, type FigmaLink, type LEl } from './figmaLink.ts'
 import type { FlatEl } from './figmaToBoard.ts'
 
 // ── 짝 번호 ──
@@ -11,6 +11,12 @@ export const bridgeTopic = (code: string | null | undefined) => (code && CODE_RE
 export function newBridgeCode(): string { return [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join('') }
 /** 플러그인에 붙여 넣는 글: 어느 파일의 짝인지와 번호 */
 export const pairText = (key: string, code: string) => `WKLY-${key}-${code}`
+/** 양방향을 켜고 끔: 끄면 번호를 남긴 채 쉬고(off), 켜면 그 번호를 다시 씀 · 번호를 새로 만드는 것은 fresh 일 때만 */
+export function turnBridge<T extends Pick<FigmaLink, 'bridge'>>(l: T, on: boolean, fresh = false, now = new Date().toISOString()): T {
+  const code = l.bridge?.code
+  if (!on) return code ? { ...l, bridge: { code, at: l.bridge!.at, off: true } } : l
+  return { ...l, bridge: { code: fresh || !code ? newBridgeCode() : code, at: now } }
+}
 export function readPair(text: string): { key: string; code: string } | null {
   const m = text.trim().match(/^WKLY-([0-9A-Za-z]{10,80})-([0-9a-f]{64})$/)
   return m ? { key: m[1], code: m[2] } : null

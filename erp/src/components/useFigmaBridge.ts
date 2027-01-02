@@ -1,7 +1,7 @@
 // 위클리 보드 편집기 ↔ 피그마 플러그인 양방향 연결을 켜고 끄는 곳 (진행은 lib/figmaBridgeBoard.ts · 2027-01-02)
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BridgeSession, type BridgeHost, type BridgeStatus, type OpenBridge } from '../lib/figmaBridgeBoard'
-import { newBridgeCode } from '../lib/figmaBridge'
+import { turnBridge } from '../lib/figmaBridge'
 import type { FigmaLink, LEl } from '../lib/figmaLink'
 
 /** 주고받은 시각은 이 간격으로만 저장함 (고칠 때마다 저장하지 않게 · 처음 것은 바로, 잇따른 것은 모아서 마지막 시각) */
@@ -9,11 +9,13 @@ const STAMP_MS = 15_000
 /** 지금 손으로 하고 있는 일이 없음 */
 export interface BridgeApp { selectedElementIds?: Record<string, boolean>; selectedElementsAreBeingDragged?: boolean; isResizing?: boolean; isRotating?: boolean; editingTextElement?: unknown; newElement?: unknown; resizingElement?: unknown }
 const idle = (a: BridgeApp | undefined) => !a || !(a.selectedElementsAreBeingDragged || a.isResizing || a.isRotating || a.editingTextElement || a.newElement || a.resizingElement)
-export interface BridgeBoard { elements(): readonly LEl[]; app(): BridgeApp | undefined; hasFile(id: string): boolean; addFiles: BridgeHost['addFiles']; convert: BridgeHost['convert']; apply: BridgeHost['apply'] }
+export interface BridgeBoard { elements(): readonly LEl[]; app(): BridgeApp | undefined; hasFile(id: string): boolean; addFiles: BridgeHost['addFiles']; convert: BridgeHost['convert']; apply: BridgeHost['apply']; picture: NonNullable<BridgeHost['picture']> }
 
 export function useFigmaBridge(o: {
   on: boolean; open: (() => Promise<OpenBridge>) | undefined; links: FigmaLink[]; board: BridgeBoard; ready: () => Promise<unknown>
   save: (change: (l: FigmaLink[]) => FigmaLink[]) => void; say: (t: string) => void
+  /** 이어져 있던 플러그인이 나감 (그때부터는 살피기가 이어받음) */
+  lost: (stamp: string) => void
 }) {
   const [status, setStatus] = useState<Record<string, BridgeStatus>>({})
   const cur = useRef(o)
@@ -30,7 +32,7 @@ export function useFigmaBridge(o: {
     put(at)
   }, [])
   const last = useRef<{ els: unknown; free: boolean }>({ els: null, free: true })
-  const pairs = o.on && o.open ? o.links.filter(l => l.bridge).map(l => `${l.stamp} ${l.bridge!.code}`).join('\n') : ''
+  const pairs = o.on && o.open ? o.links.filter(l => l.bridge && !l.bridge.off).map(l => `${l.stamp} ${l.bridge!.code}`).join('\n') : ''
   useEffect(() => {
     let alive = true
     const want = new Map(pairs.split('\n').filter(Boolean).map(p => p.split(' ') as [string, string]))
@@ -44,12 +46,19 @@ export function useFigmaBridge(o: {
         const host: BridgeHost = {
           me, link: () => cur.current.links.find(l => l.stamp === stamp),
           elements: () => cur.current.board.elements(), hasFile: f => cur.current.board.hasFile(f), addFiles: f => cur.current.board.addFiles(f),
-          convert: (s, b) => cur.current.board.convert(s, b), apply: e => cur.current.board.apply(e), free: () => idle(cur.current.board.app()),
+          convert: (s, b) => cur.current.board.convert(s, b), apply: e => cur.current.board.apply(e), picture: e => cur.current.board.picture(e), free: () => idle(cur.current.board.app()),
           frames: nodes => cur.current.save(ls => ls.map(l => (l.stamp === stamp ? { ...l, nodes } : l))),
           say: t => cur.current.say(t), focus: () => document.hasFocus(),
           applied: () => applied(stamp),
-          changed: () => { const s = sessions.current.get(stamp)?.s; if (s) setStatus(p => ({ ...p, [stamp]: s.status })) },
+          changed: () => {
+            const s = sessions.current.get(stamp)?.s
+            if (!s) return
+            setStatus(p => ({ ...p, [stamp]: s.status }))
+            if (was && !s.status.live) cur.current.lost(stamp)
+            was = s.status.live
+          },
         }
+        let was = false
         sessions.current.set(stamp, { code, s: new BridgeSession(host, on => open(code, me, on)) })
       }
     }, () => cur.current.say('양방향 연결을 켜지 못했습니다. 화면을 새로고침해 주세요.'))
@@ -67,10 +76,13 @@ export function useFigmaBridge(o: {
   const live = useCallback((stamp: string) => !!sessions.current.get(stamp)?.s.status.live, [])
   const session = useCallback((stamp: string) => sessions.current.get(stamp)?.s, [])
   const act = useCallback((stamp: string, what: 'push' | 'pull' | 'again') => sessions.current.get(stamp)?.s[what](), [])
-  const turn = useCallback((stamp: string, on: boolean) => {
+  /** 켜고 끄기 — 껐다 켜도 번호는 그대로(피그마에 넣어 둔 번호를 다시 쓸 수 있게), fresh 일 때만 새 번호 */
+  const turn = useCallback((stamp: string, on: boolean, fresh = false) => {
     // 먼저 통로를 닫음 — 연결을 끊으며 지우는 것이 피그마로 가지 않게
+    const gone = !on && !!sessions.current.get(stamp)?.s.status.live
     if (!on) { const v = sessions.current.get(stamp); if (v) { v.s.close(); sessions.current.delete(stamp); setStatus(p => { const q = { ...p }; delete q[stamp]; return q }) } }
-    cur.current.save(ls => ls.map(l => { if (l.stamp !== stamp) return l; const { bridge: _, ...rest } = l; return on ? { ...rest, bridge: { code: newBridgeCode(), at: new Date().toISOString() } } : rest }))
+    cur.current.save(ls => ls.map(l => (l.stamp === stamp ? turnBridge(l, on, fresh) : l)))
+    if (gone) cur.current.lost(stamp)
   }, [])
   return { status, notice, live, act, turn, session }
 }
