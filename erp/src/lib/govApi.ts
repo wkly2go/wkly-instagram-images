@@ -14,10 +14,24 @@ const COLS = 'id,source,title,org,supervising,category,region,target,target_deta
 export function createSupabaseGovApi(sb: SupabaseClient): GovApi {
   return {
     async listGovPrograms() {
-      const r = await sb.from('gov_programs').select(COLS).order('apply_end', { ascending: true, nullsFirst: false }).limit(1000)
-      if (r.error && ['42P01', 'PGRST205'].includes(r.error.code ?? '')) return []
+      // 모집 중인 것을 빠짐없이 먼저, 마감된 것은 최근 1,000건만 (2027-01-02: 마감 빠른 순 1,000건만 받아 지난 공고가 자리를 다 차지하고 모집 중이 한 건도 안 보이던 것)
+      const out: GovProgram[] = [], size = 1000
+      for (let from = 0; ; from += size) {
+        const r = await sb.from('gov_programs').select(COLS).neq('status', '마감').order('apply_end', { ascending: true, nullsFirst: false }).order('id').range(from, from + size - 1)
+        if (r.error && ['42P01', 'PGRST205'].includes(r.error.code ?? '')) return []
+        fail(r.error)
+        const rows = (r.data ?? []) as unknown as GovProgram[]
+        out.push(...rows)
+        if (rows.length < size) break
+      }
+      const old = await sb.from('gov_programs').select(COLS).eq('status', '마감').order('apply_end', { ascending: false, nullsFirst: false }).order('id').limit(size)
+      fail(old.error)
+      return [...out, ...(old.data ?? []) as unknown as GovProgram[]]
+    },
+    async listGovPlan() {
+      const r = await sb.from('gov_programs').select('id,title,org,apply_end,status,fit,fits,owner_id').or('status.in.("검토 중","신청 준비","제출"),and(status.eq.신규,fit.eq.높음)').order('apply_end').order('id').limit(1000)
       fail(r.error)
-      return (r.data ?? []) as unknown as GovProgram[]
+      return (r.data ?? []) as unknown as Awaited<ReturnType<GovApi['listGovPlan']>>
     },
     async listGovCompanies() {
       const r = await sb.from('gov_companies').select('key,name,short,founded,region,industries,certifications,cert_notes,include_keywords,exclude_keywords,sort').order('sort')
@@ -98,6 +112,7 @@ export function createDemoGovApi(): GovApi {
   const none = async () => { throw new ApiError('체험 모드에서는 정부지원사업을 고칠 수 없습니다.') }
   const dev = import.meta.env?.DEV
   return {
+    async listGovPlan() { return dev ? (await import('../dev/govSample')).SAMPLE_PROGRAMS : [] },
     async listGovPrograms() { return dev ? (await import('../dev/govSample')).SAMPLE_PROGRAMS : [] },
     async listGovCompanies() { return dev ? (await import('../dev/govSample')).SAMPLE_COMPANIES : [] },
     async listGovDocs() { return dev ? (await import('../dev/govSample')).SAMPLE_DOCS : [] },

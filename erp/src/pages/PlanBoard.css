@@ -1,0 +1,100 @@
+/* 경영 계획 (2027-01-02) — 색은 토큰만, 먹색은 막대에만, 빨강은 지난 것에만 */
+.plan { container-type: inline-size; container-name: plan; display: flex; flex-direction: column; gap: 12px; }
+.plan-head { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+.plan-head h1 { margin: 0; font-size: var(--fs-title); font-weight: 700; color: var(--tx-title); white-space: nowrap; }
+.plan-head p, .plan-note, .plan em { margin: 0; font-style: normal; font-size: var(--fs-body); color: var(--tx-sub); }
+.plan-pick { display: flex; gap: 4px; }
+.plan-pick .chip { white-space: nowrap; }
+.plan-warn { margin: 0; padding: 8px 12px; border: 1px solid var(--red); border-radius: 8px; font-size: var(--fs-body); color: var(--tx-body); }
+.plan .late:is(#_, *) { color: var(--red); }
+
+.plan-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.plan-kpis.six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.plan-kpi { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--fx-stroke); border-radius: 10px; background: var(--nm-face); color: var(--tx-sub); font-size: var(--fs-body); text-decoration: none; min-width: 0; }
+.plan-kpi:hover { border-color: var(--fx-stroke-strong); }
+.plan-kpi b { font-size: var(--t-num, 24px); line-height: 1.25; font-weight: 600; color: var(--tx-title); font-variant-numeric: tabular-nums; }
+.plan-kpi b.off { font-size: var(--fs-sub); line-height: 30px; }
+.plan-kpi.bad b { color: var(--red); }
+
+.plan-move { display: flex; align-items: center; gap: 8px; }
+.plan-move h2 { margin: 0; font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
+.plan-card { border: 1px solid var(--fx-stroke); border-radius: 10px; background: var(--nm-face); padding: 12px; min-width: 0; }
+.plan-note { padding-top: 8px; }
+.plan-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.plan-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+.app-page.app-page .plan .plan-card > .section-h:is(#_, *) { margin: 0 0 4px; padding-top: 0; }
+.plan-sum { display: none; flex-direction: column; gap: 2px; padding: 0 2px; font-size: var(--fs-body); color: var(--tx-body); white-space: nowrap; }
+.plan-t { width: 100%; border-collapse: collapse; font-size: var(--fs-body); color: var(--tx-body); }
+.plan-t :is(th, td) { padding: 8px 6px; border-bottom: 1px solid var(--v8-line); text-align: left; }
+.plan-t thead th { background: var(--v8-bg); font-weight: 400; color: var(--tx-sub); white-space: nowrap; }
+.plan-t tbody th { font-weight: 600; color: var(--tx-title); }
+.plan-t tbody tr:last-child > * { border-bottom: 0; }
+.plan table a { color: var(--tx-title); font-weight: 600; text-decoration: none; }
+.plan table a:hover { text-decoration: underline; }
+.plan td em { display: block; }
+.plan-year { table-layout: fixed; }
+.plan-year th:first-child { width: 128px; text-align: left; white-space: nowrap; }
+.plan-year :is(td, thead th:not(:first-child)) { text-align: center; padding-left: 2px; padding-right: 2px; font-variant-numeric: tabular-nums; }
+.plan-year thead button { width: 100%; min-height: 28px; padding: 0; border: 0; background: none; font: inherit; color: inherit; white-space: nowrap; cursor: pointer; }
+.plan-year-m { display: none; table-layout: fixed; }
+.plan-year-m :is(th, td):not(:first-child) { text-align: center; font-variant-numeric: tabular-nums; }
+.plan-year-m button { width: 100%; min-height: 36px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; text-decoration: underline; text-underline-offset: 4px; }
+.plan-year-m td, .plan-year-m tbody th { padding-top: 0; padding-bottom: 0; }
+.plan-year-m .none { color: var(--tx-sub); }
+.plan-year-m tr.now > * { background: var(--v8-bg); }
+.plan-year th.now button { font-weight: 700; color: var(--tx-title); text-decoration: underline; text-underline-offset: 4px; }
+.plan-year .none { color: var(--tx-sub); }
+
+.plan-bars { display: flex; flex-direction: column; }
+.plan-bar-row { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr) 84px; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--v8-line); color: var(--tx-body); font-size: var(--fs-body); text-decoration: none; }
+.plan-bar-row.axis { border: 0; padding: 4px 0 0; color: var(--tx-sub); }
+.plan-bar-row .nm b { display: block; font-weight: 600; color: var(--tx-title); }
+.plan-bar-row .nm em { display: block; }
+.plan-bar-row .track { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: center; }
+.plan-bar-row .track > i { height: 10px; border-radius: 3px; background: var(--v9-ink); }
+.plan-bar-row .track > i.open { background: none; border: 1px dashed var(--fx-stroke-strong); }
+.plan-bar-row .track > i.late { background: var(--red); }
+.plan-bar-row .track > em { grid-column: 1 / -1; }
+.plan-bar-row .track small { text-align: center; font-size: var(--fs-body); }
+.plan-bar-row .end { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.plan-cal-h, .plan-cal-b { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.plan-cal-h span { padding: 0 6px 6px; font-size: var(--fs-body); color: var(--tx-sub); }
+.plan-day { min-height: 104px; padding: 4px; border: 1px solid var(--v8-line); border-radius: 6px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.plan-day.out { border-color: transparent; }
+.plan-day.rest { background: var(--v8-bg); }
+.plan-day.today, .plan-day.on { border-color: var(--v9-ink); }
+.plan-day .d { display: flex; justify-content: space-between; min-height: 24px; align-items: center; padding: 0 2px; border: 0; background: none; font: inherit; font-size: var(--fs-body); color: var(--tx-sub); cursor: pointer; }
+.plan-day.today .d { font-weight: 700; color: var(--tx-title); }
+.plan-ev { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding: 1px 5px; border-radius: 4px; background: var(--v8-bg); font-size: var(--fs-body); line-height: 1.35; color: var(--tx-body); text-decoration: none; flex: none; }
+.plan-day.rest .plan-ev { background: var(--nm-face); }
+.plan-ev:is(.k-end, .k-tax, .k-gov) { font-weight: 600; color: var(--tx-title); }
+.plan-ev.done, .plan tr.done :is(a, td) { color: var(--tx-sub); font-weight: 400; }
+.plan-list :is(th, td):is(:first-child, :last-child), .plan-prog :is(th, td):not(:first-child) { white-space: nowrap; }
+.plan-list :is(th, td):first-child { width: 84px; } .plan-list :is(th, td):last-child { width: 84px; } .plan-list .opt { width: 72px; white-space: nowrap; }
+.plan-list td, .plan-prog td { vertical-align: top; }
+.plan-prog :is(th, td):nth-child(2) { width: 76px; } .plan-prog :is(th, td):last-child { width: 112px; }
+.plan-prog .meter { display: block; height: 6px; margin-top: 5px; border-radius: 3px; background: var(--v8-line); overflow: hidden; }
+.plan-prog .meter i { display: block; height: 100%; background: var(--v9-ink); }
+.plan-checks { list-style: none; margin: 0; padding: 0; }
+.plan-checks a { display: flex; justify-content: space-between; gap: 12px; padding: 9px 2px; border-bottom: 1px solid var(--v8-line); font-size: var(--fs-body); color: var(--tx-body); text-decoration: none; }
+.plan-checks li:last-child a { border-bottom: 0; }
+.plan-checks b { white-space: nowrap; }
+
+@container plan (max-width: 900px) {
+  .plan-day .plan-ev { display: none; } .plan-sum { display: flex; } .plan-day { min-height: 84px; } .plan-day .d em { display: none; }
+  .plan-kpis.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .plan-two { grid-template-columns: minmax(0, 1fr); }
+  .plan-bar-row { grid-template-columns: minmax(0, 200px) minmax(0, 1fr) 84px; }
+}
+@container plan (max-width: 620px) {
+  .plan-kpis, .plan-kpis.six { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .plan-t a { display: flex; align-items: center; min-height: 36px; }
+  .plan-cal, .plan-list .opt { display: none; }
+  .plan-list :is(th, td):first-child { width: 68px; } .plan-list :is(th, td):last-child { width: 60px; }
+  .plan-year { display: none; } .plan-year-m { display: table; }
+  .plan-bar-row { grid-template-columns: minmax(0, 1fr) 84px; gap: 4px 10px; }
+  .plan-bar-row .track { grid-row: 2; grid-column: 1 / -1; }
+  .plan-bar-row.axis .nm, .plan-bar-row.axis .end { display: none; }
+}
