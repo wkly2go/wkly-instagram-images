@@ -29,12 +29,14 @@ export function AiTalk() {
   const reload = talks.reload
   const ids = talks.data.map(t => t.id).join()
   const marks = useAsync(() => api.aiTalkMarks(ids ? ids.split(',') : []), [api, ids], [] as TalkMark[])
-  // 앞의 조회가 끝난 뒤에 다음 조회를 건다 (느린 회선에서 앞 조회를 버리지 않게). 15초가 지나도 답이 없으면 끊긴 것으로 보고 새로 조회한다
+  // 앞의 조회가 끝난 뒤에 다음 조회를 건다 (느린 회선에서 앞 조회를 버리지 않게). 답이 오래 없으면 끊긴 것으로 보고 새로 조회한다
   const reading = talks.loading
   const [kick, setKick] = useState(0)
   useEffect(() => {
     if (!live) return
-    const t = window.setTimeout(() => { reload(); if (reading) setKick(n => n + 1) }, reading ? 15_000 : 2500)
+    if (!reading && kick) { setKick(0); return }
+    // 답이 없을 때마다 기다리는 시간을 늘린다 (15 · 30 · 60초 — 느린 답을 매번 버리지 않게)
+    const t = window.setTimeout(() => { reload(); if (reading) setKick(n => n + 1) }, reading ? Math.min(60_000, 15_000 * 2 ** kick) : 2500)
     return () => window.clearTimeout(t)
   }, [live, reading, reload, talks.data, kick])
   // 서버가 '이어 가기'로 넘기면 열어 둔 화면이 남은 차례를 잇는다 (예약 · 트리거는 없다). 한 번에 한 번만 부르고, 4초 뒤에도 그대로면 다시 부른다.
@@ -49,10 +51,11 @@ export function AiTalk() {
     next.current = carry
     let ok = true, t = 0
     // 답이 20초 안에 없으면 못 부른 것으로 센다. 목록은 위의 조회가 따로 읽는다 (여기서 다시 읽으면 느린 회선에서 앞 조회를 버림)
-    let late = 0
+    // 부른 뒤 화면이 바뀌어도(넘겨받아 '진행 중'이 됨) 20초 확인은 끝까지 간다 — 답이 영영 안 오면 다음에 다시 부르지 못함
+    let late = 0, gone = false
     void Promise.race([api.nextAiTalk(carry), new Promise<never>((_, no) => { late = window.setTimeout(() => no(new Error('late')), 20_000) })])
-      .catch(() => { ok = false }).finally(() => { window.clearTimeout(late); t = window.setTimeout(() => { next.current = null; if (ok) { setMissed(0); setBeat(n => n + 1) } else setMissed(n => n + 1) }, 4000) })
-    return () => { window.clearTimeout(late); if (t) { window.clearTimeout(t); next.current = null } }
+      .catch(() => { ok = false }).finally(() => { window.clearTimeout(late); if (gone) { next.current = null; setBeat(n => n + 1); return }; t = window.setTimeout(() => { next.current = null; if (ok) { setMissed(0); setBeat(n => n + 1) } else setMissed(n => n + 1) }, 4000) })
+    return () => { gone = true; if (t) { window.clearTimeout(t); next.current = null } }
   }, [carry, api, reload, beat, missed])
   const ended = talks.data.filter(t => t.done_at).length
   const again = gates.reload

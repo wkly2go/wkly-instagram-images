@@ -46,17 +46,25 @@ export const validSeats = (who: readonly Talker[], seats: unknown): seats is Tal
   Array.isArray(seats) && seats.length === ORDER.length && seats.every(p => who.includes(p)) && who.every(p => seats.includes(p))
 
 const one = (s: string) => [...s].length === 1
-const MARK = /[\d\-–+().@]/
-/** 띄어서 숨긴 글을 붙인다: 보이지 않는 글자는 모두 지우고, 빈칸은 한 글자씩 띄운 곳('급 여' · '0 1 0')과 숫자 · 기호 사이에서만 붙인다.
+const HIDDEN = /[\p{Cf}\u034f\u115f\u1160\u3164\uffa0\ufe00-\ufe0f]/gu, SIGNS = /^[-–+().@]+$/, NUM = /^\d+$/
+/** 띄어서 숨긴 글을 읽는 방법들. 보이지 않는 글자는 모두 지우고, 빈칸은 숨길 때 쓰는 자리에서만 붙인다:
+ * 한 글자씩 띄운 곳('급 여' · '0 1 0') · 기호 둘레('abc @ naver . com' · '010 - 1234 - 5678') · 전화번호나 주민번호 꼴의 숫자 묶음 · 낱말 끝 한 글자('매출 액').
  * 낱말 사이의 빈칸까지 붙이면 '고급 여행' · '12월 급증' 같은 평범한 말이 걸린다 */
-export function joined(text: string): string {
-  const parts = text.normalize('NFKC').replace(/[\u200b-\u200f\u2060\ufeff]/gu, '').split(/\s+/u).filter(Boolean)
-  return parts.reduce((out, p, i) => { const a = parts[i - 1]; return out + (i && !((one(a) && one(p)) || (MARK.test(a.at(-1)!) && MARK.test(p[0]))) ? ' ' : '') + p }, '')
+export function readings(text: string): string[] {
+  const clean = text.normalize('NFKC').replace(HIDDEN, ''), parts = clean.split(/\s+/u).filter(Boolean)
+  const by = (glue: (a: string, p: string, i: number) => boolean) => parts.reduce((out, p, i) => out + (i && !glue(parts[i - 1], p, i) ? ' ' : '') + p, '')
+  const single = (a: string, p: string) => one(a) && one(p)
+  const sign = (a: string, p: string) => SIGNS.test(a) || SIGNS.test(p) || /[@\-–]$/.test(a) || /^[@\-–.]/.test(p) || (a.endsWith('.') && /^[a-z0-9]/i.test(p))
+  // 숫자 묶음은 0 으로 시작하는 전화번호 꼴(2 ~ 3 · 3 ~ 4 · 4자리)과 주민번호 꼴(6 · 7자리)만 붙인다. '20 30' 같은 숫자 나열은 그대로
+  const digits = (a: string, p: string, i: number) => NUM.test(a) && NUM.test(p) && ((/^0\d{1,2}$/.test(a) && /^\d{3,4}$/.test(p)) || (/^\d{3,4}$/.test(a) && p.length === 4 && /^0\d{1,2}$/.test(parts[i - 2] ?? '')) || (a.length === 6 && p.length === 7))
+  return [clean, by(single), by((a, p, i) => single(a, p) || sign(a, p) || digits(a, p, i)), by((a, p) => single(a, p) || /^[가-힣]$/u.test(p))]
 }
-/** 사람이 적은 글과 다른 회사로 넘길 글의 확인. 그대로 한 번, 띄어서 숨긴 글을 붙여서 한 번 더 본다 (rules.ts 의 규칙은 그대로) */
+/** 사람이 적은 글과 다른 회사로 넘길 글의 확인. 그대로 한 번, 띄어서 숨긴 글을 붙여서 더 본다 (rules.ts 의 규칙은 그대로) */
 export function sealed(text: string): string | null {
-  const close = privateIn(joined(text))
-  return privateIn(text) ?? (close ? '붙여 읽으면 ' + close : null)
+  const raw = privateIn(text)
+  if (raw) return raw
+  for (const t of readings(text)) { const close = privateIn(t); if (close) return '붙여 읽으면 ' + close }
+  return null
 }
 
 const RULES = [
