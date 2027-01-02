@@ -103,6 +103,8 @@ html[data-board-max] .app-page .topbar, html[data-board-max] .app-page aside.pro
    · 휴대폰은 속성 칸이 없어 '도구'를 펼쳤을 때 판 아래에 (BoardFrameTools.tsx) */
 .board-ppanel.short { bottom: auto; max-height: calc(100% - 24px); box-sizing: border-box; padding-bottom: 4px; }
 .board-ppanel.short .bpp-sec { border-bottom: 0; }
+/* 좁은 판에서는 그리기 도구가 위에, 잠금과 손 단추가 오른쪽에, 되돌리기가 아래에 있음 → 가리지 않게 그 사이에 (2027-01-02) */
+.board-canvas:has(.excalidraw--mobile) .board-ppanel.short { top: 72px; right: 60px; max-height: calc(100% - 148px); }
 .bft-sw { flex-wrap: wrap; gap: 3px; }
 .bft-sw .board-sw-pick { margin: 0; }
 .board-page > .board-frame-colors { flex: none; border: 1px solid var(--fx-stroke); border-radius: 8px; padding: 10px 12px; font-size: var(--fs-body); }
