@@ -386,6 +386,8 @@ function Members() {
                     </button>
                   </td>
                   <td>
+                    {/* 인턴 계정은 늘 비활성 — 승인 · 멈추기는 업무·근태의 '인턴 프로젝트 승인'에서 (2027-01-02) */}
+                    {p.title?.includes('인턴') && p.role !== 'admin' && !p.is_agent ? <a className="badge paper" href="/team" title="승인한 프로젝트만 봅니다. 프로젝트 승인과 이용 멈추기는 업무·근태에서">인턴 · 승인 보기</a> : (
                     <button
                       type="button"
                       className={`badge ${p.active ? 'acid' : 'paper'}`}
@@ -396,6 +398,7 @@ function Members() {
                     >
                       {p.active ? '활성' : '비활성'}
                     </button>
+                    )}
                   </td>
                   <td>
                     {!p.is_agent && (

@@ -2,7 +2,8 @@
 // 실제 편집기는 BoardEditorCore.tsx (외부 협업방의 외부인 화면도 같이 씀 · 2026-11-27). 여기는 인트라넷 API · 로그인한 사람 · 알림 · 피그마 불러오기를 넘겨 줄 뿐.
 import { OFFICE_URL, openOffice } from '../lib/office'
 import { fromDrive } from '../lib/boardHandoff'
-import { lazy, Suspense, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { envReady } from '../lib/sameEnv'
 import { UserPlus } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { useRouter } from '../lib/router'
@@ -27,7 +28,14 @@ const CHAT_KEY = 'wkly-board-outside'
 /** 이보다 좁으면 처음에는 접어 둠 — 대화를 펴면 그리기 판이 700px 아래로 줄어 편집기가 휴대폰 모양이 됨 */
 const CHAT_WIDE = 1440
 
-export default function BoardEditor({ id, embedded = false, onClose }: { id: string; embedded?: boolean; onClose?: () => void }) {
+type Props = { id: string; embedded?: boolean; onClose?: () => void }
+/** 다른 PC 에서 쓰던 칸 · 도구 모양을 먼저 받고 엶 (lib/sameEnv.ts · 2027-01-02) */
+export default function BoardEditor(p: Props) {
+  const [ready, setReady] = useState(false)
+  useEffect(() => { let on = true; void envReady().then(() => { if (on) setReady(true) }); return () => { on = false } }, [])
+  return ready ? <Editor {...p} /> : null
+}
+function Editor({ id, embedded = false, onClose }: Props) {
   const { api, me, toast, bump } = useApp()
   // 외부인과 공유 (2026-12-31): 공유한 방이 있으면 '외부 공유 중' + 옆 대화 칸. 넓은 화면에서만 처음부터 펴 둠
   const { rooms, reload: reloadRooms } = useBoardRooms(id)
