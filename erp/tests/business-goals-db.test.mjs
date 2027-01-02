@@ -14,7 +14,7 @@ test('business_goals 줄은 관리자만, 나머지는 팀원도', async () => {
     grant select on app_settings to authenticated;
     insert into app_settings values('business_goals_2027','{"n":1}'),('work_start','"09:00"');
     create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);`)
-  const sql = await readFile(new URL('../supabase/migrations/20270102160000_business_goals_admin.sql', import.meta.url), 'utf8')
+  const sql = await readFile(new URL('../supabase/migrations/20270102170000_business_goals_admin.sql', import.meta.url), 'utf8')
   await db.exec(sql)
   await db.exec(sql) // 다시 실행해도 같음
   const seen = async role => {
