@@ -142,7 +142,7 @@ export default function Review() {
             {upload ? <UploadForm key={upload.of?.id ?? 'new'} start={upload.files} of={upload.of} onClose={() => setUpload(null)} onDone={next => { setUpload(null); setTab(null); go(next) }} />
               : view ? <Detail key={`${view.id}-${view.version}`} item={view} roles={roles} onBack={() => go(null)} onUpload={() => setUpload({ files: [], of: view })} onMoved={() => setTab(null)} />
               : id && !loading ? <Empty>지웠거나 찾을 수 없는 항목입니다.</Empty>
-              : <div className="rv-guide"><b>목록에서 하나를 고르세요.</b><span>완성본은 드라이브의 '콘텐츠 검수함 (인트라넷) › 올리기' 안에 제목으로 폴더를 만들어 넣으면 15분 안에 올라옵니다. 게시 문구는 같은 폴더의 '글.txt'에 적습니다.</span><span>파일을 이 화면에 끌어다 놓아도 됩니다.</span></div>}
+              : <div className="rv-guide"><b>목록에서 하나를 고르세요.</b><span>완성본은 드라이브 보관 폴더의 '콘텐츠 검수함 (인트라넷) › 올리기' 안에 제목으로 폴더를 만들어 넣으면 15분 안에 올라옵니다. 게시 문구는 같은 폴더의 '글.txt'에 적습니다.</span><span>파일을 이 화면에 끌어다 놓아도 됩니다.</span></div>}
           </section>
         </div>}
       </div>

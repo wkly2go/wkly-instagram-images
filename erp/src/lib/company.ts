@@ -35,10 +35,10 @@ export function useCompany(): CompanyPick {
   return useSyncExternalStore(f => (subs.add(f), () => void subs.delete(f)), getCompany, getCompany)
 }
 
-/** 프로젝트 → 회사 (연번 앞 두 글자 · 없으면 구분 칸) */
+/** 프로젝트 → 회사: 구분 칸으로, 없을 때만 예전 연번의 앞 두 글자(새 연번 PJ 는 두 회사가 함께 씀 · 2027-01-02) */
 export function companyOfProject(p: { code?: string | null; division?: string | null } | null | undefined): CompanyKey | null {
   if (!p) return null
-  const d = (p.code ?? '').slice(0, 2).toUpperCase() || (p.division ?? '').toUpperCase()
+  const d = (p.division || (p.code ?? '').slice(0, 2)).toUpperCase()
   if (d === 'AR') return 'AR'
   if (d === 'TW' || d === 'RS') return 'TW'
   return null

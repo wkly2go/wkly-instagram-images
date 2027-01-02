@@ -206,7 +206,7 @@ function ProjectFoldersSync() {
     <div className="web-setting col gap-4">
       <div className="row wrap" style={{ gap: 6 }}>
         <span className="t-cap grow">
-          프로젝트 폴더 정리 (관리자) · 회사 구글 계정 드라이브 맨 위의 올해 묶음(<b>#ARTERIOR_연도</b> · <b>#WKLY_연도</b> · <b>#RESEARCH_연도</b>) 아래에 '연번 이름' 폴더를 만들어 연결합니다. 이미 연결된 폴더는
+          프로젝트 폴더 정리 (관리자) · 회사 구글 계정 드라이브 맨 위의 올해 묶음(<b>#PROJECT_연도</b> · <b>#WKLY_연도</b> · <b>#RESEARCH_연도</b>) 아래에 '연번 이름' 폴더를 만들어 연결합니다. 이미 연결된 폴더는
           그대로 두고, 상태를 NIC · 완료 · 보류로 바꾸면 5분쯤 뒤 폴더도 그 보관 폴더로 옮겨집니다. 새해에는 끝나지 않은 프로젝트를 새 묶음으로 한 번 옮깁니다.
         </span>
       </div>

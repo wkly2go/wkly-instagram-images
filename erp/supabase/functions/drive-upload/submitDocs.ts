@@ -43,7 +43,7 @@ const PROPOSAL = /제안서|입찰|proposal/i
 const NOT_PROPOSAL = /요청|공고/
 const DESIGN = /시안|제안|투시|렌더|모델링|디자인|도면|컨셉|concept|design|render/i
 const BRAND = /아트리어|더위클리|arterior|weekly/i
-const CODE = /(?<![A-Z0-9])(?:AR|TW|RS)\d{4}(?:-\d{1,3})?(?!\d)/i
+const CODE = /(?<![A-Z0-9])(?:AR|TW|RS|PJ)\d{4}(?:-\d{1,3})?(?!\d)/i
 
 const nfc = (s: string | null | undefined) => (s ?? '').normalize('NFC')
 export const isNotQuote = (name: string) => NOT_QUOTE.test(nfc(name))

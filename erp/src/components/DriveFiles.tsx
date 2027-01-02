@@ -60,7 +60,7 @@ export function useOpenDoc() {
 
 /**
  * 프로젝트 ↔ 드라이브 폴더 맞추기 (대표 지시 2026-10-21): 회사 구글 계정에 로그인돼 있으면
- * #ARTERIOR_연도 / #WKLY_연도 아래 '연번_이름' 폴더를 만들거나 이름 · 위치를 맞추고 주소를 저장.
+ * #PROJECT_연도 / #WKLY_연도 아래 '연번_이름' 폴더를 만들거나 이름 · 위치를 맞추고 주소를 저장.
  * 로그인 전이면 아무것도 하지 않음 (null) — 다음에 프로젝트를 열 때 '폴더 만들기'로
  */
 export function useProjectFolderSync() {
@@ -341,7 +341,7 @@ export function ProjectDriveSection({ project }: { project: Project }) {
                 size="sm"
                 onClick={makeFolder}
                 disabled={busy}
-                title="회사 구글 계정 드라이브 #연도 / #ARTERIOR_연도 · #WKLY_연도 아래 '연번_이름' 폴더를 만듦 (기존 드라이브 폴더는 건드리지 않음)"
+                title="회사 구글 계정 드라이브 #연도 / #PROJECT_연도 · #WKLY_연도 아래 '연번_이름' 폴더를 만듦 (기존 드라이브 폴더는 건드리지 않음)"
               >
                 <FolderPlus size={13} />{" "}
                 {folder.exact ? "폴더 맞추기" : "드라이브 폴더 만들기"}

@@ -318,6 +318,8 @@ const TOOLS: Anthropic.Tool[] = [
 // 공개 웹 검색 (Claude 서버 도구): 트렌드 · 브랜드 · 장소 등 바로 확인할 때
 const WEB_SEARCH = { type: 'web_search_20250305', name: 'web_search', max_uses: 3, user_location: { type: 'approximate', country: 'KR', timezone: 'Asia/Seoul' } }
 
+/** 연번으로 프로젝트 찾기: 새로 매기기 전 번호로 불러도 찾음 (2027-01-02) */
+const codeIs = (code: string) => { const c = code.toUpperCase().replace(/[^A-Z0-9-]/g, '') || '-'; return `code.eq.${c},old_code.eq.${c}` }
 interface Lead { code: string; name: string; group_name: string; owner_id: string | null; mention: string; report_prefix: string; profile_id: string | null; humans: string[] }
 /** 인트라넷에서 정한 AI 팀원 설정 (기본 AI 는 created_by 가 비어 있음) */
 interface Custom { role: string; instructions: string; tools: string[]; model: string; owner_id: string | null; created_by: string | null; private?: boolean; notes?: { id: string; note: string }[] }
@@ -650,7 +652,7 @@ const PROJECT_CATEGORY = ['팝업', '캠페인', '콘텐츠', '설계', '기타'
 const isCeo = (p: Person) => p.role === 'admin' && !p.is_agent && (p.title ?? '').includes('대표')
 const SAVE_PROJECT: Anthropic.Tool = {
     name: 'save_project',
-    description: '프로젝트 만들기(id 없이) 또는 고치기(id). 이름 · 상태 · 분류 · 기간 · 담당 · 장소 · 설명 · 연번 · 구분(AR/TW/RS). 기간을 지우려면 빈 문자열 대신 clear_dates=true.',
+    description: '프로젝트 만들기(id 없이) 또는 고치기(id). 이름 · 상태 · 분류 · 기간 · 담당 · 장소 · 설명 · 연번(비우면 자동) · 구분(AR 아트리어/TW 더위클리/RS 공통). 기간을 지우려면 빈 문자열 대신 clear_dates=true.',
     input_schema: {
       type: 'object',
       properties: {
@@ -1028,7 +1030,7 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
       const day = (k: string) => { const v = s(k); if (v === undefined) return undefined; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error(`${k} 는 YYYY-MM-DD 로 적어 주세요.`); return v }
       if (name === 'list_payments') {
         if (!code) throw new Error('company(아트리어 · 더위클리) 또는 project_code 가 필요합니다.')
-        const { data: pr } = await sb.from('projects').select('id, code, name').eq('code', code).maybeSingle()
+        const { data: pr } = await sb.from('projects').select('id, code, name').or(codeIs(code)).maybeSingle()
         if (!pr) throw new Error(`프로젝트 ${code} 를 찾지 못했습니다.`)
         let q = sb.from('payments').select('id, direction, category, title, payee, amount, vat, status, due_date, paid_date, memo, bank_name, account_no').eq('project_id', pr.id).order('due_date', { ascending: false, nullsFirst: false }).limit(80)
         const f = day('from'), t = day('to')
@@ -1053,7 +1055,7 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
       }
       const id = s('id')
       if (id) {
-        if (code) { const { data: pr } = await sb.from('projects').select('id').eq('code', code).maybeSingle(); if (!pr) throw new Error(`프로젝트 ${code} 를 찾지 못했습니다.`); patch.project_id = pr.id }
+        if (code) { const { data: pr } = await sb.from('projects').select('id').or(codeIs(code)).maybeSingle(); if (!pr) throw new Error(`프로젝트 ${code} 를 찾지 못했습니다.`); patch.project_id = pr.id }
         if (!Object.keys(patch).length) throw new Error('바꿀 내용이 없습니다.')
         const { data, error } = await sb.from('payments').update(patch).eq('id', id).select('id, title, amount, vat, status').maybeSingle()
         if (error) throw error
@@ -1063,7 +1065,7 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
       if (!code) throw new Error('어느 회사 것인지 필요합니다 — company 에 아트리어 또는 더위클리.')
       if (!patch.title) throw new Error('title 이 필요합니다.')
       if (patch.amount === undefined) throw new Error('amount(금액)가 필요합니다. 모르면 대표님께 여쭤보세요.')
-      const { data: pr } = await sb.from('projects').select('id, code, name').eq('code', code).maybeSingle()
+      const { data: pr } = await sb.from('projects').select('id, code, name').or(codeIs(code)).maybeSingle()
       if (!pr) throw new Error(`프로젝트 ${code} 를 찾지 못했습니다.`)
       const { data, error } = await sb.from('payments').insert({ direction: '지급', status: '예정', ...patch, project_id: pr.id, created_by: ctx.requester.id }).select('id, title, amount, vat, status').single()
       if (error) throw error
@@ -1368,7 +1370,7 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
     }
 
     case 'list_projects': {
-      let q = sb.from('projects').select('id, code, division, name, status, category, start_date, end_date, location, owner_id, drive_url, clients(name)').order('code', { ascending: false, nullsFirst: false }).limit(300)
+      let q = sb.from('projects').select('id, code, old_code, division, name, status, category, start_date, end_date, location, owner_id, drive_url, clients(name)').order('code', { ascending: false, nullsFirst: false }).limit(300)
       if (!input.include_done) q = q.neq('status', '완료')
       const { data, error } = await q
       if (error) throw error
@@ -1454,7 +1456,7 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
       const out: Record<string, unknown> = {}
       const run = async (k: string, f: () => Promise<unknown>) => { if (want.has(k)) { try { out[k] = await f() } catch (e) { out[k] = `오류: ${(e as Error).message}` } } }
       await Promise.all([
-        run('projects', async () => (await sb.from('projects').select('id, code, name, status, division, start_date, end_date, location, owner_id').or(`name.ilike.${w},code.ilike.${w},location.ilike.${w},description.ilike.${w}`).limit(8)).data?.map(p => ({ ...p, owner: nameOf(ctx, p.owner_id), open: `/projects?id=${p.id}` }))),
+        run('projects', async () => (await sb.from('projects').select('id, code, name, status, division, start_date, end_date, location, owner_id').or(`name.ilike.${w},code.ilike.${w},old_code.ilike.${w},location.ilike.${w},description.ilike.${w}`).limit(8)).data?.map(p => ({ ...p, owner: nameOf(ctx, p.owner_id), open: `/projects?id=${p.id}` }))),
         run('tasks', async () => (await sb.from('tasks').select('id, title, status, due_date, assignee_id, project_id').or(`title.ilike.${w},memo.ilike.${w}`).order('due_date', { ascending: false, nullsFirst: false }).limit(10)).data?.map(t => ({ ...t, assignee: nameOf(ctx, t.assignee_id), open: t.project_id ? `/projects?id=${t.project_id}` : '/' }))),
         run('clients', async () => (await sb.from('clients').select('id, name, memo').or(`name.ilike.${w},memo.ilike.${w}`).limit(8)).data?.map(c => ({ id: c.id, name: c.name, memo: String(c.memo ?? '').slice(0, 120), open: `/projects?view=clients&client=${c.id}` }))),
         run('contacts', async () => (await sb.from('contacts').select('id, name, title, phone, email, client_id').or(`name.ilike.${w},title.ilike.${w}`).limit(8)).data),
@@ -1823,7 +1825,7 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
 
     case 'save_to_project_folder': {
       if (!ownSecretary(ctx)) throw new Error('프로젝트 폴더 저장은 비서와 주인의 1:1 대화에서만 합니다.')
-      const { data: pr } = await sb.from('projects').select('id, code, name, drive_url').eq('code', (s('project_code') ?? '').trim()).maybeSingle()
+      const { data: pr } = await sb.from('projects').select('id, code, name, drive_url').or(codeIs(s('project_code') ?? '')).maybeSingle()
       if (!pr) throw new Error(`프로젝트 ${s('project_code')} 를 찾지 못했습니다. intranet_search projects 로 연번을 확인하세요.`)
       const root = driveIdOf(pr.drive_url)
       if (!root) throw new Error(`${pr.code} 프로젝트에 드라이브 폴더가 연결되어 있지 않습니다. 프로젝트 화면의 '구글 드라이브 자료'에서 폴더를 먼저 연결해 달라고 한다.`)
@@ -1848,7 +1850,7 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
 
     case 'save_project_doc': {
       if (!moneyOk(ctx)) throw new Error('계약서 · 견적서 보관은 대표님과의 1:1 대화에서만 합니다.')
-      const { data: pr } = await sb.from('projects').select('id, code, name').eq('code', (s('project_code') ?? '').trim()).maybeSingle()
+      const { data: pr } = await sb.from('projects').select('id, code, name').or(codeIs(s('project_code') ?? '')).maybeSingle()
       if (!pr) throw new Error(`프로젝트 ${s('project_code')} 를 찾지 못했습니다. intranet_search projects 로 연번을 확인하세요.`)
       const open = `/projects?id=${pr.id}`
       const listDocs = async () => (await sb.from('project_docs').select('id, kind, name, url, created_at').eq('project_id', pr.id).order('created_at', { ascending: false })).data ?? []
@@ -1888,14 +1890,15 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
       const okDay = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined)
       const from = okDay(s('from')), to = okDay(s('to'))
       const co = s('company')
-      const prefix = co === '더위클리' ? 'TW' : co === '아트리어' ? 'AR' : null
+      // 연번 앞 글자는 두 회사가 함께 씀(PJ) → 회사는 프로젝트의 구분 칸으로 · RS 는 더위클리 (화면 lib/company.ts 와 같게)
+      const company = co === '더위클리' || co === '아트리어' ? co : null
       const ageDays = (d: string | null) => (d ? Math.round((Date.parse(today) - Date.parse(d)) / 86400_000) : null)
       const openPays = async (dir: '수금' | '지급') => {
-        const { data, error } = await sb.from('payments').select('id, title, payee, category, stage, amount, vat, status, due_date, requested_date, memo, project_id, projects(code, name)').eq('direction', dir).in('status', ['예정', '청구', '대기', '보류']).eq('is_estimate', false).limit(400)
+        const { data, error } = await sb.from('payments').select('id, title, payee, category, stage, amount, vat, status, due_date, requested_date, memo, project_id, projects(code, name, division)').eq('direction', dir).in('status', ['예정', '청구', '대기', '보류']).eq('is_estimate', false).limit(400)
         if (error) throw error
-        type P = { id: string; title: string | null; payee: string | null; category: string | null; stage: string | null; amount: number; vat: number | null; status: string; due_date: string | null; requested_date: string | null; memo: string | null; projects: { code: string | null; name: string } | null }
+        type P = { id: string; title: string | null; payee: string | null; category: string | null; stage: string | null; amount: number; vat: number | null; status: string; due_date: string | null; requested_date: string | null; memo: string | null; projects: { code: string | null; name: string; division: string | null } | null }
         return ((data ?? []) as unknown as P[])
-          .filter(p => !prefix || (p.projects?.code ?? '').startsWith(prefix))
+          .filter(p => !company || (p.projects && (p.projects.division === 'AR' ? '아트리어' : '더위클리') === company))
           .map(p => { const d = p.due_date ?? p.requested_date; const late = ageDays(d); return { id: p.id, project: p.projects ? `${p.projects.code ?? ''} ${p.projects.name}`.trim() : null, who: p.payee, item: p.title ?? p.stage ?? p.category, amount: p.amount, vat: p.vat ?? 0, status: p.status, date: d, late_days: late != null && late > 0 ? late : 0, memo: p.memo } })
           .sort((a, b) => b.late_days - a.late_days || String(a.date ?? '9').localeCompare(String(b.date ?? '9')))
       }

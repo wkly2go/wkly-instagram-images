@@ -153,7 +153,7 @@ export default function Projects() {
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const clientName = (id: string | null) => data.clients.find(c => c.id === id)?.name ?? ''
   const hit = (text: string) => words.every(w => text.toLowerCase().includes(w))
-  const foundProjects = words.length ? data.projects.filter(p => hit([p.code, p.name, p.location, p.description, p.category, p.status, clientName(p.client_id), profileName(p.owner_id)].filter(Boolean).join(' '))) : []
+  const foundProjects = words.length ? data.projects.filter(p => hit([p.code, p.old_code, p.name, p.location, p.description, p.category, p.status, clientName(p.client_id), profileName(p.owner_id)].filter(Boolean).join(' '))) : []
   const foundTasks = words.length ? data.tasks.filter(t => hit([t.title, t.memo, data.projects.find(p => p.id === t.project_id)?.name, profileName(t.assignee_id)].filter(Boolean).join(' '))) : []
   const I = 14
   const tabs: { key: string | null; label: string; icon: JSX.Element }[] = [
@@ -336,8 +336,7 @@ function ProjectBoard({ list, data, loading, onOpen }: { list: Project[]; data: 
   // 그룹(구분) 바꾸기 (대표 지시 2026-10-21 "프로젝트 목록에서 프로젝트가 포함된 그룹을 수정할 수 있게")
   const moveTo = async (p: Project, div: Division) => {
     if (div === projectBrand(p)) return
-    const auto = /^(AR|TW|RS)\d{4}-\d+$/.test(p.code ?? '')
-    if (!(await ask(`'${p.name}'을(를) ${DIVISIONS[div].full}(으)로 옮길까요?${auto ? `\n연번이 ${div}로 새로 매겨집니다.` : ''}`))) return
+    if (!(await ask(`'${p.name}'을(를) ${DIVISIONS[div].full}(으)로 옮길까요?\n연번은 그대로이고, 드라이브 폴더도 곧 그 회사 폴더로 옮겨집니다.`))) return
     void (async () => {
       let saved: Project | null = null
       const ok = await run(async () => {
@@ -359,7 +358,7 @@ function ProjectBoard({ list, data, loading, onOpen }: { list: Project[]; data: 
       ),
     },
     { key: 'code', label: '연번', width: 106, cell: p => (
-        <span className="t-mono row" style={{ gap: 4 }} title={DIVISIONS[projectBrand(p)].full}>
+        <span className="t-mono row" style={{ gap: 4 }} title={[DIVISIONS[projectBrand(p)].full, p.old_code && `예전 번호 ${p.old_code}`].filter(Boolean).join(' · ')}>
           <i className="div-dot" style={{ background: DIVISIONS[projectBrand(p)].color }} />
           {p.code ?? '-'}
         </span>
@@ -670,6 +669,7 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
           <ArrowLeft size={18} />
         </button>
         {p.code && <span className="proj-code" style={{ background: DIVISIONS[projectBrand(p)].color }} title={DIVISIONS[projectBrand(p)].full}>{p.code}</span>}
+        {p.old_code && <span className="t-cap" style={{ whiteSpace: 'nowrap' }}>예전 {p.old_code}</span>}
         <label className="proj-pick" title="다른 프로젝트 고르기">
           <h2 className="t-title truncate">{p.name}</h2>
           <ChevronDown size={16} className="proj-pick-chev" aria-hidden="true" />
@@ -917,13 +917,14 @@ export function ProjectForm({ project, clients, division, initialClientId, onClo
           <div className="chips" role="radiogroup" aria-label="구분">
             {DIVISION_KEYS.map(k => (
               <Chip key={k} active={(f.division ?? 'AR') === k} onClick={() => set({ division: k })}>
-                <i className="div-dot" style={{ background: DIVISIONS[k].color }} /> {DIVISIONS[k].label} ({k})
+                <i className="div-dot" style={{ background: DIVISIONS[k].color }} /> {DIVISIONS[k].label}
               </Chip>
             ))}
           </div>
+          <p className="t-cap">광고 · 인터뷰는 더위클리, 팝업 · 공사처럼 실행하는 일은 아트리어 · 연번은 두 회사가 이어서 씀</p>
         </div>
         {project && (
-          <Field label="연번 (자동: 구분 + 시작 연월 + 번호 · 구분을 바꾸면 새 번호 · 관리자만 직접 변경)">
+          <Field label="연번 (자동 · 두 회사가 이어서 씀 · 관리자만 직접 변경)">
             <input className="input" value={f.code ?? ''} onChange={e => set({ code: e.target.value.trim().toUpperCase() || null })} disabled={me.role !== 'admin'} maxLength={12} />
           </Field>
         )}

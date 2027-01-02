@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import { breakName } from '../lib/breakName'
 import { ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronRight, Clipboard, Copy, Download, ExternalLink, FileText, FolderPlus, Folder, FolderOpen, HardDrive, LayoutGrid, Link2, List, Pencil, RefreshCw, Scissors, Search, Star, Clock, Users, Trash2, Upload } from 'lucide-react'
 import { useApp } from '../lib/app'
+import { groupName } from '../../supabase/functions/gdrive/folders.ts'
 import { copyInto, driveApi, DriveAuthError, editUrl, FOLDER_MIME, LIST_FIELDS, listChildren, moveFile, newFolder, renameFile, trashFile, uploadToDrive, visible, isHiddenName, YEAR_RE, type GFile } from '../lib/gdrive'
 import type { DriveIndexFile } from '../lib/types'
 import { openLink, openPopup } from './WebSearch'
@@ -118,7 +119,7 @@ export function indexSource(d: IndexData): ExSource {
   const latest = (pid: string) => d.files.filter(f => f.project_id === pid).reduce((m, f) => (f.modified_at && f.modified_at > m ? f.modified_at : m), '')
   const list = async (loc: Loc): Promise<GFile[]> => {
     const id = loc.id ?? ''
-    if (id === 'year') return divs.map(([k, n]) => vfolder(`div:${k}`, `#${k === 'TW' ? 'WKLY' : k === 'AR' ? 'ARTERIOR' : k}_${d.year} · ${n}`))
+    if (id === 'year') return divs.map(([k, n]) => vfolder(`div:${k}`, `${groupName(k, Number(d.year))} · ${n}`))
     if (id.startsWith('div:')) return live.filter(p => p.division === id.slice(4)).map(p => vfolder(`proj:${p.id}`, `${p.code ? `${p.code}_` : ''}${p.name}`, p.url, latest(p.id) || undefined))
     if (id.startsWith('proj:')) {
       const pid = id.slice(5)
