@@ -49,7 +49,7 @@ export function AiTogether() {
       <div className="ait-left">
         <section className="section" aria-label="함께 묻기">
           <SectionHead title="함께 묻기" right={<button type="button" className="link" onClick={() => again()}>참여 상태 새로고침</button>} />
-          <p className="ait-sub">ChatGPT는 콘텐츠 제작소와 같은 지급 크레딧을 씁니다. 한도나 결제 차단 상태를 확인할 수 없으면 요청이 중단됩니다.</p>
+          <p className="ait-sub">ChatGPT는 제작소와 한도를 공유합니다. 무료분 다음에 승인한 기존 구매분을 씁니다. 한도나 결제 차단 상태를 확인할 수 없으면 요청이 중단됩니다.</p>
           <form className="ait-form" onSubmit={e => { e.preventDefault(); void go() }}>
             <div className="seg" role="group" aria-label="무엇을 맡길지">
               {(Object.keys(KINDS) as Kind[]).map(k => <button key={k} type="button" className={kind === k ? 'active' : ''} aria-pressed={kind === k} onClick={() => setKind(k)}>{KINDS[k].label}</button>)}
@@ -59,7 +59,7 @@ export function AiTogether() {
             <div className="ait-who" role="group" aria-label="함께 답할 AI">
               {can.map(p => {
                 const m = members.data.find(x => x.provider === p)
-                return <label key={p}><input type="checkbox" checked={who.includes(p)} disabled={!m} onChange={() => setOff(off.includes(p) ? off.filter(x => x !== p) : [...off, p])} /> {NAMES[p]} {p === 'openai' ? '· 지급 크레딧' : '· 무료'}</label>
+                return <label key={p}><input type="checkbox" checked={who.includes(p)} disabled={!m} onChange={() => setOff(off.includes(p) ? off.filter(x => x !== p) : [...off, p])} /> {NAMES[p]} {p === 'openai' ? '· 선불 잔액' : '· 무료'}</label>
               })}
             </div>
             {secret && <p className="ait-warn" role="alert">{secret}이(가) 들어 있어 전송할 수 없습니다. 민감한 내용을 지워 주세요.</p>}
@@ -74,8 +74,8 @@ export function AiTogether() {
         <section className="section" aria-label="협업 참여 상태">
           <SectionHead title="협업 참여 상태" right={<Link to="/review?s=pair">콘텐츠 제작소 ›</Link>} />
           {members.data.filter(m => m.provider === 'openai' || m.provider === 'meta').map(m =>
-            <p className="ait-sub" key={m.provider}><b>{NAMES[m.provider]}</b> · {can.includes(m.provider) ? m.provider === 'openai' ? '지급 크레딧 전용' : '무료 사용 가능' : m.error || '참여 중지'}</p>)}
-          <p className="ait-sub">유료 연결은 제외합니다. 다른 AI로 자동 전환하지 않습니다.</p>
+            <p className="ait-sub" key={m.provider}><b>{NAMES[m.provider]}</b> · {can.includes(m.provider) ? m.provider === 'openai' ? '승인된 선불 잔액만 사용' : '무료 사용 가능' : m.error || '참여 중지'}</p>)}
+          <p className="ait-sub">추가 결제는 허용하지 않습니다. 다른 AI로 자동 전환하지 않습니다.</p>
         </section>
         <StudioMeter revision={recent ? Date.parse(recent) : 0} onSaved={again} />
 

@@ -97,7 +97,7 @@ export function AiTalk() {
               {gates.data.map(g => (
                 <li key={g.provider}>
                   <label><input type="checkbox" checked={!g.why && picked.includes(g.provider)} disabled={!!g.why} onChange={() => pick(g.provider)} /> <b>{TALK_NAMES[g.provider]}</b></label>
-                  <span className="atk-route">{g.route}</span>
+                  <span className="atk-route">{g.provider === 'openai' ? '무료분 우선 · 승인한 기존 선불 잔액' : g.route}</span>
                   <span className={g.why ? 'atk-warn' : 'atk-ok'}>{g.why ?? '참여 가능'}</span>
                 </li>
               ))}
