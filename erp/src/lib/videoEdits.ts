@@ -14,6 +14,7 @@ export interface VideoPlan {
   blocks?: VideoPlanBlock[]; clips_used?: number; voice?: boolean; voice_note?: string; unread?: string[]
   /** 'two': 질문으로 여는 릴스 (2026-12-24) */ form?: 'two'; /** 시리즈 릴스 (2026-12-26) */ series?: ReelSeries
   /** 첫 3초 규칙으로 쓴 릴스 (2026-12-25 · 넘긴 비율을 견주려고 남김) */ hook?: number
+  /** 로고만 나오는 화면 없이 로고를 장면 위에 작게만 (2027-01-02). 없으면 예전 릴스 */ corner?: number
   /** 멘트에 쓴 기사들 */ sources?: { press: string; title: string; url: string }[]
   /** 표지 (2026-12-23) · path 는 미리보기 그림 */
   cover?: VideoCover & { path?: string | null }

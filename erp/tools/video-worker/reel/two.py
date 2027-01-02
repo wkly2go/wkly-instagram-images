@@ -1,6 +1,7 @@
 """질문으로 여는 릴스 (2026-12-24 대표 '2안만 사용해'). 지시서에 form 'two' 가 있으면 make.py 가 이 모양으로 그린다. 없으면 예전 '왓츠 아이템' 모양이다.
 위에 두 줄 제목이 내내 있고, 촬영 영상은 화면 전체, 아래에 말과 함께 바뀌는 자막. 질문 → 로고 → 팝업 소개 → 숫자 · 기사 · 이유 · 아이템 → 기간 → 댓글 질문.
   hook 첫 3초 규칙(2026-12-25): 첫 장면이 답까지 말하므로 큰 물음표 없이 바로 로고로 넘어간다
+  corner 로고만 나오는 화면 없이 질문에서 바로 소개로 (2027-01-02 대표가 '로고를 장면 위에 작게'를 고름). 없으면 예전 그대로
   title 첫 줄(흰색) · place 둘째 줄(노란색) · blocks[].top [첫 줄, 둘째 줄] 그 장면에서 바뀌는 제목 (없으면 title · place) · bar 제목 바탕 (BARS)
   blocks[].label 이름표 · about 이름표 옆 짧은 설명 · source 자막 아래 출처 · card 움직이는 그림 하나:
     number {value, unit, name} 숫자가 올라간다 · news {press, date, head, mark} 기사 제목과 형광펜 · why {} 왜? · turn {from, to} 앞뒤로 바뀐 것
@@ -21,7 +22,7 @@ from . import look, series, sound, words
 from .look import BLACK, FPS, H, W, WHITE, YELLOW, ease, paste
 
 LEAD, REST = 4, 3
-LOGO = 40              # 인트로: 질문 뒤에 로고가 나오는 프레임 (시리즈도 같음 · 2026-12-27 대표 '하이브와 같이 인트로와 아웃트로가 필요해')
+LOGO = 40              # 예전 인트로: 질문 뒤에 로고만 나오는 프레임. 지시서에 corner 가 있으면(2027-01-02 부터 새 릴스 모두) 0 — 로고는 장면 위에 작게만
 TAIL, END = 10, 30     # 마지막 말 뒤 · 아웃트로(노란 끝 화면)
 TITLE, MARK, NAME, SUB = (540, 400), (465, 176, 150), (540, 1022), (540, 1192)
 MID = 800              # 움직이는 그림의 가운데 높이 (제목과 자막 사이 540~1060)
@@ -105,6 +106,7 @@ def timeline(plan, voices, durations, cutting):
     """cutting: make.py 의 split · held · shots_of"""
     at, blocks, last, style, fixed = 0, [], len(plan['blocks']) - 1, plan.get('look') or {}, series.of(plan)
     split, held, shots_of = cutting
+    logo = 0 if plan.get('corner') else LOGO
     for i, block in enumerate(plan['blocks']):
         say, wave = block['say'], voices[i]
         seconds = len(wave) / sound.RATE if wave is not None else look.syllables(say) / 6.5
@@ -117,9 +119,9 @@ def timeline(plan, voices, durations, cutting):
         cuts = held(size, wants) if block.get('hold') else split(size, wants, lead + round(turns[0] * FPS) if turns else 0)
         size = sum(cuts)
         if not i:
-            cuts[-1] += LOGO
+            cuts[-1] += logo
         shots = shots_of(picks, cuts, at, durations, len(sum((b['shots'] for b in blocks), [])), bool(block['role'] == 'space' and block.get('label') and not block.get('card')))
-        end, stop = at + size + (0 if i else LOGO), at + size
+        end, stop = at + size + (0 if i else logo), at + size
         put = {**style, **(block.get('put') or {})}
         times = [(w, at + lead + round(t * FPS)) for w, t in spoken]
         rows = [] if (put.get('sub') or {}).get('off') else captions(say)
@@ -145,7 +147,7 @@ def cues(blocks, total, mute=()):
     out, extra = [], []
     for b in blocks:
         extra += [(s['at'], s['sound']) for s in b['shots'] if s.get('sound')]
-        if b['ask'] is not None:
+        if b['ask'] is not None and b['end'] > b['stop']:
             out.append((b['stop'] + 2, 'chime'))   # 로고가 또렷해질 때(0.65초) 딩
         if b['quiet']:
             continue
