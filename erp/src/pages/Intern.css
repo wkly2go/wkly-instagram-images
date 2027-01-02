@@ -25,6 +25,7 @@
 .itn-due.late { color: var(--red); font-weight: 600; }
 .itn-none { color: var(--tx-sub); }
 .itn-boss { border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); padding: 12px 14px; margin: 10px 0; font-size: var(--fs-body); }
+.section.itn-boss, section.itn-boss { margin: 10px 0; }
 .itn-one { display: grid; grid-template-columns: 11em minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--v8-line); }
 .itn-one > div:first-child span, .itn-ask { color: var(--tx-sub); }
 .itn-ok { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

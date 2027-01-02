@@ -7,7 +7,6 @@ import { createDemoCompanySubsApi, createSupabaseCompanySubsApi, type CompanySub
 
 import { todayKey } from './date'
 import { endFields, safeSubUrl } from './subLinks'
-import { newShareToken, shareTokenHash } from './estimateShare'
 import { DOC_SHARE_COLS, isWeb, type DocShare } from './docShare'
 import { MAX_FILE, docPath, defaultGroups, driveWanted, isBought, subProblem, type CompanyDoc, type CompanyDocInput, type CompanyName, type CompanySub, type CompanySubInput, type DocGroupRow, type DocKind, type DocTab } from './companyRules'
 import type { ArrangeSave } from './docArrange'
@@ -124,6 +123,7 @@ export function createSupabaseCompanyApi(sb: SupabaseClient): CompanyApi {
     },
     async listDocShares(docId) { return (ok(await sb.from('company_doc_shares').select(DOC_SHARE_COLS).eq('doc_id', docId).order('created_at', { ascending: false }).limit(50)) ?? []) as unknown as DocShare[] },
     async createDocShare(docId, days) {
+      const { newShareToken, shareTokenHash } = await import('./estimateShare')
       const token = newShareToken()
       const share = ok(await sb.from('company_doc_shares').insert({ doc_id: docId, token_hash: await shareTokenHash(token), expires_at: new Date(Date.now() + days * 86400_000).toISOString() }).select(DOC_SHARE_COLS).single()) as unknown as DocShare
       return { share, token }
@@ -159,7 +159,7 @@ export function createDemoCompanyApi(): CompanyApi {
       },
       async listCompanySubs() { return subs }, saveCompanySub: none, endCompanySub: none, async listCompanyDocs() { return docs }, addCompanyDoc: none, companyDocToDrive: none, updateCompanyDoc: none, async patchCompanyDoc(id, v) { const d = docs.find(x => x.id === id); if (d) Object.assign(d, v) }, replaceCompanyDocFile: none, pairCompanyDoc: none, deleteCompanyDoc: none, companyDocBlob: none,
       async companyDocUrl(d) { return String((isWeb(d.file_name) ? import.meta.env.VITE_COMPANY_WEB : import.meta.env.VITE_COMPANY_PDF) ?? '') }, async listDocShares(id) { return shares.filter(s => s.doc_id === id) },
-      async createDocShare(doc_id, days) { const share: DocShare = { id: String(shares.length), doc_id, expires_at: new Date(Date.now() + days * 86400_000).toISOString(), revoked_at: null, created_by: null, created_at: new Date().toISOString(), views: 0, last_viewed_at: null }; shares.unshift(share); return { share, token: newShareToken() } },
+      async createDocShare(doc_id, days) { const share: DocShare = { id: String(shares.length), doc_id, expires_at: new Date(Date.now() + days * 86400_000).toISOString(), revoked_at: null, created_by: null, created_at: new Date().toISOString(), views: 0, last_viewed_at: null }; shares.unshift(share); return { share, token: (await import('./estimateShare')).newShareToken() } },
       async revokeDocShare(id) { const s = shares.find(x => x.id === id); if (s) s.revoked_at = new Date().toISOString() },
       async portfolioUpdate<T>(body: Record<string, unknown>) { return (await import('./portfolioApi')).sample(body) as T } }
   }

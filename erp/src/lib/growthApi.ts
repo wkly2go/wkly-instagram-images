@@ -6,7 +6,6 @@ import { validateGrowth, type GrowthApi, type GrowthItem, type GrowthSummary, ty
 import { newSalesDraft, type SalesApi } from './sales'
 import { growthSearchFilter, matchesGrowthSearch } from './growthSearch'
 import { reviewSalesCandidate } from './salesCandidateReview'
-import { readTenderSearchResult, validateTenderQuery } from './tenderSearch'
 const summary = ({ document, ...row }: GrowthItem): GrowthSummary => ({ ...row, ...(row.kind === 'contact' ? { document } : {}), ...(row.kind === 'content' ? {} : { sales_review: reviewSalesCandidate({ ...row, source: document.source, segment: document.segment, deadline: document.deadline, qualification: document.qualification }) }) })
 const summaryColumns = 'id,kind,title,owner_id,status,campaign_id,linked_sales_id,revision,created_at,updated_at,created_by'
 type ReviewSummaryRow = GrowthSummary & { review_source?: unknown; review_segment?: unknown; review_deadline?: unknown; review_qualification?: unknown }
@@ -37,6 +36,7 @@ export function createSupabaseGrowthApi(sb: SupabaseClient): GrowthApi {
       return data
     },
     async searchTenders(query) {
+      const { validateTenderQuery } = await import('./tenderSearch')
       const invalid = validateTenderQuery(query); if (invalid) throw new ApiError(invalid)
       const { data, error } = await sb.functions.invoke('g2b-search', { body: query })
       if (error) {
@@ -45,7 +45,7 @@ export function createSupabaseGrowthApi(sb: SupabaseClient): GrowthApi {
         throw new ApiError(message)
       }
       if (typeof data?.error === 'string') throw new ApiError(data.error.slice(0, 500))
-      return readTenderSearchResult(data)
+      return (await import('./tenderSearch')).readTenderSearchResult(data)
     },
     async listGrowth(f) {
       const reviewColumns = f.kind === 'contact' ? ',document,review_source:document->>source,review_segment:document->>segment' : f.kind === 'tender' ? ',review_deadline:document->>deadline,review_qualification:document->>qualification' : ''
