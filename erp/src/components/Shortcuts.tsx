@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useApp } from '../lib/app'
 import { useRouter } from '../lib/router'
 import { TABS } from './Shell'
@@ -14,28 +13,8 @@ const typing = (t: EventTarget | null) => {
   return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
 }
 
-export const SHORTCUTS: [string, string][] = [
-  ['Ctrl K', '찾기 · AI 에게 묻기 · 인터넷 검색'],
-  ['Ctrl Enter', '(찾기 창에서) AI 에게 보내기'],
-  ['Shift Enter', '(찾기 창에서) 인터넷 검색'],
-  ['Alt 1 ~ 9', '메뉴 이동 (홈 · 보고서 결제 · 채팅 …)'],
-  ['G H', '홈으로 (G 를 누르고 바로 다음 글자)'],
-  ['G T', '개인 업무 (내 할 일)'],
-  ['G P', '프로젝트'],
-  ['G C', '채팅'],
-  ['G A', '보고서 · 결재'],
-  ['G D', '드라이브'],
-  ['G W', '업무 · 근태'],
-  ['Alt ↑ ↓', '채팅방 위 · 아래로'],
-  ['Alt Shift ↑ ↓', '안 읽은 채팅방으로'],
-  ['Esc', '채팅방 읽음 처리 · 창 닫기'],
-  ['J K', '(채팅 › 활동) 아래 · 위 줄로 — ↑ ↓ 도 같음'],
-  ['Enter', '(채팅 › 활동) 고른 알림 열기'],
-  ['E', '(채팅 › 활동) 읽음으로'],
-  ['T', '(채팅 › 활동) 이 알림으로 할 일 만들기'],
-  ['/', '채팅 입력칸에서 명령 (/할일 · /결재 · /일정 · /ai)'],
-  ['?', '이 단축키 보기'],
-]
+/** 설명표는 ? 를 누를 때만 불러옴 (첫 화면 묶음에 넣지 않음) */
+const Help = lazy(() => import('./ShortcutsHelp'))
 
 /** G 다음 글자 → 메뉴 (Linear 식 이동 키 · 2026-12-22 그룹웨어 리서치) */
 export const GO_KEYS: Record<string, string> = { h: '/', t: '/my', p: '/projects', c: '/chat', a: '/approvals', d: '/drive', w: '/team' }
@@ -78,23 +57,5 @@ export function Shortcuts() {
     return () => window.removeEventListener('keydown', onKey)
   }, [open, me.role, navigate])
   if (!open) return null
-  return createPortal(
-    <div className="scrim cmdk-scrim" onMouseDown={e => e.target === e.currentTarget && setOpen(false)}>
-      <div className="cmdk keys-help" role="dialog" aria-label="단축키">
-        <div className="row gap-6" style={{ padding: '12px 14px', borderBottom: '1px dashed var(--line)' }}>
-          <b className="t-bodyb grow">단축키</b>
-          <kbd>Esc</kbd>
-        </div>
-        <dl className="keys-list">
-          {SHORTCUTS.map(([k, v]) => (
-            <div key={k}>
-              <dt>{k.split(' ').map(x => <kbd key={x}>{x}</kbd>)}</dt>
-              <dd>{v}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-    </div>,
-    document.body,
-  )
+  return <Suspense fallback={null}><Help close={() => setOpen(false)} /></Suspense>
 }
