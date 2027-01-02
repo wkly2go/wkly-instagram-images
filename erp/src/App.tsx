@@ -61,6 +61,7 @@ const UsageChecks = lazy(() => import('./pages/UsageChecks'))
 const HomePost = lazy(() => import('./pages/HomePost'))
 const Vote = lazy(() => import('./pages/Vote'))
 const Review = lazy(() => import('./pages/Review'))
+const Hr = lazy(() => import('./pages/Hr'))
 const Connect = lazy(() => import('./pages/Connect'))
 const MailLinks = lazy(() => import('./pages/MailLinks'))
 
@@ -100,6 +101,7 @@ const PAGES: Record<string, React.ComponentType> = {
   '/design-vendors': Design,
   '/design-materials': Design,
   '/design-learn': Design,
+  '/hr': Hr,
   '/admin': Admin,
   '/connect': Connect,
   '/ledger': Ledger,

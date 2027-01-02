@@ -3,10 +3,12 @@ import { useEffect, useRef, useState } from 'react'
 import { friendlyError } from '../lib/api'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { reviewLine } from '../lib/contentReview'
+import { todayKey } from '../lib/date'
 import { openCompose } from '../lib/mailCompose'
 import { Link } from '../lib/router'
-import type { ApprovalSummary, Project, Task } from '../lib/types'
+import type { ApprovalSummary, AttendanceCheckin, Project, Task } from '../lib/types'
 import { firstLines, plainSubject, waitingItems, type WaitItem, type WaitRow } from '../lib/waiting'
+import { ask } from './Ask'
 import { DecideButtons } from './ApprovalParts'
 import { Badge, Button } from './ui'
 import './WaitingForMe.css'
@@ -24,7 +26,7 @@ export function WaitingForMe({ approvals, tasks, projects, loading, error, retry
   const readAt = useRef(Date.now())
   const got = useAsync(
     async () => {
-      const [rows, review] = await Promise.all([
+      const [rows, review, checkins] = await Promise.all([
         api.waitingForMe(),
         // 콘텐츠 검수는 제작소 알림을 받지 않는 사람에게 올리지 않음 (2026-12-29 대표) · 못 읽어도 나머지는 그대로
         api.openReviews().then(async list => {
@@ -32,12 +34,13 @@ export function WaitingForMe({ approvals, tasks, projects, loading, error, retry
           const roles = await api.reviewRoles()
           return roles.quiet?.includes(me.id) ? null : reviewLine(list, me, roles)
         }).catch(() => null),
+        me.role === 'admin' ? api.listCheckins(todayKey()) : [],
       ])
       readAt.current = Date.now()
-      return { rows, review, ok: true }
+      return { rows, review, checkins, ok: true }
     },
     [api, version, me.id, me.role],
-    { rows: [] as WaitRow[], review: null as ReturnType<typeof reviewLine>, ok: false },
+    { rows: [] as WaitRow[], review: null as ReturnType<typeof reviewLine>, checkins: [] as AttendanceCheckin[], ok: false },
   )
   const { reload } = got
   useEffect(() => {
@@ -48,7 +51,7 @@ export function WaitingForMe({ approvals, tasks, projects, loading, error, retry
 
   const human = (id: string | null) => profiles.find(p => p.id === id && p.active && !p.is_agent)?.name ?? null
   const items = waitingItems({
-    rows: got.data.rows, review: got.data.review, approvals, tasks, me, now: Date.now(), person: human,
+    rows: got.data.rows, review: got.data.review, checkins: got.data.checkins, approvals, tasks, me, now: Date.now(), person: human,
     nameOf: id => (id ? profileName(id) : ''), projectOf: id => projects.find(p => p.id === id)?.name ?? null,
   })
   const failed = !got.data.ok && !got.loading
@@ -60,6 +63,12 @@ export function WaitingForMe({ approvals, tasks, projects, loading, error, retry
   const skip = async (x: WaitItem) => {
     if (!(await run(() => api.skipWaiting(x.k, x.ref, true)))) return
     toast(x.k === 'quote' ? '일주일 더 기다립니다. 그때도 답이 없으면 다시 올라옵니다.' : '답할 것 없음으로 넘겼습니다. 새로 오면 다시 올라옵니다.', () => void api.skipWaiting(x.k, x.ref, false).then(bump, () => toast('되돌리지 못했습니다. 다시 눌러 주세요.')))
+  }
+
+  // 휴가 · 외근 · 재택 · 휴대폰 출근은 그 자리에서 승인 · 반려 (2027-01-02 대표 '내할일에서 결재하게만들어')
+  const decide = async (x: WaitItem, to: '승인' | '반려') => {
+    if (to === '반려' && !(await ask(`${x.who ?? '팀원'} 님의 ${x.title} 신청을 반려할까요?`))) return
+    await run(() => (x.k === 'leave' ? api.decideLeave(x.ref, to) : x.k === 'plan' ? api.decideWorkPlan(x.ref, to) : api.decideCheckin(x.ref, to)), to === '반려' ? '반려했습니다.' : x.k === 'checkin' ? '출근으로 인정했습니다.' : '승인했습니다.')
   }
 
   // 문의: 적어 준 내용으로 답장을 채워 엶 (lib/inquiryCompose.ts · 누를 때 불러옴)
@@ -95,9 +104,9 @@ export function WaitingForMe({ approvals, tasks, projects, loading, error, retry
                 </span>
                 <span className="wfm-act">
                   {x.approval ? <DecideButtons approval={x.approval} compact />
-                    : x.k === 'leave' || x.k === 'plan' ? <>
-                      <Link to={x.link} className="btn btn-outline btn-sm">보기</Link>
-                      <Button size="sm" kind="yellow" disabled={busy} onClick={() => void run(() => (x.k === 'leave' ? api.decideLeave(x.ref, '승인') : api.decideWorkPlan(x.ref, '승인')), '승인했습니다.')}>승인</Button>
+                    : x.k === 'leave' || x.k === 'plan' || x.k === 'checkin' ? <>
+                      <Button size="sm" kind="outline" disabled={busy} onClick={() => void decide(x, '반려')}>반려</Button>
+                      <Button size="sm" kind="yellow" disabled={busy} onClick={() => void decide(x, '승인')}>{x.k === 'checkin' ? '인정' : '승인'}</Button>
                     </>
                     // 받는 사람은 회사 메일함에서 읽어 채움. 못 읽으면 다른 담당자가 들어가지 않게 빈칸 (to: [])
                     : x.k === 'mail' ? <>

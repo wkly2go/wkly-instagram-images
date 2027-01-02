@@ -977,6 +977,7 @@ export function createDemoApi(): Api {
       }
       authListeners.forEach(cb => cb(me))
     },
+    async hrDesk() { return (await import('./hrDesk')).createDemoHrDeskApi(requireMe, id => store.profiles.find(p => p.id === id)?.name ?? '') },
     async intern<T>(fn: Parameters<Api['intern']>[0], args: Record<string, unknown> = {}) {
       const { internDemo } = await import('./internDemo')
       const r = internDemo({

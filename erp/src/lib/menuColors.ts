@@ -25,6 +25,7 @@ export const MENU_COLORS: Record<string, string> = {
   review: '#7d5a9e',
   ads: '#d1457a',
   ledger: '#12805c',
+  hr: '#3f6b8f',
   interviewQuestions: '#a04fc0',
   gov: '#2c62b8',
   connect: '#3f6f8f',

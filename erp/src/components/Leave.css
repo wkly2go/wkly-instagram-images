@@ -1,0 +1,3 @@
+/* 휴가 한 줄: 날짜와 사유가 잘리지 않게, 좁으면 단추가 아랫줄로 */
+.leave-row { flex-wrap: wrap; }
+.leave-row .leave-when { flex: 1 1 12em; min-width: 0; }

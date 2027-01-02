@@ -370,6 +370,7 @@ export function createSupabaseApi(url: string, key: string): Api {
       const { error } = await sb.auth.signInWithPassword({ email, password })
       if (error) throw new ApiError(error.message)
     },
+    hrDesk: async () => (await import('./hrDesk')).createHrDeskApi(sb),
     intern: async (fn, args) => must(await sb.rpc(`intern_${fn}`, args)),
     prefs: async put => must(await sb.rpc('my_prefs', { p_put: put ?? null })),
     async signOut() {

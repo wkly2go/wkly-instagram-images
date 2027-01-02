@@ -2,9 +2,9 @@
 //  결재 · 할 일 · 콘텐츠 검수는 화면이 이미 받는 목록으로, 나머지(신청 · 문의 · 메일 · 마감 …)는 DB 함수 waiting_for_me 로 받음 · 새 알림은 만들지 않음
 //  읽었다고 사라지지 않고 처리해야 사라짐. 순수 규칙이라 시험(tests/waiting.test.ts)이 그대로 부름
 import { toDecide } from './docConfirm.ts'
-import type { ApprovalSummary, Task } from './types'
+import type { ApprovalSummary, AttendanceCheckin, Task } from './types'
 
-export type WaitKind = 'approval' | 'leave' | 'plan' | 'ad' | 'pay' | 'inquiry' | 'inquiry_old' | 'mail' | 'sent' | 'fix' | 'bid' | 'guest' | 'quote' | 'close' | 'tasks' | 'review' | 'planask'
+export type WaitKind = 'approval' | 'leave' | 'plan' | 'checkin' | 'ad' | 'pay' | 'inquiry' | 'inquiry_old' | 'mail' | 'sent' | 'fix' | 'bid' | 'guest' | 'quote' | 'close' | 'tasks' | 'review' | 'planask'
 
 /** DB 함수가 돌려주는 한 줄 */
 export interface WaitRow {
@@ -41,7 +41,7 @@ const kst = (ms: number) => new Date(ms + KST).toISOString()
 const daysTo = (ms: number, now: number) => Math.floor((ms + KST) / DAY) - Math.floor((now + KST) / DAY)
 const time = (s: string | null | undefined) => { const t = s ? Date.parse(s) : NaN; return Number.isNaN(t) ? null : t }
 
-const TAG: Record<WaitKind, string> = { approval: '결재', leave: '휴가 신청', plan: '근무 신청', ad: '광고 승인', pay: '결제', inquiry: '문의', inquiry_old: '문의', mail: '메일 답장', sent: '보낸 메일', fix: '고칠 문서', bid: '제출 마감', guest: '협업방', quote: '답 기다림', close: '마감', tasks: '할 일', review: '검수', planask: '열람 신청' }
+const TAG: Record<WaitKind, string> = { approval: '결재', leave: '휴가 신청', plan: '근무 신청', checkin: '휴대폰 출근', ad: '광고 승인', pay: '결제', inquiry: '문의', inquiry_old: '문의', mail: '메일 답장', sent: '보낸 메일', fix: '고칠 문서', bid: '제출 마감', guest: '협업방', quote: '답 기다림', close: '마감', tasks: '할 일', review: '검수', planask: '열람 신청' }
 /** 여러 건을 묶은 줄: 한 건짜리 급한 것 뒤에 */
 const BUNDLE: WaitKind[] = ['inquiry_old', 'tasks', 'review']
 /** 시각까지 정해진 것 (나머지는 날짜만) */
@@ -77,6 +77,8 @@ export interface WaitInput {
   tasks: readonly Pick<Task, 'id' | 'title' | 'status' | 'assignee_id' | 'created_by' | 'created_at' | 'due_date' | 'origin_ref' | 'project_id'>[]
   /** 콘텐츠 검수 한 줄 (lib/contentReview.ts reviewLine) */
   review?: { text: string; sub: string; to: string } | null
+  /** 오늘 휴대폰 출근 가운데 관리자가 확인할 것 (사전 신청이 없던 것) */
+  checkins?: readonly Pick<AttendanceCheckin, 'id' | 'user_id' | 'at' | 'kind' | 'note' | 'status'>[]
   me: { id: string; role: string }
   /** 활성 사람 팀원의 이름 (AI · 그만둔 사람은 null) */
   person: (id: string | null) => string | null
@@ -92,6 +94,9 @@ export function waitingItems(i: WaitInput): WaitItem[] {
   const out: WaitItem[] = i.rows.map(r => item(r, r.k === 'sent' ? { who: null } : {}))
   for (const a of toDecide(i.approvals, i.me))
     out.push(item({ k: 'approval', ref: a.id, title: a.title, who: i.nameOf?.(a.requested_by) || null, project: i.projectOf?.(a.project_id) ?? null, at: a.created_at, due: a.due ?? null, link: `/approvals?id=${a.id}`, n: 1 }, { approval: a, ...(a.kind ? { tag: a.kind } : {}) }))
+  // 본인 것은 다른 신청처럼 여기에 올리지 않음
+  if (i.me.role === 'admin') for (const c of i.checkins ?? []) if (c.status === '대기' && c.user_id !== i.me.id)
+    out.push(item({ k: 'checkin', ref: c.id, title: `${kst(Date.parse(c.at)).slice(11, 16)} ${c.kind}${c.note ? ` · ${c.note}` : ''}`, who: i.nameOf?.(c.user_id) || null, project: null, at: c.at, due: null, link: '/hr?tab=attendance', n: 1 }))
   // 할 일은 건수 한 줄만 (개인 업무의 '내 할 일' 표와 겹치지 않게). 이미 제 줄이 있는 것(고칠 문서 · 제출 · 문의 답장)은 두 번 세지 않음
   const own = new Set(i.rows.flatMap(r => (r.k === 'fix' ? [r.ref] : r.k === 'bid' ? [`bid:${r.ref}:submit`] : r.k === 'inquiry' ? [`inquiry:${r.ref}`] : [])))
   const mine = i.tasks.filter(t => t.assignee_id === i.me.id && t.status !== '완료' && !own.has(t.id) && !own.has(t.origin_ref ?? ''))

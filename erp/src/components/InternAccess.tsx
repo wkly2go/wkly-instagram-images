@@ -2,17 +2,17 @@
 import { X } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import type { InternPerson } from '../lib/intern'
-import { Button } from './ui'
+import { Button, Empty } from './ui'
 import '../pages/Intern.css'
 
-export default function InternAccess() {
+export default function InternAccess({ empty }: { empty?: string }) {
   const { api, version } = useApp()
   const { busy, run } = useAction()
-  const { data, reload } = useAsync(async () => {
+  const { data, reload, loading } = useAsync(async () => {
     const list = await api.intern<InternPerson[]>('list')
     return { list, projects: list.length ? await api.listProjects() : [] }
   }, [version], { list: [] as InternPerson[], projects: [] as Awaited<ReturnType<typeof api.listProjects>> })
-  if (!data.list.length) return null
+  if (!data.list.length) return empty && !loading ? <Empty>{empty}</Empty> : null
   const nameOf = (id: string) => data.projects.find(p => p.id === id)?.name ?? '프로젝트'
   const go = (fn: 'project_set' | 'ask_close' | 'stop', args: Record<string, unknown>, ok: string) => run(async () => { await api.intern(fn, args); reload() }, ok)
   return (

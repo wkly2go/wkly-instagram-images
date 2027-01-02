@@ -28,6 +28,8 @@ export interface Profile {
 /** 인사기록: 본인·관리자만 조회, 관리자만 수정 */
 export interface HrRecord {
   profile_id: string
+  /** 고용한 회사 (급여명세서 · 인원 계산) */
+  company?: string | null
   joined_on: string | null
   phone: string | null
   birthday: string | null
