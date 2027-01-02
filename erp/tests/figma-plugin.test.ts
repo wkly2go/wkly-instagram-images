@@ -107,15 +107,16 @@ function table(o: { first?: (els: LEl[]) => void } = {}) {
     for (const s of sk) if (s.type === 'frame') for (const c of s.children) home.set(c, s.id)
     return sk.map(s => ({ version: 1, versionNonce: 1, isDeleted: false, frameId: home.get(s.id) ?? null, textAlign: 'left', ...s, width: s.width ?? String(s.text ?? '').length * (s.fontSize ?? 1) * 0.6, height: s.height ?? (s.fontSize ?? 1) * 1.2, customData: s.customData ?? null }) as LEl)
   }
+  const hits = { n: 0 }
   const host: BridgeHost = {
-    me: 'board', link: () => link, elements: () => els, hasFile: () => true, addFiles() {}, convert, free: () => free, focus: () => true, changed() {},
+    me: 'board', link: () => link, elements: () => els, hasFile: () => true, addFiles() {}, convert, free: () => free, focus: () => true, changed() {}, applied() { hits.n++ },
     apply(next) { els = [...next]; s.touched() }, frames(x) { link.nodes = x as any }, say: t => said.push(t),
   }
   const s = new BridgeSession(host, on => { hearBoard = on; return { send: (_to, m: any) => { if (m.t !== 'here' && m.t !== 'bye') queueMicrotask(() => void side.hear(JSON.parse(JSON.stringify(m)))) }, close() {} } })
   const id = (raw: string) => P + safeNode(raw), get = (raw: string) => els.find(e => e.id === id(raw))!
   const edit = (i: string, p: Partial<LEl>) => { els = els.map(e => (e.id === i ? { ...e, ...p, version: e.version + 1 } : e)); s.touched() }
   open.add(() => { s.close(); side.stop() })
-  return { page, f, n, side, s, said, id, get, edit, els: () => els, add: (e: LEl) => { els = [...els, e]; s.touched() }, setFree: (v: boolean) => { free = v },
+  return { hits, page, f, n, side, s, said, id, get, edit, els: () => els, add: (e: LEl) => { els = [...els, e]; s.touched() }, setFree: (v: boolean) => { free = v },
     start: async () => { hearBoard('plug', { t: 'hi', name: '보아', lead: 'board' }); await wait(20); if (o.first) { o.first(els) } }, stop: () => { s.close(); side.stop() } }
 }
 test('한 바퀴: 처음에는 피그마 모습을 그대로 받고 피그마에는 아무것도 쓰지 않음', async () => {
@@ -145,6 +146,19 @@ test('한 바퀴: 보드에서 글 · 자리 · 색 · 지움이 피그마로, �
   // 보드에서 되돌리기를 누르면 피그마에서도 다시 보임
   b.edit(b.id('1:6'), { isDeleted: false }); await wait(600)
   assert.equal(b.n('1:6').visible, true); assert.equal(b.get('1:6').isDeleted, false)
+  b.stop()
+})
+test("한 바퀴: 플러그인으로 주고받은 것도 '마지막 적용'으로 셈 — 이어지기만 했거나 못 옮긴 것은 세지 않음", async () => {
+  const b = table(); await b.start(); await wait(350)
+  const n0 = b.hits.n
+  await wait(600); assert.equal(b.hits.n, n0)
+  b.n('1:6').characters = '피그마에서 고침'; b.f.poke(b.n('1:6'), ['characters']); await wait(300)
+  assert.equal(b.hits.n, n0 + 1)
+  b.edit(b.id('1:6'), { text: '보드에서 고침' }); await wait(700)
+  assert.equal(b.n('1:6').characters, '보드에서 고침')
+  const n1 = b.hits.n
+  assert.ok(n1 > n0 + 1)
+  await wait(600); assert.equal(b.hits.n, n1)
   b.stop()
 })
 test('한 바퀴: 보드에 새로 그린 것이 피그마에 하나만 생기고 보드에서도 하나로 남음', async () => {
