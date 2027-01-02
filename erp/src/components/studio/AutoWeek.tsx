@@ -15,6 +15,7 @@ import { grow } from '../../lib/studio/growth'
 import { addWeeks, allSlots, captionOf, missing, pageCount, slotsOf, weekLabel, weekOf } from '../../lib/studio/model'
 import { canFilm, FILM_ACCEPT, FILM_PAGE, filmFile, filmPage, putFilm } from '../../lib/studio/film'
 import { addPicture, loadPictures, pageFile, PHOTO_ACCEPT, photoProblem, type Pictures } from '../../lib/studio/pictures'
+import { LabNote } from './LabNote'
 import { offRule } from '../../lib/studio/makeRules'
 import { isRoundup, rounds, roundStatus, roundText, type Round } from '../../lib/studio/roundup'
 import { GROUPS, inSeries, isReelLine, lineName, LINKED, outlets, SERIES, shelf, type Group } from '../../lib/studio/weekPlan'
@@ -234,12 +235,12 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
   const linked = linkedReview(s, reviews), shots = shotsOf(linked)
   // 릴스의 게시글은 완성본에서 뽑음 (검수 항목이 이미 있으면 그 글)
   const draft = useAsync(async () => {
-    if (!reel) return { caption: had?.caption || (st ? grow(s.line, captionOf(st.series, st.doc)) : ''), title: '', notes: [], faces: false }
+    if (!reel) return { caption: had?.caption || (st ? grow(s.line, captionOf(st.series, st.doc)) : ''), title: '', notes: [], plan: null, sec: null, faces: false }
     const j = job && s.status === '확인 대기' ? (await api.videoJobs()).find(x => x.id === job) : null
     const { draftPost } = await import('../../lib/reelPublish'), d = draftPost(j?.plan as never, s.title)
     const until = (j?.plan as { blocks?: { card?: { until?: string } }[] } | undefined)?.blocks?.find(b => b.card?.until)?.card?.until
-    return { caption: had?.caption || grow(s.line, d.caption, !!until && until < s.day), title: d.title, notes: filmNotes(j?.plan), faces: !!j && facesOpen(j) }
-  }, [api, s.id], null as { caption: string; title: string; notes: string[]; faces: boolean } | null)
+    return { caption: had?.caption || grow(s.line, d.caption, !!until && until < s.day), title: d.title, notes: filmNotes(j?.plan), plan: j?.plan ?? null, sec: j?.duration_seconds ?? null, faces: !!j && facesOpen(j) }
+  }, [api, s.id], null as { caption: string; title: string; notes: string[]; plan: unknown; sec: number | null; faces: boolean } | null)
   // AI 가 얼굴을 다시 보지 않은 릴스는 영상을 보고 눌러야 배포할 수 있다
   const [legal, setLegal] = useState(false)
   const [seen, setSeen] = useState(false), unseen = !!draft.data?.faces && !seen
@@ -310,6 +311,7 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
         {linked?.status === '수정 요청' && <p className="rp-bad" role="status">수정 요청을 보낸 편입니다. 새 판이 올라오면 다시 확인할 수 있습니다.</p>}
         {st && may && ['자료 기다림', '확인 대기', '실패'].includes(s.status) && canFilm(st.series, st.doc) && <FilmPut s={s} on={clip >= 0} onDone={onFill} />}
         {can && !!draft.data?.notes.length && <ul className="aw-need" aria-label="올리기 전에 볼 것">{draft.data.notes.map(n => <li key={n}>{n}</li>)}</ul>}
+        {can && reel && draft.data && <LabNote plan={draft.data.plan} sec={draft.data.sec} caption={caption} />}
         {can && draft.data && odd.length > 0 && <ul className="aw-need" aria-label="제작 규칙과 다른 점">{odd.map(n => <li key={n}>{n}</li>)}</ul>}
         {reel && (film.data ? <video src={film.data} controls playsInline preload="metadata" /> : <Empty>{s.job?.status === '멘트 확인' ? "장면을 나눠 두었습니다. '고치기'에서 멘트를 확인해 주세요." : s.status === '만드는 중' ? '촬영 영상으로 릴스를 만들고 있습니다.' : '아직 완성본이 없습니다.'}</Empty>)}
         {can && draft.data?.faces && <FacesCheck checked={seen} disabled={busy} onChange={setSeen} />}

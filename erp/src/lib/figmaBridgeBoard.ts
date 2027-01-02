@@ -22,6 +22,8 @@ export interface BridgeHost {
   frames(nodes: { id: string; name: string }[]): void
   say(text: string): void
   changed(): void
+  /** 피그마 것을 보드에 넣었거나, 보드에서 고친 것을 피그마가 받았음 (연결 창의 '마지막 적용') */
+  applied(): void
   focus(): boolean
 }
 export interface BridgeStatus { live: boolean; lead: boolean; who: string; waiting: number; only: number; note: string }
@@ -138,12 +140,14 @@ export class BridgeSession {
     const frameIds = new Set([...changed].map(f => this.elId(f)))
 
     // 답: 보낸 뒤 또 고치지 않은 것은 피그마의 결과로 확정
+    let sent = false
     const accept = new Set<string>(), made = new Map<string, string>()
     const byId = new Map(all.map(e => [e.id, e])), byLink = new Map(all.map(e => [linkId(e), e]))
     const homeOf = (e: LEl) => { const k = this.known.get(linkId(e)); return (k ? byId.get(this.elId(k.frame)) : e.frameId ? byId.get(e.frameId) : null) ?? null }
     if (m.ack && this.flight?.b === m.ack.b) {
       const fl = this.flight
       this.flight = null
+      sent = fl.ops.length > m.ack.no.length
       for (const [id, key] of fl.keys) { const e = byId.get(id); if (e && editKey(e, homeOf(e)) === key) accept.add(id) }
       for (const n of m.ack.no) {
         const e = byId.get(n.el), op = fl.ops.find(o => o.el === n.el)
@@ -174,7 +178,9 @@ export class BridgeSession {
     const inc = new Map(incoming.map(e => [e.id, e]))
     const cur = made.size ? all.map(e => { const as = made.get(e.id); return as ? { ...e, customData: { ...(e.customData ?? {}), ...(inc.get(as)?.customData ?? {}), fgAs: { as, el: e.id } }, version: e.version + 1, versionNonce: Math.floor(Math.random() * 2e9) + 1, updated: Date.now() } : e }) : all
     const plan = planSync(cur, incoming, link.stamp, { accept, keepDead: true, scope: m.full ? undefined : id => frameIds.has(id) || changed.has(this.known.get(id)?.frame ?? '') })
-    if (plan.elements.length !== all.length || plan.elements.some((e, i) => e !== all[i])) this.host.apply(plan.elements)
+    const moved = plan.elements.length !== all.length || plan.elements.some((e, i) => e !== all[i])
+    if (moved) this.host.apply(plan.elements)
+    if (moved || sent) this.host.applied()
     if (need.length) this.tell({ t: 'pics', ids: [...new Set(need)].slice(0, 200) })
     if (first) {
       this.started = true

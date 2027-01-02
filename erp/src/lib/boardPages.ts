@@ -74,3 +74,11 @@ export function fitView(box: { x: number; y: number; width: number; height: numb
 
 /** 목록에 보일 이름 */
 export const pageLabel = (p: PageBox, i: number) => (p.name && p.name.trim() ? p.name.trim().slice(0, 24) : `페이지 ${i + 1}`)
+
+/** 열자마자 맞춘 뒤의 화면 상태 */
+export type FitSeen = { width: number; height: number; zoom: number; scrollX: number; scrollY: number; busy?: boolean }
+/** 맞춘 뒤 옆 칸이 열려 판의 폭이 달라지면 다시 맞출지: 사람이 이미 움직였거나 무엇을 고르고 있으면 그만('stop') */
+export function refit(was: FitSeen, now: FitSeen): 'fit' | 'keep' | 'stop' {
+  if (now.busy || Math.abs(now.zoom - was.zoom) > 1e-6 || Math.abs(now.scrollX - was.scrollX) > 0.5 || Math.abs(now.scrollY - was.scrollY) > 0.5) return 'stop'
+  return Math.abs(now.width - was.width) > 1 ? 'fit' : 'keep'
+}
