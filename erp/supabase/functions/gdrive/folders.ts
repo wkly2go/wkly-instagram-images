@@ -89,6 +89,12 @@ export function folderYear(code: string | null, now = Date.now()): number {
   return Math.max(kstYear(now), m ? 2000 + Number(m[1]) : 0)
 }
 
+/** 살필 연도 묶음: 올해 · 지난해, 그리고 연번이 다음 해인 프로젝트가 있거나 11월부터는 다음 해 것도 (2027-01-02) */
+export function groupYears(codes: (string | null)[], now = Date.now()): number[] {
+  const year = kstYear(now), month = new Date(now + 9 * 3600_000).getUTCMonth() + 1
+  return [year, year - 1, ...(month >= 11 || codes.some(c => folderYear(c, now) === year + 1) ? [year + 1] : [])]
+}
+
 /** 인트라넷 상태 → 있어야 할 자리 ('' = 묶음 바로 아래) */
 export const placeOf = (status: string) => (status === 'NIC' || status === '완료' || status === '보류' ? status : '')
 /** 보관 폴더 이름 (holdingStatus 의 반대) */

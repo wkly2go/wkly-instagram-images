@@ -319,3 +319,22 @@ test('서버 함수: 함께 만들기가 도는 동안에는 함께 묻기를 �
   assert.equal((await db.query('select count(*)::int n from ai_team_requests')).rows[0].n, 0)
 })
 
+
+test('추가 의견은 관리자 확인, 예산, 모델 및 공개 자료 조건을 모두 충족해야 한 번만 요청한다', async () => {
+  const data = { action: 'free_contribution', confirmed: true, provider: 'meta', question: GOAL }
+  assert.equal((await serve(data)).called.length,0)
+  await prove()
+  for (const p of [{confirmed:false},{provider:'google'},{provider:'openai'},{provider:'claude'},{provider:'xai'},{key:'fake'},{question:'급 여를 올려 주세요'},{question:'안'.repeat(4501)}]) {
+    assert.equal((await serve({...data,...p})).called.length,0)
+  }
+  assert.equal((await serve(data, {who: STAFF})).called.length,0)
+  const result = await serve(data, { say: () => '동선을 두 곳으로 나눠 주세요.' })
+  assert.deepEqual(result.called.map(c=>c.host), [HOSTS.meta])
+  assert.equal(result.body.model,'Llama 4 Scout')
+  assert.equal((await serve(data, {say: () => '010-1234-5678'})).status,422)
+  assert.equal((await serve(data, {cut: 1})).status,422)
+  assert.equal((await serve(data, {lost: 1})).called.length,1)
+  await db.exec("update private.ai_spare_calls set neurons=4500")
+  assert.equal((await serve(data)).called.length,0)
+  assert.equal((await db.query('select count(*)::int n from public.ai_team_requests')).rows[0].n,0)
+})

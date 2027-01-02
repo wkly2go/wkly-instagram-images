@@ -6,7 +6,7 @@ export type Check = { at: string | null; until: string | null; by: string | null
 export type GrantState = Statement & { checks: Partial<Record<Provider, Check>>; org: string | null }
 
 export const BILLING: Record<Provider, { name: string; page: string; label: string; auto: string }> = {
-  chatgpt: { name: 'ChatGPT', page: 'https://platform.openai.com/settings/organization/billing/overview', label: 'OpenAI 결제 화면 열기', auto: '자동 충전(Auto recharge)' },
+  chatgpt: { name: 'ChatGPT', page: 'https://platform.openai.com/settings/organization/billing/credit-grants', label: 'OpenAI 결제 화면 열기', auto: '자동 충전(Auto recharge)' },
   claude: { name: 'Claude', page: 'https://platform.claude.com/settings/billing', label: 'Claude Console 결제 화면 열기', auto: '자동 충전(Auto reload)' },
 }
 const demo = !import.meta.env?.VITE_SUPABASE_URL
@@ -49,8 +49,14 @@ export async function grantState(): Promise<GrantState> {
   if (!Array.isArray(data?.rows) || !('gptStop' in data) || !('otherStop' in data)) throw new Error('사용량을 가져오지 못했습니다.')
   return { ...data, checks: data.checks ?? {} }
 }
-export async function grantConfirm(provider: Provider, balance: number, newGrant: boolean): Promise<void> {
-  if (!demo) { await studioRpc('wkly_grant_confirm', { p_provider: provider, p_balance: balance, p_billing_off: true, p_new_grant: newGrant }); return }
+export function separateBalance(free: number | null, paid: number | null, total: number | null) {
+  const cents = (n: number) => Math.round(n * 100)
+  return free != null && paid != null && total != null && [free, paid, total].every(n => Number.isFinite(n) && n>=0 && n<1000000 && cents(n)/100 === n)
+    && cents(free) + cents(paid) === cents(total)
+}
+export async function grantConfirm(provider: Provider, balance: number, paid: number, total: number, blocked: boolean, newGrant: boolean): Promise<void> {
+  if (!blocked || paid !== 0 || !separateBalance(balance, paid, total)) throw new Error('잔액 구분과 결제 차단을 확인해 주세요.')
+  if (!demo) { await studioRpc('wkly_free_grant_confirm', { p_provider: provider, p_free: balance, p_paid: paid, p_total: total, p_paid_blocked: blocked, p_billing_off: true, p_new_grant: newGrant }); return }
   const now = Date.now()
   sample.checks[provider] = { at: new Date(now).toISOString(), until: new Date(now + 24 * 3600000).toISOString(), by: '관리자', balance, used: 0, open: 0 }
   sample[provider === 'chatgpt' ? 'gptStop' : 'otherStop'] = balance > (provider === 'chatgpt' ? 2 : 1) * sample.limit ? null : '남은 무료 잔액이 부족합니다.'
