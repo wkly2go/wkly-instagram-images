@@ -11,19 +11,7 @@ export const KINDS: Record<Kind, { label: string; hint: string; ask: string }> =
 }
 export const QUESTION_MAX = 6000
 
-/** 다른 회사 AI 에 보내면 안 되는 내용인지. 걸린 까닭을 돌려준다 (없으면 null) */
-export function privateIn(text: string): string | null {
-  const t = text.normalize('NFKC')
-  if (/(?<!\d)\d{6}\s*[-–]?\s*[1-8]\d{6}(?!\d)|주민\s*(등록)?\s*번호|여권\s*번호/.test(t)) return '주민번호나 여권번호'
-  if (/[\w.+-]+@[\w-]+\.[\w.]{2,}|(?:\+\s?82[-. ]?\(?0?\)?\d{1,2}|(?<!\d)0\d{1,2})[-. )]?\s?\d{3,4}[-. ]?\d{4}(?!\d)/.test(t)) return '전화번호나 메일 주소'
-  if (/(?:sk-|xai-|AIza|AQ\.|LLM_|sb_secret_|figd_|xox[a-z]-|EAA)[\w.-]{12,}|eyJ[\w-]{10,}\.[\w-]+|비밀번호|비밀\s*키|인증\s*번호/.test(t)) return '열쇠나 비밀번호'
-  // '지급여부' · '지원가능' 같은 낱말 속의 급여 · 원가는 넘어간다
-  if (/계좌\s*번호|통장\s*사본|(?<![취발지수공])급여(?!부)|월급|연봉|실수령|인건비|노무비|손익|매출액|영업\s*이익|순이익|이윤율|수주액|(?<![지공병직회정학대])원가(?!능)/.test(t)) return '급여나 회사 돈 이야기'
-  // '하루 2만 명'처럼 세는 말이 붙으면 금액이 아니다
-  if (/(?<![\d,.])\d{1,3}(?:,\d{3}){2,}(?![\d,])|\d[\d,]{3,}\s*원|\d[\d,.]*\s*[십백천]*\s*(?:조|억|만)(?![가-힣]*\s*(?:명|번|회|개|장|건|뷰|분|평|보|부|병|잔|자|팔로|구독|조회|방문))|\$\s?\d[\d,]{3,}/.test(t)) return '금액'
-  if (/사업\s*계획서|투자\s*유치|IR\s*자료|계약서|계약\s*금|대외비|내부용/i.test(t)) return '계약이나 사업계획, 투자 자료'
-  return null
-}
+export { privateIn } from '../wkly-studio-ai/privacy.ts'
 
 /** 그 회사의 열쇠 모양인지. 다른 회사 열쇠를 엉뚱한 곳에 보내지 않게, 물어보기 전에 거른다 */
 export function keyFits(p: Exclude<Provider, 'claude'>, v: string): boolean {

@@ -45,3 +45,10 @@
 .pair-warn button{margin-left:4px}
 @media(max-width:760px){.grant-one button,.grant-one input[inputmode]{min-height:42px}}
 .pair-when{white-space:nowrap}
+.pair-studio .task-current{border-color:#2357bf;background:#f3f7ff;color:#152742}
+.pair-studio .task-group button[aria-pressed=true]{background:#1c4bc5;color:white;border-color:#1c4bc5}
+.pair-studio .task-group button{min-height:40px;background:var(--paper,#fff);color:var(--ink,#152742)}
+.pair-studio .pair-wrap>.pair-hint{margin-top:6px;font-size:14px}
+.pair-history{overflow-wrap:break-word}
+.pair-history p{white-space:pre-wrap}
+.pair-history details{padding:10px 0}
