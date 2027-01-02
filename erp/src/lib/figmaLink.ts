@@ -20,6 +20,8 @@ export interface FigmaLink {
   /** 마지막으로 맞춘 때의 피그마 수정 시각 (ISO) */
   modified: string | null
   synced_at: string | null
+  /** 마지막으로 보드가 실제로 바뀐 때 (synced_at 은 견줘 본 때라 바뀐 것이 없어도 새로 적힘 · 2027-01-02) */
+  applied_at?: string | null
   /** 피그마가 바뀌면 보드를 열어 둔 화면이 저절로 맞춤 */
   auto: boolean
   by?: string | null
@@ -196,6 +198,7 @@ export function readLinks(v: unknown): FigmaLink[] {
       nodes: Array.isArray(r.nodes) ? (r.nodes as Record<string, unknown>[]).filter(n => n && typeof n.id === 'string').slice(0, 60).map(n => ({ id: String(n.id).slice(0, 40), name: typeof n.name === 'string' ? n.name.slice(0, 120) : '' })) : [],
       ox: Number.isFinite(Number(r.ox)) ? Number(r.ox) : 0, oy: Number.isFinite(Number(r.oy)) ? Number(r.oy) : 0,
       modified: typeof r.modified === 'string' ? r.modified : null, synced_at: typeof r.synced_at === 'string' ? r.synced_at : null,
+      applied_at: typeof r.applied_at === 'string' && Number.isFinite(Date.parse(r.applied_at)) ? r.applied_at : null,
       auto: r.auto !== false, by: typeof r.by === 'string' ? r.by : null,
       hold: typeof r.hold === 'string' && Number.isFinite(Date.parse(r.hold)) ? r.hold : null,
       claim: r.claim && typeof r.claim === 'object' && typeof (r.claim as Record<string, unknown>).by === 'string' && typeof (r.claim as Record<string, unknown>).at === 'string'
@@ -244,6 +247,11 @@ const ANCHOR_GAP = 1.5
 export function anchorMoved(e: LEl, frame?: { x: number } | null): boolean {
   return e.type === 'text' && typeof e.customData?.fga === 'number' && Math.abs(textAnchor(e, frame) - e.customData.fga) > ANCHOR_GAP
 }
+/** 사람이 보드에서 고쳤거나 지운 것인가 — 맞추기가 건드리지 않는 것 (프레임은 지운 것만 · planSync 와 figmaDiff 가 같이 씀) */
+export function handled(e: LEl, home: { x: number; y: number } | null | undefined, fresh: boolean): boolean {
+  if (e.isDeleted) return fresh && !e.customData?.fgGone
+  return e.type !== 'frame' && typeof e.customData?.fg === 'string' && (fingerprint(e, home) !== e.customData.fg || anchorMoved(e, home))
+}
 /** 받아 온 요소에 지문을 붙임 (맞춘 뒤 사람이 고쳤는지 알아보려고) */
 export function stampIncoming<T extends LEl>(incoming: readonly T[]): T[] {
   const frames = new Map(incoming.filter(e => e.type === 'frame').map(e => [e.id, e]))
@@ -289,8 +297,8 @@ export function planSync<T extends LEl>(current: readonly T[], incoming: readonl
     const was = typeof e.customData?.fg === 'string' ? (e.customData.fg as string) : null
     const home = e.frameId ? curFrames.get(e.frameId) : null
     const mine = !e.isDeleted && was !== null && (fingerprint(e, home) !== was || anchorMoved(e, home))
-    // 보드에서 지운 것(지움 표시가 남아 있는 동안)도 사람이 고친 것으로 봄
-    const edited = e.type !== 'frame' && (mine || (!!e.isDeleted && !!fresh && !e.customData?.fgGone))
+    // 보드에서 지운 것(지움 표시가 남아 있는 동안 · 프레임도)은 사람이 고친 것으로 봄
+    const edited = handled(e, home, !!fresh)
     if (edited && !o.overwrite && !o.accept?.has(e.id)) { stats.kept++; out.push(e); continue }
     if (!fresh) {
       if (e.isDeleted) { out.push(o.accept?.has(e.id) && !e.customData?.fgGone ? { ...e, customData: { ...(e.customData ?? {}), fgGone: true }, version: e.version + 1, versionNonce: nonce(), updated: now } : e); continue }
@@ -304,6 +312,8 @@ export function planSync<T extends LEl>(current: readonly T[], incoming: readonl
     if (!e.isDeleted && !mine && was !== null && was === next && !moved && !slid) {
       // 가로 기준 자리 표시가 없는 예전 글: 내용은 그대로 두고 표시만 붙임
       if (e.type === 'text' && typeof e.customData?.fga !== 'number' && typeof fresh.customData?.fga === 'number') out.push({ ...fresh, version: e.version + 1, versionNonce: nonce(), updated: now })
+      // 그림의 내용 표(fgs)만 달라짐: 모양은 그대로 두고 표만 새로
+      else if (typeof fresh.customData?.fgs === 'string' && fresh.customData.fgs !== e.customData?.fgs) out.push({ ...e, customData: { ...(e.customData ?? {}), fgs: fresh.customData.fgs }, version: e.version + 1, versionNonce: nonce(), updated: now })
       else out.push(e)
       stats.same++
       continue
@@ -311,7 +321,9 @@ export function planSync<T extends LEl>(current: readonly T[], incoming: readonl
     stats.updated++
     out.push({ ...fresh, version: e.version + 1, versionNonce: nonce(), updated: now })
   }
-  for (const e of incoming) if (!seen.has(e.id)) { stats.added++; out.push(e) }
+  // 보드에서 지운 프레임에 피그마가 새로 만든 것은 넣지 않음 (프레임 없이 떠 있게 됨)
+  const dead = new Set(out.filter(e => e.type === 'frame' && e.isDeleted && !e.customData?.fgGone).map(e => e.id))
+  for (const e of incoming) if (!seen.has(e.id) && !dead.has(e.frameId ?? '')) { stats.added++; out.push(e) }
   return { elements: out, stats }
 }
 
@@ -346,6 +358,12 @@ export function keptImages(all: readonly LEl[], stamp: string, has: (fileId: str
     if (e.type !== 'image' || !e.fileId || !e.id.startsWith(prefix) || !has(e.fileId)) continue
     out.set(e.id.slice(prefix.length), e.fileId)
   }
+  return out
+}
+/** 보드에 있는 그림마다 받을 때의 내용 표 — 서버가 지금 피그마의 표와 견줘, 달라진 그림만 다시 보냄 (표가 없는 예전 그림은 한 번 다시 받음) */
+export function keptSigs(all: readonly LEl[], stamp: string): Record<string, string> {
+  const prefix = linkPrefix(stamp), out: Record<string, string> = {}
+  for (const e of all) if (e.type === 'image' && e.id.startsWith(prefix) && typeof e.customData?.fgs === 'string') out[e.id.slice(prefix.length)] = e.customData.fgs
   return out
 }
 /** 지금 실시간으로 살피는 연결이 있나 (단추의 '실시간' 표시) */

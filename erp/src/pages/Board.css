@@ -257,6 +257,27 @@ html[data-board-full] .app-page .topbar { display: none !important; }
 .board-flink-top b { color: var(--tx-title); font-weight: 600; }
 .board-flink-flag { color: var(--red); font-weight: 600; white-space: nowrap; }
 .board-flink-live { color: var(--tx-sub); border: 1px solid var(--fx-stroke); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+.board-flink-state { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; color: var(--tx-body); }
+.board-flink-state b { color: var(--tx-title); font-weight: 600; white-space: nowrap; }
+.board-flink-state.error b { color: var(--red); }
+.board-flink-times { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 0; }
+.board-flink-times div { display: flex; gap: 6px; white-space: nowrap; }
+.board-flink-times dt { color: var(--tx-sub); }
+.board-flink-times dd { margin: 0; color: var(--tx-title); }
+.board-fdiff { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--fx-stroke); color: var(--tx-body); }
+.board-flink-list .board-fdiff ul { list-style: none; margin: 0; padding: 0; display: grid; }
+.board-flink-list .board-fdiff li { display: grid; gap: 4px; padding: 8px 0; border: 0; border-top: 1px solid var(--fx-stroke); border-radius: 0; }
+.board-fdiff label { display: flex; align-items: baseline; gap: 8px; cursor: pointer; }
+.board-fdiff-name { display: flex; flex-wrap: wrap; gap: 2px 8px; min-width: 0; }
+.board-fdiff-name b { color: var(--tx-title); font-weight: 600; white-space: nowrap; }
+.board-fdiff dl { display: grid; gap: 4px; margin: 0; padding-left: 24px; }
+.board-fdiff dl div { display: grid; grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.board-fdiff dt { color: var(--tx-sub); white-space: nowrap; }
+.board-fdiff dd { margin: 0; color: var(--tx-title); }
+.board-fdiff small { display: block; font-size: inherit; color: var(--tx-sub); }
+.board-figma-same { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 8px 10px; border: 1px solid var(--fx-stroke-strong); border-radius: 8px; color: var(--tx-body); }
+.board-figma-same span { flex: 1 1 240px; }
+.board-figma-same b { color: var(--tx-title); font-weight: 600; }
 .board-flink-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .board-flink-acts.minor .btn { color: var(--tx-sub); }
 .board-flink-auto { display: inline-flex; align-items: center; gap: 6px; color: var(--tx-body); cursor: pointer; white-space: nowrap; }
