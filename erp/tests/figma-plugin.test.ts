@@ -4,19 +4,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { applyOps } from '../figma-plugin/write.ts'
-import { FigmaSide } from '../figma-plugin/bridge.ts'
-import { Fake, fakeFigma, samplePage } from './fake-figma.ts'
-import { BridgeSession, type BridgeHost } from '../src/lib/figmaBridgeBoard.ts'
+import { Fake } from './fake-figma.ts'
+import { closeTables, setup, table, wait } from './figma-table.ts'
 import { bridgeTopic, gatherer, newBridgeCode, noText, packets, pairText, PLUGIN_V, readPair, turnBridge } from '../src/lib/figmaBridge.ts'
-import { figmaToSkeleton } from '../src/lib/figmaToBoard.ts'
-import { linkPrefix, safeNode, type FigmaLink, type LEl } from '../src/lib/figmaLink.ts'
+import { type FigmaLink, type LEl } from '../src/lib/figmaLink.ts'
 import { openBridgeRoom } from '../src/lib/figmaBridgeRoom.ts'
 import { makePlugin } from '../scripts/build-figma-plugin.mjs'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const ALL = new Set(['1:2', '1:10'])
-const wait = (ms = 0) => new Promise(r => setTimeout(r, ms))
-const setup = () => { const page = samplePage(), f = fakeFigma(page); return { page, f, n: (id: string) => page.findOne(x => x.id === id)! } }
 
 test('짝 번호: 만든 것만 읽고, 방 이름은 번호를 알아야 나옴', () => {
   const c = newBridgeCode()
@@ -92,35 +88,8 @@ test('건드리지 않는 것: 잠금 · 자동 배치 · 컴포넌트 안 · �
   assert.match(noText([{ el: 'a', why: 'lock' }, { el: 'b', why: 'lock' }]), /잠가 둔 것 2개/)
 })
 
-// ── 한 바퀴: 보드(BridgeSession) ↔ 플러그인(FigmaSide) ──
-const open = new Set<() => void>()
-test.afterEach(() => { for (const f of open) f(); open.clear() })
-function table(o: { first?: (els: LEl[]) => void; v?: number } = {}) {
-  const { page, f, n } = setup()
-  const link = { stamp: 'L1test00', key: f.fileKey!, title: '시험 파일', page: '연결 시험', nodes: [], ox: 0, oy: 0 } as unknown as FigmaLink
-  const P = linkPrefix(link.stamp)
-  let els: LEl[] = [], free = true
-  const said: string[] = []
-  let hearBoard: (from: string, m: any) => void = () => {}
-  const side = new FigmaSide(f, m => queueMicrotask(() => hearBoard('plug', JSON.parse(JSON.stringify(m)))))
-  const convert = (sk: Record<string, any>[]): LEl[] => {
-    const home = new Map<string, string>()
-    for (const s of sk) if (s.type === 'frame') for (const c of s.children) home.set(c, s.id)
-    return sk.map(s => ({ version: 1, versionNonce: 1, isDeleted: false, frameId: home.get(s.id) ?? null, textAlign: 'left', ...s, width: s.width ?? String(s.text ?? '').length * (s.fontSize ?? 1) * 0.6, height: s.height ?? (s.fontSize ?? 1) * 1.2, customData: s.customData ?? null }) as LEl)
-  }
-  const hits = { n: 0 }, seen: boolean[] = []
-  const host: BridgeHost = {
-    me: 'board', link: () => link, elements: () => els, hasFile: () => true, addFiles() {}, convert, free: () => free, focus: () => true, changed() { seen.push(s?.status.live ?? false) },
-    picture: async e => ({ mime: 'image/jpeg', data: btoa(`사진 ${e.fileId}`.replace(/[^\x20-\x7e]/g, '')) }), applied() { hits.n++ },
-    apply(next) { els = [...next]; s.touched() }, frames(x) { link.nodes = x as any }, say: t => said.push(t),
-  }
-  const s = new BridgeSession(host, on => { hearBoard = on; return { send: (_to, m: any) => { if (m.t !== 'here' && m.t !== 'bye') queueMicrotask(() => void side.hear(JSON.parse(JSON.stringify(m)))) }, close() {} } })
-  const id = (raw: string) => P + safeNode(raw), get = (raw: string) => els.find(e => e.id === id(raw))!
-  const edit = (i: string, p: Partial<LEl>) => { els = els.map(e => (e.id === i ? { ...e, ...p, version: e.version + 1 } : e)); s.touched() }
-  open.add(() => { s.close(); side.stop() })
-  return { seen, say: (m: any) => hearBoard('plug', m), hits, page, f, n, side, s, said, id, get, edit, els: () => els, add: (e: LEl) => { els = [...els, e]; s.touched() }, setFree: (v: boolean) => { free = v },
-    start: async () => { hearBoard('plug', { t: 'hi', name: '보아', lead: 'board', v: o.v ?? PLUGIN_V }); await wait(20); if (o.first) { o.first(els) } }, stop: () => { s.close(); side.stop() } }
-}
+// ── 한 바퀴: 보드(BridgeSession) ↔ 플러그인(FigmaSide) — 가짜 판은 tests/figma-table.ts ──
+test.afterEach(closeTables)
 test('한 바퀴: 처음에는 피그마 모습을 그대로 받고 피그마에는 아무것도 쓰지 않음', async () => {
   const b = table(); await b.start(); await wait(350)
   assert.equal(b.s.status.live && b.s.status.lead, true); assert.equal(b.s.status.who, '보아')

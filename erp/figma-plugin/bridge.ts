@@ -45,6 +45,8 @@ export class FigmaSide {
     if (!this.saved) { this.saved = true; try { await this.figma.saveVersionHistoryAsync('위클리 보드 양방향 연결 전') } catch { /* 버전 기록이 안 돼도 계속 */ } }
     const { ack, touched } = await applyOps(this.figma, m.ops, new Set(this.order.map(f => f.id)), this.files)
     for (const op of m.ops) if ((op.t === 'set' && op.pic) || (op.t === 'new' && op.make.pic) || (op.t === 'show' && (op.make?.pic || op.set.pic))) this.mute.set(ack.map[op.el] || (op.t === 'new' ? '' : op.id), Date.now() + 2_000)
+    // 투명도만 바꾼 그림은 다시 그려 보내지 않음
+    for (const op of m.ops) if (op.t === 'set' && op.o !== undefined) this.mute.set(op.id, Date.now() + 2_000)
     try { this.figma.commitUndo() } catch { /* 없으면 지나감 */ }
     const full = { b: m.b, ...ack }
     this.done.set(m.b, full)
