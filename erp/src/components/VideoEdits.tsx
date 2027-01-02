@@ -303,6 +303,7 @@ function JobBody({ job, release, reviewer, mine, onAgain, onCancel, aside }: Row
         {job.status === '실패' && <div role="alert"><p className="ve-error">{failHelp(job.error).why}</p><p className="ve-meta">{failHelp(job.error, !own && job.look?.series !== 'route').todo}</p></div>}
         {job.status === '편집 중' && <p className="ve-meta">{own && !job.script_ok_at ? '맥이 촬영 영상을 내려받아 장면을 나누고 있습니다. 끝나면 멘트를 적으라는 알림이 옵니다.' : '맥이 편집하고 있습니다. 원본을 내려받고 목소리를 녹음하느라 십여 분 걸립니다.'}</p>}
         {byScene && <p className="ve-meta">{job.look?.fell ? 'AI 를 쓸 수 없어 멘트를 직접 확인하는 요청으로 바꿨습니다. ' : ''}장면을 나눠 두었습니다. '멘트 쓰기'를 눌러 채워진 글을 확인하고, 빈 장면을 적고, 컷과 커버를 고른 뒤 '이대로 만들기'를 눌러 주세요.</p>}
+        {job.status === '멘트 확인' && job.plan && <LabNote plan={job.plan} caption="" />}
         {job.status === '멘트 확인' && job.plan && !byScene && <Script key={`${job.id}-${job.rev ?? 0}`} job={job} plan={job.plan} />}
         {job.status === '완료' && <>
           {(coverUrl || url) && <div className="ve-show">
@@ -359,7 +360,6 @@ function Script({ job, plan }: { job: VideoEditJob; plan: VideoPlan }) {
   return (
     <div className="ve-script">
       <p className="ve-meta">AI 가 영상을 보고 쓴 멘트입니다. 사실과 다른 곳이 없는지 보고 고쳐 주세요. {two ? '아이템 멘트는' : '공간 소개는'} 비우면 그 장면이 빠집니다.</p>
-      <LabNote plan={{ blocks: [{ say: script.says[0] }] }} caption="" />
       {two && <Sources plan={plan} />}
       {blocks.map((_, i) => <label key={i} className="ve-field"><span>{roleLabel(blocks, i, !!two)}</span>
         <textarea className="ve-say" rows={Math.max(2, Math.ceil(script.says[i].length / 24))} maxLength={90} value={script.says[i]} onChange={e => setScript({ ...script, says: script.says.map((t, n) => (n === i ? e.target.value : t)) })} />
