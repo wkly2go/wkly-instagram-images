@@ -13,7 +13,7 @@ const FAMILIES: { id: number; name: string }[] = [
 ]
 const hex = (v: string | null | undefined) => (v && /^#[0-9a-f]{6}$/i.test(v) ? v : '#ffffff')
 
-export function BoardPropsPanel({ all, ids, selKey, frame, edit, more, onMore, onWrap, styles = [] }: { all: readonly PEl[]; ids: readonly string[]; selKey: string; frame: PEl | undefined; edit: Edit; more: boolean; onMore: () => void; onWrap: () => void; styles?: readonly BoardStyle[] }) {
+export function BoardPropsPanel({ all, ids, selKey, frame, edit, more, onMore, onWrap, styles = [], tail }: { all: readonly PEl[]; ids: readonly string[]; selKey: string; frame: PEl | undefined; edit: Edit; more: boolean; onMore: () => void; onWrap: () => void; styles?: readonly BoardStyle[]; /** 맨 아래에 덧붙일 것 (이 요소가 든 슬라이드의 크기 · 색) */ tail?: ReactNode }) {
   // 쌓기 간격: 방금 적은 값 → 지금 틈이 고르면 그 값 → 마지막에 쓴 값 (피그마 자동 레이아웃의 '간격')
   const [gap, setGap] = useState(16)
   const [typed, setTyped] = useState<{ key: string; v: number } | null>(null)
@@ -34,7 +34,8 @@ export function BoardPropsPanel({ all, ids, selKey, frame, edit, more, onMore, o
   }
   const st = styleOf(all, ids)
   const bold = st.fontFamily === BOARD_FONT.bold
-  const stop = (e: React.KeyboardEvent) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); e.stopPropagation() }
+  /** Enter = 넣기 · Esc = 치던 것을 버리고 지금 값으로 */
+  const stop = (e: React.KeyboardEvent) => { const t = e.target as HTMLInputElement; if (e.key === 'Escape') t.value = t.defaultValue; if (e.key === 'Enter' || e.key === 'Escape') t.blur(); e.stopPropagation() }
   const num = (label: string, title: string, v: number | null | undefined, on: (n: number) => void, o: { min?: number; max?: number; step?: number; unit?: string; list?: string } = {}) => (
     <label className="bpp-field" title={title}><span>{label}</span>
       <input key={`${title}${selKey}${v ?? 'x'}`} type="number" defaultValue={v == null ? '' : v} placeholder={v === null ? '여러 값' : ''} min={o.min} max={o.max} step={o.step ?? 1} list={o.list} aria-label={title}
@@ -154,6 +155,7 @@ export function BoardPropsPanel({ all, ids, selKey, frame, edit, more, onMore, o
         <div className="bpp-row">{num('굵기', '선 굵기', st.strokeWidth, n => edit((els, s) => setShapeStyle(els, s, { strokeWidth: n })), { min: 0.5, max: 40, step: 0.5 })}</div>
       </>)}
       <button type="button" className={`bpp-more${more ? ' on' : ''}`} onClick={onMore} aria-pressed={more} title="선 모양 · 화살표 머리 · 겹친 순서 · 링크 같은 나머지 값은 왼쪽 세부 패널에서"><SlidersHorizontal size={13} /> 세부 스타일 {more ? '닫기' : '열기'}</button>
+      {tail}
     </aside>
   )
 }
