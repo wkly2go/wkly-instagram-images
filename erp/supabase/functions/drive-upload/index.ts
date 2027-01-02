@@ -19,6 +19,9 @@
 //  - 2026-12-21 회의 녹음 (대표 '회의록 작성을 위한 저장 기능과 녹음 기능' · 화이트보드 '회의 녹음')
 //    mode 'meeting'    : 프로젝트 폴더 / 01.협의자료 / 03.회의록 / <YYMMDD>_회의 를 찾거나 만들고 그곳 이어 올리기 주소
 //                        (녹음 · 받아쓴 글만 · 새 폴더 · 새 파일만) · 올린 뒤 기록은 'docs_done' 그대로(03.회의록 도 받음)
+//  - 2027-01-02 프로젝트 화면의 폴더 칸 (대표 '폴더 내부 구조도 인트라넷과 연동되게 만들어') · 자리 규칙 projectFolders.ts
+//    mode 'folder'     : 프로젝트 폴더 / 표준 자리(slot) 를 찾거나 만들고 그곳 이어 올리기 주소 (번호만 다른 폴더가 있으면 그 폴더) · 올린 뒤 'docs_done' + slot
+import { inSlot, pickDir, putSlot } from './projectFolders.ts'
 import { canonical } from '../field-photos-move/rules.ts'
 import { CONTRACT_DIR, MEETING_DIR, SENT_DIR, SUBMIT_KINDS, TALK_DIR, folderKey, kstDay, meetingDirs, meetingFileOk, submitDirs, type SubmitKind } from './submitDocs.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
@@ -127,6 +130,11 @@ async function childLoose(token: string, name: string, parent: string): Promise<
   if (same) return same
   return { id: await child(token, name, parent), name }
 }
+/** 표준 자리의 폴더 (번호만 다른 폴더가 있으면 그것) — 없으면 만듦 */
+async function childSlot(token: string, name: string, parent: string): Promise<{ id: string; name: string }> {
+  const all = await gd<{ files?: { id: string; name: string }[] }>(token, `files?${new URLSearchParams({ q: `mimeType = '${FOLDER}' and trashed = false and '${parent}' in parents`, fields: 'files(id,name)', orderBy: 'createdTime', pageSize: '200', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })}`)
+  return pickDir(all.files ?? [], name) ?? { id: await child(token, name, parent), name }
+}
 const rootOf = (p: { drive_url: string | null }) => p.drive_url?.match(/\/folders\/([A-Za-z0-9_-]{10,})/)?.[1] ?? null
 async function inboxRoot(token: string): Promise<string> {
   const id = await setting('mail_inbox_folder')
@@ -178,7 +186,7 @@ Deno.serve(async req => {
   const caller = createClient(URL_, ANON, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false } })
   const { data: member } = await caller.rpc('is_active_member')
   if (member !== true) return json({ error: '팀원만 쓸 수 있습니다.' }, 403)
-  const b = (await req.json().catch(() => ({}))) as { company?: string; doc_kind?: string; category?: string; mode?: string; day?: string; project_id?: string; file_id?: string; folder_id?: string; kind?: string; doc?: string; name?: string; mime?: string; size?: number; parent?: string; origin?: string }
+  const b = (await req.json().catch(() => ({}))) as { company?: string; doc_kind?: string; category?: string; mode?: string; day?: string; project_id?: string; file_id?: string; folder_id?: string; kind?: string; doc?: string; name?: string; mime?: string; size?: number; parent?: string; origin?: string; slot?: string }
   const origin = b.origin && ORIGINS.test(b.origin) ? b.origin : req.headers.get('Origin') ?? ''
   // ── 회사 자료실 (팀원 모두가 보는 자료 · 양식)
   if (b.mode === 'company') {
@@ -221,6 +229,30 @@ Deno.serve(async req => {
       return json({ url, folder_id: at, path: names.join('/') })
     } catch (e) {
       return json({ error: e instanceof Error ? e.message : '제출 · 계약 자료 폴더 준비 실패' }, 500)
+    }
+  }
+  // ── 프로젝트 화면의 폴더 칸 → 그 표준 폴더
+  if (b.mode === 'folder') {
+    try {
+      const slot = putSlot(b.slot)
+      if (!b.project_id || !b.name || typeof b.size !== 'number' || !slot) return json({ error: '파일 정보가 없습니다.' }, 400)
+      const p = await project(b.project_id)
+      if (!p) return json({ error: '프로젝트를 찾지 못했습니다.' }, 404)
+      const root = rootOf(p)
+      if (!root) return json({ error: 'no_folder' }, 409)
+      const token = await accessToken()
+      let at = root
+      const names: string[] = []
+      for (const n of slot.dirs) {
+        const f = await childSlot(token, n, at)
+        at = f.id
+        names.push(f.name)
+      }
+      const url = await session(token, origin, { name: b.name, mime: b.mime, size: b.size }, at)
+      if (!url) return json({ error: '올리기 주소를 받지 못했습니다.' }, 502)
+      return json({ url, folder_id: at, path: names.join('/') })
+    } catch (e) {
+      return json({ error: e instanceof Error ? e.message : '폴더 준비 실패' }, 500)
     }
   }
   // ── 회의 녹음 · 받아쓴 글 → 프로젝트 드라이브 01.협의자료/03.회의록/<YYMMDD>_회의
@@ -270,8 +302,9 @@ Deno.serve(async req => {
         cur = up.parent
       }
       const keys = names.map(folderKey)
-      if (cur !== root || keys[0] !== folderKey(TALK_DIR) || (keys[1] !== folderKey(CONTRACT_DIR) && keys[1] !== folderKey(SENT_DIR) && keys[1] !== folderKey(MEETING_DIR)))
-        return json({ error: '제출 · 계약 자료 자리에 올린 파일이 아닙니다.' }, 403)
+      const slot = b.slot ? putSlot(b.slot) : null
+      if (b.slot ? cur !== root || !slot || !inSlot(slot, names) : cur !== root || keys[0] !== folderKey(TALK_DIR) || (keys[1] !== folderKey(CONTRACT_DIR) && keys[1] !== folderKey(SENT_DIR) && keys[1] !== folderKey(MEETING_DIR)))
+        return json({ error: b.slot ? '그 폴더에 올린 파일이 아닙니다.' : '제출 · 계약 자료 자리에 올린 파일이 아닙니다.' }, 403)
       const now = new Date().toISOString()
       const row = {
         id: f.id,
