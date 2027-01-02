@@ -291,7 +291,7 @@ function seed(): Store {
     p(U.haneul, '김하늘', 'member', '매니저', '외근', '오후엔 성수 현장에 있어요.', 'haneul@thewklyn.com'),
     p(U.doyun, '이도윤', 'member', '매니저', '미팅', '루프앤코 미팅 15:00', 'doyun@thewklyn.com'),
     p(U.seoyeon, '박서연', 'member', '에디터', '출근', '3주차 원고 마감 데이 ✍️', 'seoyeon@thewklyn.com'),
-    p(U.garam, '최가람', 'member', '인턴', '휴가', '내일 복귀합니다', 'garam@thewklyn.com'),
+    p(U.garam, '최가람', 'member', '사원', '휴가', '내일 복귀합니다', 'garam@thewklyn.com'),
     p(U.pm, 'WKLY 총괄', 'member', '프로젝트 총괄 (AI)', '출근', '매일 08:30 할 일을 나누고, 18:00에 일일 보고를 올려요.', 'agent@thewklyn.com', true),
     { ...p(U.intern, '이마루', 'member', '인턴', '출근', '', 'maru@thewklyn.com'), active: false },
   ]
