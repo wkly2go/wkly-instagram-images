@@ -28,3 +28,16 @@ export async function studioRpc<T>(fn:string,args?:Record<string,unknown>):Promi
   if(error) throw new Error(/[가-힣]/.test(error.message)?error.message:'요청을 처리하지 못했습니다.')
   return data as T
 }
+
+/** 제작실 원문은 팀 질문 기록에 남기지 않는다. 메타 무료 경로만 허용한다. */
+export async function metaContribution(question: string) {
+  if (!client) throw new Error('운영 계정으로 로그인해 주세요.')
+  const { data, error } = await client.functions.invoke('ai-team', { body: {
+    action: 'free_contribution', provider: 'meta', confirmed: true, question,
+  } })
+  if (error || data?.model !== 'Llama 4 Scout' || typeof data?.text !== 'string') {
+    const msg = error?.context instanceof Response ? await error.context.json().catch(() => null) : null
+    throw new Error(typeof msg?.error === 'string' ? msg.error : 'Meta 응답을 확인할 수 없습니다. 다시 호출하지 않았습니다.')
+  }
+  return data.text as string
+}
