@@ -3,13 +3,14 @@ import { useAction, useApp, useAsync } from '../lib/app'
 import { addDays, todayKey } from '../lib/date'
 import { HR_COMPANIES, HR_DOC_KINDS, type HrDoc, type HrDocInput } from '../lib/hrDesk'
 import { ask } from './Ask'
+import { HrBackupCard } from './HrBackup'
 import { Badge, Button, Empty, Field } from './ui'
 import './HrDesk.css'
 
 const dot = (s: string) => s.replace(/-/g, '.')
 const blank = (): HrDocInput => ({ company: '', profile_id: null, person: '', kind: '근로계약서', title: '', starts_on: null, ends_on: null, note: '' })
 
-/** 근로계약서와 인사 서류 — 관리자만 (대표 '그로계약과 각종 서류들이야 관리자만 열람가능하게 만들고'). 팀원 · 비서 · 검색 · 드라이브 · 공유 링크와 이어지지 않음 */
+/** 근로계약서와 인사 서류 — 관리자만 (대표 '그로계약과 각종 서류들이야 관리자만 열람가능하게 만들고'). 팀원 · 비서 · 검색 · 회사 드라이브 · 공유 링크와 이어지지 않음(백업은 대표 개인 드라이브로만) */
 export function HrDocs() {
   const { api, profiles } = useApp()
   const { busy, run } = useAction()
@@ -75,6 +76,7 @@ export function HrDocs() {
           ) : null
         })}
       </section>
+      <HrBackupCard />
     </div>
   )
 }

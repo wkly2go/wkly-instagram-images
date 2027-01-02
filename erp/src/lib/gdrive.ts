@@ -57,7 +57,7 @@ export const retryServerToken = (): void => { if (!serverCache?.token) serverCac
 /** PC 프로그램(웹 칸으로 구글 화면을 그대로 띄움)인지 */
 export const nativeGoogle = () => !!desktop()?.searchOpen
 
-const gisReady = () =>
+export const gisReady = () =>
   new Promise<Gis>((resolve, reject) => {
     const g = (window as unknown as { google?: Gis }).google
     if (g?.accounts?.oauth2) return resolve(g)
