@@ -252,6 +252,14 @@ export function handled(e: LEl, home: { x: number; y: number } | null | undefine
   if (e.isDeleted) return fresh && !e.customData?.fgGone
   return e.type !== 'frame' && typeof e.customData?.fg === 'string' && (fingerprint(e, home) !== e.customData.fg || anchorMoved(e, home))
 }
+/** 하루가 지나도 남길 지운 표시인가 (boardGone.ts 의 keepGone · 2027-01-02):
+ *  살아 있는 연결에서 온 것을 보드에서 지운 것 — 없어지면 피그마에 남아 있는 그것이 다음 맞추기 때 새것으로 다시 들어옴.
+ *  피그마에서 먼저 없어진 것(fgGone)은 남기지 않음(피그마에 다시 생기면 들어와야 함) · 끊은 연결의 것도 남기지 않음.
+ *  links 가 null = 연결을 모르는 화면(외부 협업방 손님): 피그마에서 온 것은 모두 남김(팀원 화면이 다음에 저장하며 정리) */
+export function goneKeeper(links: readonly Pick<FigmaLink, 'stamp'>[] | null): (e: LEl) => boolean {
+  const heads = links?.map(l => linkPrefix(l.stamp)) ?? ['fg-']
+  return e => !!e.isDeleted && !e.customData?.fgGone && heads.some(h => linkId(e).startsWith(h))
+}
 /** 받아 온 요소에 지문을 붙임 (맞춘 뒤 사람이 고쳤는지 알아보려고) */
 export function stampIncoming<T extends LEl>(incoming: readonly T[]): T[] {
   const frames = new Map(incoming.filter(e => e.type === 'frame').map(e => [e.id, e]))

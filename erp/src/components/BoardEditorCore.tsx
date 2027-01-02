@@ -5,19 +5,21 @@
 //  - 2026-11-27 외부 협업: 이 파일은 로그인 화면(useApp)에 기대지 않음 — 팀원은 BoardEditor.tsx 가, 외부인은 GuestBoards.tsx 가 api · 나 · 알림을 넘겨 줌
 //  - PNG 내려받기. 이 화면을 열면 채팅 칸 · 오른쪽 일정 칸을 숨겨 넓게 씀
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { CaptureUpdateAction, Excalidraw, MainMenu, exportToBlob, exportToSvg, restoreElements } from '@excalidraw/excalidraw'
+import { CaptureUpdateAction, Excalidraw, MainMenu, exportToBlob, exportToSvg, mutateElement, restoreElements } from '@excalidraw/excalidraw'
 import '@excalidraw/excalidraw/index.css'
 import { convertToExcalidrawElements } from '@excalidraw/excalidraw'
 import { ArrowLeft, FilePen, Palette as PaletteIcon, LibraryBig, Frame, History, MessageCircle, LayoutPanelTop, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, FileDown, FileUp, Figma, FolderUp, Link2, Map as MapIcon, Mic, SquarePlus, Wrench, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Presentation, Upload, Users, X, NotebookPen } from 'lucide-react'
 import { Link } from '../lib/router'
 import { atScale, readScene, boardFilePath, boardLink, boardTitle, driveFileName, copyText, mergeElements, pool, saveDelay, sceneForSave, sceneSignature, usedFiles, EMBED_OK, type BoardElement, type BoardFileRef, type BoardScene, previewDue } from '../lib/board'
+import { sceneWithGone } from '../lib/boardGone'
 import type { BoardApi, BoardLive, BoardPeer, ProjectBoard } from '../lib/boardApi'
 import { collaboratorsOf, type CursorPeer, type CursorRoom } from '../lib/boardCursors'
 import { imagesToPdf } from '../lib/imagePdf'
 import { FigmaWatch, PACE, type LinkSeen } from '../lib/figmaWatch'
 import { applyDiff, diffLink, undoDiff, type DiffItem } from '../lib/figmaDiff'
 import { figmaToSkeleton, mergeContents, placeTexts, type BoardFile, type FigmaContent } from '../lib/figmaToBoard'
-import { claimedByOther, followMovedFrames, holdLabel, holdUntil, imageTag, keptImages, laterOf, limitOf, linkNodes, linkPrefix, linkStamp, keptSigs, liveCount, needsSync, onHold, safeNode, planSync, readLinks, stampIncoming, syncSummary, LINK_MAX, type FigmaLink, type LEl } from '../lib/figmaLink'
+import { carried, slideDrag, snapLinesOf, snapReach, snapSlides, wirePatches, type WEl } from '../lib/slideSnap'
+import { claimedByOther, followMovedFrames, goneKeeper, holdLabel, holdUntil, imageTag, keptImages, laterOf, limitOf, linkNodes, linkPrefix, linkStamp, keptSigs, liveCount, needsSync, onHold, safeNode, planSync, readLinks, stampIncoming, syncSummary, LINK_MAX, type FigmaLink, type LEl } from '../lib/figmaLink'
 import { isHidden, layerGroups, moveLayer, moveLayerTo, renameLayer, replacedTexts, setHidden, setLocked, textHits, type YEl } from '../lib/boardLayers'
 import { BoardLayers } from './BoardLayers'
 import { BoardFigmaLinks, type LinkOutline } from './BoardFigmaLinks'
@@ -54,7 +56,7 @@ type BinaryFile = { id: string; mimeType: string; dataURL: string; created: numb
 /** 화면을 떠날 때 저장할 그림 — 마지막으로 받은 onChange (편집기에 다시 묻지 않음) */
 type Snap = { elements: readonly BoardElement[]; files: Record<string, BinaryFile> }
 /** 지금 손으로 하고 있는 일 (편집기 상태) */
-type Hand = { selectedElementIds?: Record<string, boolean>; selectedElementsAreBeingDragged?: boolean; isResizing?: boolean; isRotating?: boolean; editingTextElement?: unknown; newElement?: unknown; resizingElement?: unknown }
+type Hand = { selectedElementIds?: Record<string, boolean>; selectedElementsAreBeingDragged?: boolean; isResizing?: boolean; isRotating?: boolean; editingTextElement?: unknown; newElement?: unknown; resizingElement?: unknown; zoom?: { value: number }; snapLines?: readonly unknown[]; objectsSnapModeEnabled?: boolean; gridModeEnabled?: boolean; cursorButton?: 'up' | 'down' }
 /** 지운 표시가 빠진 배열이면 되돌려 넣음 (저장 · 합치기가 지운 것을 알아야 함) */
 const withDead = (next: readonly PEl[], all: readonly PEl[]) => { const has = new Set(next.map(e => e.id)); const dead = all.filter(e => e.isDeleted && !has.has(e.id)); return dead.length ? [...next, ...dead] : next }
 type SaveState = '불러오는 중' | '저장됨' | '고치는 중' | '저장 중' | '저장 실패' | '사진 빼고 저장됨' | '읽기 전용'
@@ -130,6 +132,8 @@ const NO_IMAGES = '이 방에서는 사진을 넣을 수 없습니다. 담당자
 const PHOTO_LATER = '사진을 올리지 못해 나머지만 저장했습니다. 사진은 잠시 뒤 다시 올립니다.'
 /** 되돌리기(Ctrl+Z): 사람이 누른 것은 한 단계로 남기고, 다른 사람 저장 합치기 · 바탕 맞추기는 남기지 않음 (되돌리기로 남의 변경이 지워지지 않게 · 2026-12-26) */
 const UNDO = { step: CaptureUpdateAction.IMMEDIATELY, skip: CaptureUpdateAction.NEVER }
+/** 슬라이드 맞춤 안내를 한 번 보였는지 (이 기기) */
+const SNAP_TIP = 'wkly-board-slide-snap-tip'
 /** 휴대폰으로 보는 폭 (Board.css 의 휴대폰 규칙과 같은 값) */
 const PHONE_MQ = '(max-width: 640px)'
 /** 외부 대화를 펴면 슬라이드 목록 · 디자인 칸을 함께 둘 수 없는 폭 — 둘 다 펴면 그리기 판이 700px 아래로 줄어 편집기가 휴대폰 모양이 됨 */
@@ -402,7 +406,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
         }
         const part = missing.size ? elements.filter(e => !heldBack(e)) : elements
         if (missing.size && (!part.length || sceneSignature(part) === partSig.current)) throw new Error(PHOTO_LATER)
-        const r = await api.saveBoard(board.id, sceneForSave(part, fileRefs.current), ver)
+        const r = await api.saveBoard(board.id, sceneWithGone(part, fileRefs.current, goneKeeper(guest ? null : linksRef.current) as never), ver)
         if (r.ok) {
           version.current = r.version
           wrote.current = true
@@ -602,17 +606,69 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
   const lastSum = useRef(-1)
   /** 자동 정렬 상자: 손을 뗀 뒤에만 다시 줄 세움 (끄는 동안 · 글 쓰는 동안은 그대로) */
   const flow = useRef<{ due: boolean; moved: Set<string>; els: readonly unknown[] | null }>({ due: false, moved: new Set(), els: null })
+  /** 슬라이드만 골라 끌 때 다른 슬라이드에 맞춰 붙임 (lib/slideSnap.ts · 2027-01-02). Ctrl · ⌘ 을 누르고 있으면 붙지 않음 */
+  const slideSnap = useRef<{ on: boolean; key: string; lines: unknown[]; was: boolean | null }>({ on: false, key: '', lines: [], was: null })
+  const modKey = useRef(false)
+  useEffect(() => {
+    const see = (e: KeyboardEvent | PointerEvent) => {
+      const on = e.ctrlKey || e.metaKey
+      if (on === modKey.current) return
+      modKey.current = on
+      // 편집기는 Ctrl 을 누르면 '개체에 맞추기'를 켬(다른 슬라이드 안의 글 · 도형에 붙음) → 슬라이드를 끄는 동안에는 그것도 끔
+      if (slideSnap.current.on) ex.current?.updateScene({ appState: { objectsSnapModeEnabled: on, snapLines: [] } as never })
+    }
+    const o = { capture: true } as const
+    for (const t of ['keydown', 'keyup', 'pointermove', 'pointerdown'] as const) window.addEventListener(t, see as EventListener, o)
+    return () => { for (const t of ['keydown', 'keyup', 'pointermove', 'pointerdown'] as const) window.removeEventListener(t, see as EventListener, o) }
+  }, [])
+  const snapStep = useCallback((elements: readonly unknown[], ids: readonly string[], app?: Hand) => {
+    const s = slideSnap.current, x = ex.current
+    if (!x) return
+    const drag = app?.selectedElementsAreBeingDragged && !app.gridModeEnabled ? slideDrag(elements as never as PageBox[], ids) : null
+    if (!drag) {
+      if (!s.on) return
+      // 손을 뗌: 맞춤선을 지우고, 끄는 동안 바꿔 둔 편집기 설정을 되돌림
+      const back: Record<string, unknown> = {}
+      if (s.lines.length && app?.snapLines?.length) back.snapLines = []
+      if (s.was !== null && !!app?.objectsSnapModeEnabled !== s.was) back.objectsSnapModeEnabled = s.was
+      slideSnap.current = { on: false, key: '', lines: [], was: null }
+      if (Object.keys(back).length) x.updateScene({ appState: back as never })
+      return
+    }
+    const free = modKey.current
+    if (!s.on) { s.on = true; s.was = !!app?.objectsSnapModeEnabled }
+    // 편집기의 '개체에 맞추기'는 (설정 ≠ Ctrl 눌림)일 때 켜짐 → 둘을 같게 두어 슬라이드를 끄는 동안에는 늘 꺼 둠
+    if (!!app?.objectsSnapModeEnabled !== free) x.updateScene({ appState: { objectsSnapModeEnabled: free } as never })
+    const keyOf = () => drag.moving.map(m => `${m.id}:${m.x},${m.y}`).join('|')
+    // 우리가 맞춰 둔 자리 그대로면(마우스가 안 움직임) 다시 셈하지 않음 — 편집기가 지운 맞춤선만 다시 그림
+    if (keyOf() === s.key) { if (s.lines.length && !app?.snapLines?.length) x.updateScene({ appState: { snapLines: s.lines } as never }); return }
+    const r = free ? { dx: 0, dy: 0, guides: [] } : snapSlides(drag.moving, drag.others, snapReach(app?.zoom?.value ?? 1))
+    if (r.dx || r.dy) {
+      const all = elements as never as WEl[]
+      const move = carried(all, new Set(drag.moving.map(m => m.id))), byId = new Map(all.map(e => [e.id, e]))
+      const wires = wirePatches(all, new Set(move.map(e => e.id)), r.dx, r.dy)
+      // 편집기가 끌 때 하는 것과 같은 방식(그 자리에서 고침)이라 되돌리기는 끌기 한 번으로 묶임 · 마지막 것만 다시 그리라고 알림
+      move.forEach((e, i) => mutateElement(e as never, { x: e.x + r.dx, y: e.y + r.dy } as never, !wires.length && i === move.length - 1))
+      wires.forEach(({ id, ...p }, i) => mutateElement(byId.get(id) as never, p as never, i === wires.length - 1))
+      if (!localStorage.getItem(SNAP_TIP)) { localStorage.setItem(SNAP_TIP, '1'); toast('다른 슬라이드에 맞춰 붙습니다. Ctrl(맥은 ⌘)을 누른 채 끌면 붙지 않습니다.') }
+    }
+    s.key = keyOf()
+    s.lines = snapLinesOf(r.guides)
+    if (s.lines.length || app?.snapLines?.length) x.updateScene({ appState: { snapLines: s.lines } as never })
+  }, [toast])
   const onChange = useCallback((elements: readonly unknown[], app?: Hand, files?: Record<string, BinaryFile>) => {
     // 고른 것이 프레임 하나면 색 고르기 칸을 보여 줌 (2026-11-29 대표 '슬라이드 내부 와 스트로크 색상을 바꿀수있게')
     const ids = Object.keys(app?.selectedElementIds ?? {}).filter(k => app?.selectedElementIds?.[k])
     const fid = frameOfSelection(elements as FEl[], ids)
-    if (fid !== selFrameRef.current) { selFrameRef.current = fid; setSelFrame(fid) }
+    // 누르고 있는 동안에는 그 줄을 넣고 빼지 않음 — 줄이 생기며 판이 밀려 끌던 슬라이드가 손에서 어긋났음 (손을 떼면 바뀜)
+    if (fid !== selFrameRef.current && app?.cursorButton !== 'down') { selFrameRef.current = fid; setSelFrame(fid) }
     const picked = ids.length ? editable(elements as PEl[], ids) : []
     const pb = boxOf(picked)
     const key = pb ? `${picked.map(e => e.id).join()}|${Math.round(pb.x)},${Math.round(pb.y)},${Math.round(pb.width)},${Math.round(pb.height)}|${fontSizeOf(elements as PEl[], ids) ?? ''}` : ''
     if (key !== selKey.current) { selKey.current = key; setSel({ ids: picked.map(e => e.id), key }) }
     if (state === '불러오는 중' || readOnly) return
     noticeRef.current(elements, app)
+    snapStep(elements, ids, app)
     const f = flow.current
     if (elements !== f.els) { f.els = elements; f.due = true }
     if (app?.selectedElementsAreBeingDragged) for (const k of ids) f.moved.add(k)
@@ -640,7 +696,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
     if (sceneSignature(elements as BoardElement[]) === savedSig.current) return
     setState(s => (s === '저장 중' ? s : '고치는 중'))
     schedule()
-  }, [schedule, state, readOnly])
+  }, [schedule, state, readOnly, snapStep])
 
   const copyLink = async () => {
     if (!board) return

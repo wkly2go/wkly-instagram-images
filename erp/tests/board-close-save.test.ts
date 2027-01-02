@@ -26,7 +26,7 @@ test('edits made during a save and failed saves are saved again', () => {
 
 test('merges and saves do not lose work done while photos move', () => {
   assert.match(core, /const newFiles = await loadFiles\(remote\.files[\s\S]{0,260}const local = x\.getSceneElementsIncludingDeleted\(\)/, 'read the local scene after the photo download')
-  assert.match(core, /const ver = version\.current[\s\S]{0,2800}api\.saveBoard\(board\.id, sceneForSave\(part, fileRefs\.current\), ver\)/, 'save with the version read together with the scene')
+  assert.match(core, /const ver = version\.current[\s\S]{0,2800}api\.saveBoard\(board\.id, sceneWithGone\(part, fileRefs\.current, goneKeeper\([^()]*\) as never\), ver\)/, 'save with the version read together with the scene')
 })
 
 test('each board gets its own editor instance', () => {

@@ -249,3 +249,146 @@ test('다음에 살필 때: 쉬는 연결은 쉬는 시간이 끝나면 · 저�
   const slow = newLiveSeen(); slow.slow.add('KEY123456789')
   assert.equal(nextCheck([live()], slow, T0, { every: 15_000 }), 15_000)
 })
+
+// ── 보드에서 지운 것이 하루 뒤 피그마에서 다시 들어오던 것 (2027-01-02) ─────────────
+import { sceneWithGone, goneMark, GONE_MAX } from '../src/lib/boardGone.ts'
+import { sceneForSave, TOMBSTONE_MS, readScene, mergeElements, type BoardElement } from '../src/lib/board.ts'
+import { goneKeeper } from '../src/lib/figmaLink.ts'
+import { diffLink, applyDiff } from '../src/lib/figmaDiff.ts'
+
+const DAY0 = Date.parse('2027-01-02T03:00:00Z')
+const P = linkPrefix('Labc')
+/** 피그마에서 받은 한 프레임(글 · 사각형 · 그림 · 선)을 보드 요소로 */
+const fromFigma = (text = '첫 화면 제목입니다 '.repeat(20)): LEl[] => stampIncoming([
+  el(`${P}1_1`, { type: 'frame', width: 1920, height: 1080, name: '표지' }),
+  el(`${P}1_2`, { type: 'text', frameId: `${P}1_1`, x: 40, y: 40, text, fontSize: 40 }),
+  el(`${P}1_3`, { frameId: `${P}1_1`, x: 40, y: 200 }),
+  el(`${P}1_4`, { type: 'image', frameId: `${P}1_1`, x: 40, y: 400, fileId: 'figma-Labc-1_4' }),
+  el(`${P}1_5`, { type: 'line', frameId: `${P}1_1`, x: 40, y: 600, points: [[0, 0], [300, 0], [300, 200]] }),
+])
+const kill = (e: LEl, at: number): LEl => ({ ...e, isDeleted: true, version: e.version + 1, versionNonce: 3, updated: at })
+const save = (els: readonly LEl[], now: number, links: Pick<FigmaLink, 'stamp'>[] | null = [link()]) =>
+  sceneWithGone(els as never as BoardElement[], {}, goneKeeper(links) as never, now).elements as never as LEl[]
+const liveIds = (els: readonly LEl[]) => els.filter(e => !e.isDeleted).map(e => e.id.slice(P.length)).sort()
+
+test('지운 표시: 예전 저장 규칙이면 하루 뒤 피그마의 것이 다시 들어옴 (고치기 전 모습을 재현)', () => {
+  const board = fromFigma().map(e => (e.id.endsWith('1_2') ? kill(e, DAY0) : e))
+  const old = sceneForSave(board as never as BoardElement[], {}, undefined, DAY0 + TOMBSTONE_MS + 1).elements as never as LEl[]
+  assert.equal(old.some(e => e.id.endsWith('1_2')), false, '하루 뒤 지운 표시가 없어짐')
+  const back = planSync(old, fromFigma(), 'Labc', { nonce: N })
+  assert.equal(back.stats.added, 1, '피그마의 그 글이 새것으로 다시 들어옴')
+})
+
+test('지운 표시: 연결이 살아 있으면 하루가 지나도 남아, 지운 것이 다시 들어오지 않음', () => {
+  const board = fromFigma().map(e => (/1_[2345]$/.test(e.id) ? kill(e, DAY0) : e))
+  for (const days of [2, 30, 400]) {
+    const kept = save(board, DAY0 + days * TOMBSTONE_MS)
+    assert.equal(kept.filter(e => e.isDeleted).length, 4)
+    const plan = planSync(kept, fromFigma(), 'Labc', { nonce: N })
+    assert.deepEqual(liveIds(plan.elements), ['1_1'], `${days}일 뒤에도 지운 넷은 그대로`)
+    assert.deepEqual([plan.stats.added, plan.stats.kept], [0, 4])
+    // 피그마에서 그것을 고쳐도(글 · 자리) 보드에서 지운 것은 저절로 살아나지 않음
+    const edited = planSync(kept, fromFigma('피그마에서 고친 글'), 'Labc', { nonce: N })
+    assert.deepEqual(liveIds(edited.elements), ['1_1'])
+  }
+})
+
+test('지운 표시: 남기는 것은 합치기와 맞추기에 쓰는 칸뿐 — 글 · 지문 · 그림 번호 · 선 모양은 버림', () => {
+  const secret = '외부에 나가면 안 되는 글'
+  const board = fromFigma(secret).map(e => (e.type === 'frame' ? e : kill({ ...e, customData: { ...e.customData, src: { id: 'drive-file', name: '파일.pdf' } } }, DAY0)))
+  const kept = save(board, DAY0 + 2 * TOMBSTONE_MS).filter(e => e.isDeleted)
+  assert.equal(kept.length, 4)
+  assert.equal(JSON.stringify(kept).includes(secret), false)
+  assert.equal(JSON.stringify(kept).includes('drive-file'), false)
+  for (const e of kept) {
+    const was = board.find(b => b.id === e.id)!
+    assert.deepEqual([e.version, e.versionNonce, e.updated, e.frameId], [was.version, was.versionNonce, was.updated, was.frameId], '판과 프레임은 그대로')
+    assert.equal(e.customData, undefined)
+  }
+  assert.equal(kept.find(e => e.type === 'text')!.text, '')
+  assert.equal(kept.find(e => e.type === 'image')!.fileId, null)
+  assert.equal(kept.find(e => e.type === 'line')!.points!.length, 2)
+  // 열어 둔 화면의 온전한 지운 요소와 같은 판이라 합쳐도 되살아나지 않고, 다시 읽어도 그대로
+  const merged = mergeElements(board as never, readScene({ elements: kept }).elements)
+  assert.equal(merged.filter(e => !e.isDeleted).length, 1)
+  assert.deepEqual(save(kept, DAY0 + 9 * TOMBSTONE_MS), kept, '다시 저장해도 같은 모습')
+})
+
+test('지운 표시: 하루 안의 것은 온전히 · 피그마에서 없어진 것과 끊은 연결 · 보드에서 그린 것은 예전처럼 하루 뒤 버림', () => {
+  const f = fromFigma()
+  const board: LEl[] = [
+    f[0],
+    kill(f[1], DAY0 + TOMBSTONE_MS),                                                    // 방금 지움
+    { ...kill(f[2], DAY0), customData: { ...f[2].customData, fgGone: true } },          // 피그마에서 없어진 것
+    kill(el('fg-Lother-9_9', { customData: { fg: 'x' } }), DAY0),                        // 끊은 연결의 것
+    kill(el('board-only'), DAY0),                                                       // 보드에서 그린 것
+    kill(el('drawn', { customData: { fgAs: { as: `${P}7_7`, el: 'drawn' } } }), DAY0),   // 보드에서 그려 피그마에 만든 것
+    kill(el('copied', { customData: { fgAs: { as: `${P}7_7`, el: 'drawn' } } }), DAY0),  // 그것을 복사한 것(번호가 제 것이 아님)
+  ]
+  const kept = save(board, DAY0 + TOMBSTONE_MS + 60_000)
+  assert.deepEqual(kept.map(e => e.id), [f[0].id, f[1].id, 'drawn'])
+  assert.equal(kept[1].text, f[1].text, '하루 안의 지운 요소는 그대로(함께 보는 사람의 되돌리기)')
+  assert.deepEqual(kept[2].customData, { fgAs: { as: `${P}7_7`, el: 'drawn' } })
+  // 연결을 끊으면 그 연결의 지운 표시도 하루 규칙으로
+  assert.deepEqual(save(board, DAY0 + TOMBSTONE_MS + 60_000, []).map(e => e.id), [f[0].id, f[1].id])
+  // 피그마에서 없어졌다가 다시 생긴 것은 들어와야 함
+  const again = planSync(save(board, DAY0 + TOMBSTONE_MS + 60_000), fromFigma(), 'Labc', { nonce: N })
+  assert.ok(liveIds(again.elements).includes('1_3'))
+})
+
+test('지운 표시: 프레임째 지우면 프레임 표시 하나만 남기고도 안의 것이 들어오지 않음 · 차이 목록에서 골라 되살릴 수 있음', () => {
+  const board = fromFigma().map(e => kill(e, DAY0))
+  const kept = save(board, DAY0 + 3 * TOMBSTONE_MS)
+  assert.deepEqual(kept.map(e => e.id.slice(P.length)), ['1_1'])
+  const plan = planSync(kept, fromFigma(), 'Labc', { nonce: N })
+  assert.deepEqual(liveIds(plan.elements), [])
+  assert.equal(plan.stats.added, 0)
+  // 양방향(플러그인)에서도 지운 프레임은 되살리지 않음
+  assert.deepEqual(liveIds(planSync(kept, fromFigma(), 'Labc', { nonce: N, keepDead: true }).elements), [])
+  // 사람이 차이 목록에서 그 프레임을 고르면 되살아나고, 다음 맞추기에 안의 것도 들어옴
+  const inc = fromFigma(), items = diffLink(kept, inc, 'Labc')
+  assert.deepEqual(items.map(i => [i.how, i.kind, i.name]), [['지움', '프레임', '표지']])
+  const done = applyDiff(kept, inc, 'Labc', items, new Set(items.map(i => i.id)))
+  assert.deepEqual(liveIds(planSync(done.elements as LEl[], inc, 'Labc', { nonce: N }).elements), ['1_1', '1_2', '1_3', '1_4', '1_5'])
+})
+
+test('지운 표시: 살아 있는 프레임 안에서 하나만 지운 것도 차이 목록에서 골라 되살림', () => {
+  const kept = save(fromFigma('되살릴 글').map(e => (e.id.endsWith('1_2') ? kill(e, DAY0) : e)), DAY0 + 5 * TOMBSTONE_MS)
+  const inc = fromFigma('되살릴 글'), items = diffLink(kept, inc, 'Labc')
+  assert.deepEqual(items.map(i => [i.how, i.kind, i.name]), [['지움', '글', '되살릴 글']])
+  const done = applyDiff(kept, inc, 'Labc', items, new Set([items[0].id]))
+  const back = done.elements.find(e => e.id.endsWith('1_2'))!
+  assert.deepEqual([back.isDeleted ?? false, back.text], [false, '되살릴 글'])
+})
+
+test('지운 표시: 외부 협업방 손님 화면(연결을 모름)은 피그마에서 온 것의 표시를 모두 남김', () => {
+  const f = fromFigma()
+  // 손님이 받는 지운 요소는 덧붙인 자료 없이 오므로 id 로만 알아봄
+  const guest = [f[0], { ...kill(f[1], DAY0), customData: undefined }, kill(el('board-only'), DAY0)]
+  assert.deepEqual(save(guest, DAY0 + 2 * TOMBSTONE_MS, null).map(e => e.id), [f[0].id, f[1].id])
+})
+
+test('지운 표시: 저장 크기 — 하나에 0.6KB 안쪽 · 위 끝(GONE_MAX)을 넘으면 오래된 것부터 버리고 프레임 표시는 남김', () => {
+  const long = '피그마에서 온 긴 글입니다. '.repeat(40)
+  const frame = stampIncoming([el(`${P}1_1`, { type: 'frame', width: 1920, height: 1080, name: '표지' })])[0]
+  const many = (n: number): LEl[] => stampIncoming(Array.from({ length: n }, (_, i) => ({
+    ...el(`${P}9_${i}`, { type: 'text', frameId: frame.id, x: 10, y: i, text: long, fontSize: 24 }),
+    // 실제 편집기 요소에 있는 칸들
+    ...({ index: `a${i.toString(36)}`, seed: 123456789 + i, angle: 0, fillStyle: 'solid', strokeWidth: 2, strokeStyle: 'solid', roughness: 0, opacity: 100, roundness: null, locked: false, fontFamily: 5, verticalAlign: 'top', lineHeight: 1.25, originalText: long, boundElements: null, link: null, groupIds: [] } as object),
+  })))
+  const size = (els: readonly LEl[]) => new TextEncoder().encode(JSON.stringify(els)).length
+  const dead = many(1000).map((e, i) => kill(e, DAY0 + i))
+  const full = size(dead), kept = save([frame, ...dead], DAY0 + 2 * TOMBSTONE_MS).filter(e => e.isDeleted)
+  assert.equal(kept.length, 1000)
+  assert.ok(size(kept) / 1000 < 600, `지운 표시 하나 ${Math.round(size(kept) / 1000)}바이트`)
+  assert.ok(size(kept) < full / 8, `온전히 남길 때의 ${Math.round(size(kept) / full * 100)}%`)
+  // 위 끝
+  const over = many(GONE_MAX + 200).map((e, i) => kill(e, DAY0 + i))
+  const deadFrame = kill(stampIncoming([el(`${P}2_1`, { type: 'frame', width: 800, height: 600, name: '둘째' })])[0], DAY0 - 1000)
+  const cut = save([frame, deadFrame, ...over], DAY0 + 2 * TOMBSTONE_MS).filter(e => e.isDeleted)
+  assert.equal(cut.length, GONE_MAX)
+  assert.ok(cut.some(e => e.id === deadFrame.id), '가장 오래됐어도 프레임 표시는 남김')
+  assert.equal(cut.some(e => e.id === `${P}9_0`), false, '가장 오래전에 지운 것부터 버림')
+  assert.ok(cut.some(e => e.id === `${P}9_${GONE_MAX + 199}`))
+  assert.ok(size(cut) < 1_000_000, `다 찼을 때 ${Math.round(size(cut) / 1024)}KB`)
+})
