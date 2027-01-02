@@ -43,7 +43,7 @@ test('수금 예정: 오늘은 지난 것이 아니고 날짜 없는 것은 따�
   assert.equal(cashLines(money, 'TW', '2027-01-01', '2027-12-31', '2027-01-06').find(l => l.key === 'span')!.n, 0)
 })
 
-const item = (id: string, o: Partial<PlanItem>): PlanItem => ({ id, kind: '아이템', company: null, title: id, stage: '구상', start_on: null, due_on: '2027-01-05', owner_id: null, project_id: null, blocked: null, note: null, amount: null, updated_at: '', ...o })
+const item = (id: string, o: Partial<PlanItem>): PlanItem => ({ id, kind: '아이템', company: null, title: id, stage: '구상', start_on: null, due_on: '2027-01-05', owner_id: null, project_id: null, blocked: null, note: null, amount: null, admin_only: false, updated_at: '', ...o })
 test('계획 항목: 멈춘 것은 달력에서 빼고, 지난 것과 막힌 것은 확인할 것에', () => {
   const d: PlanData = { projects: [], tasks: [], gov: null, tax: null, items: [item('a', { company: 'TW', blocked: '이유' }), item('b', { stage: '멈춤' }), item('c', { stage: '판매' }), item('d', { due_on: null })] }
   const ev = planEvents(d, '2027-01-01', '2027-01-31', '2027-01-06')

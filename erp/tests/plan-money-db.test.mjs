@@ -41,6 +41,12 @@ test('plan_items 권한 · plan_money 집계 · plan_rates 비율 · plan_goals_
   assert.equal((await staff(`update plan_items set stage='검증' where title='다' returning 1`)).length, 1)
   assert.equal((await staff(`update plan_items set stage='검증' where title='라' returning 1`)).length, 0)
   await assert.rejects(staff(`update plan_items set kind='투자',stage='준비' where title='다'`))
+  // 관리자 전용 계획에서 온 항목은 담당자라도 못 보고, 팀원이 스스로 켜거나 끌 수 없음
+  await admin(`insert into plan_items(kind,title,stage,owner_id,admin_only) values('아이템','숨김','구상','${U}2',true)`)
+  assert.equal((await staff(`select 1 from plan_items where title='숨김'`)).length, 0)
+  assert.equal((await staff(`update plan_items set admin_only=false where title='숨김' returning 1`)).length, 0)
+  await assert.rejects(staff(`update plan_items set admin_only=true where title='다'`))
+  assert.equal((await admin(`delete from plan_items where title='숨김' returning 1`)).length, 1)
   await assert.rejects(staff(`insert into plan_items(kind,title,stage) values('아이템','마','구상')`))
   assert.equal((await staff(`delete from plan_items where title='다' returning 1`)).length, 0)
   await assert.rejects(admin(`insert into plan_items(kind,title,stage,amount) values('아이템','바','구상',5)`))

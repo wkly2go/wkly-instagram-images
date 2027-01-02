@@ -1,5 +1,5 @@
 -- 경영 계획 2단계 (2027-01-02 대표 '2단계 시작' — 매출 달성률 · 투자 일정)
---  ① plan_items  : 다른 메뉴에 없는 계획만 적는 표(아이템 · 신사업 · 인허가 · 투자 · 결정). 투자와 결정은 관리자만, 금액은 투자에만.
+--  ① plan_items  : 다른 메뉴에 없는 계획만 적는 표(아이템 · 신사업 · 인허가 · 투자 · 결정). 투자와 결정은 관리자만, 나머지도 admin_only 면 관리자만(관리자 전용 계획서에서 온 것). 금액은 투자에만.
 --  ② plan_money  : 회사별 매출(세금계산서 공급가) · 입금 · 수주 · 수금 예정을 관리자에게만 집계해 줌. 두 회사 사이 계산서는 따로 세어 합산에서 뺌.
 --  ③ plan_goals_set : 매출 목표 · 두 회사 사이 하도급 · 분기 배분을 관리자가 화면에서 고침.
 --  실제 금액과 계획 내용은 이 파일에 적지 않는다.
@@ -16,6 +16,7 @@ create table if not exists public.plan_items (
   blocked text check (length(blocked) <= 300),
   note text check (length(note) <= 500),
   amount bigint check (amount is null or (kind = '투자' and amount >= 0)),
+  admin_only boolean not null default false,
   created_by uuid default auth.uid(),
   updated_by uuid,
   created_at timestamptz not null default now(),
@@ -33,7 +34,7 @@ revoke all on public.plan_items from anon;
 grant select, insert, update, delete on public.plan_items to authenticated;
 drop policy if exists plan_items_select on public.plan_items;
 create policy plan_items_select on public.plan_items for select to authenticated
-  using ((select public.is_active_member()) and (kind not in ('투자', '결정') or (select public.is_admin())));
+  using ((select public.is_active_member()) and ((kind not in ('투자', '결정') and not admin_only) or (select public.is_admin())));
 drop policy if exists plan_items_insert on public.plan_items;
 create policy plan_items_insert on public.plan_items for insert to authenticated with check ((select public.is_admin()));
 drop policy if exists plan_items_delete on public.plan_items;
@@ -41,8 +42,8 @@ create policy plan_items_delete on public.plan_items for delete to authenticated
 -- 담당자는 자기 항목의 단계 · 날짜 · 막힌 이유를 고칠 수 있음(투자 · 결정은 아님)
 drop policy if exists plan_items_update on public.plan_items;
 create policy plan_items_update on public.plan_items for update to authenticated
-  using ((select public.is_admin()) or ((select public.is_active_member()) and owner_id = (select auth.uid()) and kind not in ('투자', '결정')))
-  with check ((select public.is_admin()) or ((select public.is_active_member()) and owner_id = (select auth.uid()) and kind not in ('투자', '결정')));
+  using ((select public.is_admin()) or ((select public.is_active_member()) and owner_id = (select auth.uid()) and kind not in ('투자', '결정') and not admin_only))
+  with check ((select public.is_admin()) or ((select public.is_active_member()) and owner_id = (select auth.uid()) and kind not in ('투자', '결정') and not admin_only));
 
 create or replace function private.plan_items_touch() returns trigger language plpgsql set search_path to '' as $$
 begin

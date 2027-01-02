@@ -9,7 +9,7 @@ export const STAGES: Record<ItemKind, string[]> = {
   아이템: ['구상', '검증', '시험', '판매', '멈춤'], 신사업: ['구상', '검증', '시험', '판매', '멈춤'], 인허가: ['예정', '진행', '완료', '멈춤'],
   투자: ['준비', '접촉', '미팅', '조건 협의', '계약', '납입', '멈춤'], 결정: ['대기', '결정함'],
 }
-export interface PlanItem { id: string; kind: ItemKind; company: Co | null; title: string; stage: string; start_on: string | null; due_on: string | null; owner_id: string | null; project_id: string | null; blocked: string | null; note: string | null; amount: number | null; updated_at: string }
+export interface PlanItem { id: string; kind: ItemKind; company: Co | null; title: string; stage: string; start_on: string | null; due_on: string | null; owner_id: string | null; project_id: string | null; blocked: string | null; note: string | null; amount: number | null; /** 켜면 투자 · 결정이 아니어도 관리자만 */ admin_only: boolean; updated_at: string }
 export type PlanItemDraft = Omit<PlanItem, 'id' | 'updated_at'>
 export const itemDone = (i: Pick<PlanItem, 'stage'>) => ['판매', '완료', '납입', '결정함'].includes(i.stage)
 export const itemStopped = (i: Pick<PlanItem, 'stage'>) => i.stage === '멈춤'

@@ -72,7 +72,7 @@ export function ItemsCard({ items, here, admin, today, nameOf }: { items: PlanIt
         {ITEM_KINDS.filter(k => list.some(i => i.kind === k)).map(k => <tbody key={k}>
           <tr className="g"><th colSpan={4} scope="rowgroup">{k}</th></tr>
           {list.filter(i => i.kind === k).map(i => <tr key={i.id} className={ended(i) ? 'done' : undefined}>
-            <td><Link to={`${here}&item=${i.id}`}>{i.title}</Link><em>{[i.company && NAMES[i.company], i.amount != null && manwon(i.amount)].filter(Boolean).join(' · ')}</em>{i.blocked && <em className="late">막힘: {i.blocked}</em>}</td>
+            <td><Link to={`${here}&item=${i.id}`}>{i.title}</Link><em>{[i.company && NAMES[i.company], i.amount != null && manwon(i.amount), admin && i.admin_only && '관리자만'].filter(Boolean).join(' · ')}</em>{i.blocked && <em className="late">막힘: {i.blocked}</em>}</td>
             <td><Badge>{i.stage}</Badge></td>
             <td className={!ended(i) && i.due_on && i.due_on < today ? 'late' : undefined}>{i.due_on ? shortDate(i.due_on) : '없음'}</td>
             <td className="opt">{nameOf(i.owner_id)}</td>
@@ -83,7 +83,7 @@ export function ItemsCard({ items, here, admin, today, nameOf }: { items: PlanIt
   )
 }
 
-const EMPTY: PlanItemDraft = { kind: '아이템', company: null, title: '', stage: '구상', start_on: null, due_on: null, owner_id: null, project_id: null, blocked: null, note: null, amount: null }
+const EMPTY: PlanItemDraft = { kind: '아이템', company: null, title: '', stage: '구상', start_on: null, due_on: null, owner_id: null, project_id: null, blocked: null, note: null, amount: null, admin_only: false }
 export function ItemForm({ item, admin, mine, onClose }: { item: PlanItem | null; admin: boolean; mine: boolean; onClose: () => void }) {
   const { api, profiles } = useApp(), { busy, run } = useAction()
   const [d, setD] = useState<PlanItemDraft>(() => { if (!item) return EMPTY; const { id: _i, updated_at: _u, ...rest } = item; return rest })
@@ -110,6 +110,7 @@ export function ItemForm({ item, admin, mine, onClose }: { item: PlanItem | null
         {d.kind === '투자' && <div className="wide"><Field label="금액"><input className="input" inputMode="numeric" defaultValue={manwon(d.amount)} onInput={commaInput} onChange={e => { const n = e.target.value.replace(/\D/g, ''); set({ amount: n ? Number(n) : null }) }} /></Field></div>}
         <div className="wide"><Field label="막힌 이유"><input className="input" value={d.blocked ?? ''} maxLength={300} onChange={e => set({ blocked: e.target.value })} /></Field></div>
         <div className="wide"><Field label="메모"><textarea className="input" rows={3} value={d.note ?? ''} maxLength={500} onChange={e => set({ note: e.target.value })} /></Field></div>
+        {admin && !ADMIN_KINDS.includes(d.kind) && <label className="wide plan-only"><input type="checkbox" checked={d.admin_only} onChange={e => set({ admin_only: e.target.checked })} /> 관리자만 보기</label>}
       </fieldset>{!can && <p className="plan-note">고칠 수 있는 사람은 담당자와 관리자입니다.</p>}{why && <p className="plan-warn" role="alert">{why}</p>}</form>
     </Modal>
   )
