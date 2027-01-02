@@ -83,7 +83,7 @@ function ProjectMenu({ m, tagged, onDone }: { m: ChatMessage; tagged: string[]; 
   }, [api])
   const items = projectPickItems((projects ?? []).filter(p => !['완료', '보류'].includes(p.status ?? '') || tagged.includes(p.id)))
   const word = q.trim().toLowerCase()
-  const shown = (word ? items.filter(i => `${i.label} ${i.sub ?? ''}`.toLowerCase().includes(word)) : items).slice(0, 12)
+  const shown = (word ? items.filter(i => `${i.label} ${i.sub ?? ''} ${i.find ?? ''}`.toLowerCase().includes(word)) : items).slice(0, 12)
   const toggle = async (id: string, label: string) => {
     if (busy) return
     const on = !tagged.includes(id)
