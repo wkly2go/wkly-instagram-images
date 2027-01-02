@@ -1,6 +1,7 @@
 // 규칙이 알아들은 물음(quick.ts)에 인트라넷 자료로 답하기 (2026-12-30 · AI 를 부르지 않음)
 //  - 찾는 일은 비서의 도구(runTool)를 그대로 써서 권한이 똑같다. 여기서는 고르고 적기만 한다.
 //  - 못 찾으면 못 찾았다고, 여럿이면 고를 것을 보여 준다. 짐작으로 고르지 않는다. null = 규칙으로는 답할 수 없음(AI 가 이어 받음)
+import { explainDeeds, menuKey } from './deeds.ts'
 import { GUIDES } from './guides.ts'
 import { type Day, DAY_NAME, type Match } from './quick.ts'
 
@@ -242,6 +243,13 @@ function howto(m: Match): string | null {
   return [`${g.title}`, ...g.steps.slice(0, 5).map((s, i) => `${i + 1}. ${s}`), link('그 화면 열기', g.path)].join('\n')
 }
 
+/** 메뉴 설명과 대신 하는 일. 메뉴 이름이 아니거나 볼 수 없는 메뉴면 null (관리자 메뉴가 있다는 것도 말하지 않음) */
+function deeds(m: Match, l: Look): string | null {
+  const key = m.args.name ? menuKey(m.args.name) : null
+  if (m.args.name && !key) return null
+  return explainDeeds(key, { admin: l.admin, ceo: l.ceo })?.replace(/\]\(\//g, `](${SITE}/`) ?? null
+}
+
 /** 규칙의 답. null 이거나 오류가 나면 AI 가 이어 받는다 */
 export async function runRule(m: Match, l: Look): Promise<string | null> {
   switch (m.intent) {
@@ -259,6 +267,7 @@ export async function runRule(m: Match, l: Look): Promise<string | null> {
     case 'ads': return await ads(m, l)
     case 'ai_cost': return await aiCost(l)
     case 'howto': return howto(m)
+    case 'deeds': return deeds(m, l)
     default: return null
   }
 }

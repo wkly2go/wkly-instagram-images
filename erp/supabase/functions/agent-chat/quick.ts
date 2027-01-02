@@ -10,7 +10,7 @@ export * from './ruleNote.ts'
 export const QUICK_ASKS = ['오늘 일정', '내 할 일', '지연된 일', '오늘 온 메일']
 
 export type Day = 'today' | 'tomorrow' | 'after' | 'yesterday' | 'week' | 'next_week' | 'seven'
-export type Intent = 'schedule' | 'tasks' | 'late' | 'approvals' | 'mail' | 'project' | 'contact' | 'find' | 'attendance' | 'receivable' | 'payable' | 'ads' | 'ai_cost' | 'howto' | 'thanks' | 'dev'
+export type Intent = 'schedule' | 'tasks' | 'late' | 'approvals' | 'mail' | 'project' | 'contact' | 'find' | 'attendance' | 'receivable' | 'payable' | 'ads' | 'ai_cost' | 'howto' | 'deeds' | 'thanks' | 'dev'
 export interface Match { intent: Intent; args: { day?: Day; name?: string; kind?: 'files' | 'mail' | 'all'; scope?: 'me' | 'team'; company?: '더위클리' | '아트리어' }; sure: number }
 
 const DAYS: Record<string, Day> = { 오늘: 'today', 내일: 'tomorrow', 모레: 'after', 어제: 'yesterday', 이번주: 'week', 다음주: 'next_week' }
@@ -43,6 +43,11 @@ const PAY = rx(`^${CO}(?:미지급금|줄 돈|나갈 돈|지급할 돈) (?:현�
 const ADS = rx(`^${CO}(?:어제 광고|광고 어제) (?:숫자|성과|결과|수치|비용|현황)? ${END}`)
 const AICOST = rx(`^(?:이번 달 )?(?:AI|에이아이|클로드|콘솔) (?:비용|사용량|사용료|요금) (?:얼마|얼마나 썼어)? ${END}`)
 const HOWTO = rx(`^(.{2,40}?) (?:하는 (?:법|방법)|(?:는|은) (?:법|방법)|사용법) ${END}`)
+/** 비서가 무엇을 대신 하는지 묻는 말 (답 deeds.ts). 메뉴 이름이 아니면 quickRun 이 null 을 돌려주고 AI 가 답한다 */
+const CAN = '(?:비서가|비서는|네가|니가|너는|넌)? (?:뭐|뭘|무엇을|무슨 일을|어떤 일을) (?:대신)? (?:할 수 있어|할 수 있나|할 수 있니|해 줄 수 있어|해 줄 수 있나|해 줄 수 있니|할 줄 알아|맡길 수 있어|시킬 수 있어)(?:요)?$'
+const DEEDS_ALL = rx(`^${CAN}`)
+const DEEDS_ONE = rx(`^(.{1,12}?) (?:메뉴|화면)? 에서 (?:는)? ${CAN}`)
+const DEEDS_TELL = rx(`^(.{1,12}?) (?:메뉴|화면) (?:을|를|은|는)? (?:좀)? 설명 (?:좀)? 해 (?:줘|주세요|줄래)$`)
 /** 규칙이 맡지 않는 말: 까닭 · 생각 · 글쓰기 · 고쳐 말하기 · 두 가지 부탁 */
 const THINK = /왜|어떻게\s*(?!돼)|추천|분석|비교|번역|작성|초안|써\s*(줘|주|봐)|설명|아니[,\s]|다시|말고|그리고|그거|아까|이거|위에|하고\s|한\s*다음|제외|빼고|개인\s*메일|네이버/
 /** 이름 자리에 이런 말이 있으면 뜻을 읽어야 하는 물음이라 규칙이 맡지 않는다 */
@@ -83,6 +88,9 @@ export function match(text: string, hasFiles = false): Match | null {
   const t = tidy(text)
   if (t.length < 2 || t.length > 60) return null
   if (isDevWork(t)) return { intent: 'dev', args: {}, sure: 0.9 }
+  if (DEEDS_ALL.test(t)) return { intent: 'deeds', args: {}, sure: 1 }
+  const menu = t.match(DEEDS_ONE) ?? t.match(DEEDS_TELL)
+  if (menu && !/^(?:이|그|저|여기|거기|지금|현재|해당)$|[이그저]거$|것$/.test(menu[1].trim())) return { intent: 'deeds', args: { name: menu[1].trim() }, sure: 1 }
   if (THINK.test(t)) return null
   const day = (v: string | undefined, none: Day): Day => (v ? DAYS[v.replace(/\s/g, '')] ?? none : none)
   const co = (v?: string) => (v ? { company: v as '더위클리' | '아트리어' } : {})
