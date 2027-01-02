@@ -14,8 +14,10 @@ import { atScale, readScene, boardFilePath, boardLink, boardTitle, driveFileName
 import type { BoardApi, BoardLive, BoardPeer, ProjectBoard } from '../lib/boardApi'
 import { collaboratorsOf, type CursorPeer, type CursorRoom } from '../lib/boardCursors'
 import { imagesToPdf } from '../lib/imagePdf'
-import { figmaToSkeleton, mergeContents, placeTexts, type FigmaContent } from '../lib/figmaToBoard'
-import { autoDue, claimedByOther, followMovedFrames, holdLabel, holdUntil, imageTag, keptImages, laterOf, limitOf, linkNodes, linkPrefix, linkStamp, liveCount, liveNext, needsSync, newLiveSeen, nextCheck, onHold, probeEvery, safeNode, planSync, readLinks, stampIncoming, syncSummary, LINK_MAX, type FigmaLink, type LEl } from '../lib/figmaLink'
+import { FigmaWatch, PACE, type LinkSeen } from '../lib/figmaWatch'
+import { applyDiff, diffLink, undoDiff, type DiffItem } from '../lib/figmaDiff'
+import { figmaToSkeleton, mergeContents, placeTexts, type BoardFile, type FigmaContent } from '../lib/figmaToBoard'
+import { claimedByOther, followMovedFrames, holdLabel, holdUntil, imageTag, keptImages, laterOf, limitOf, linkNodes, linkPrefix, linkStamp, keptSigs, liveCount, needsSync, onHold, safeNode, planSync, readLinks, stampIncoming, syncSummary, LINK_MAX, type FigmaLink, type LEl } from '../lib/figmaLink'
 import { isHidden, layerGroups, moveLayer, moveLayerTo, renameLayer, replacedTexts, setHidden, setLocked, textHits, type YEl } from '../lib/boardLayers'
 import { BoardLayers } from './BoardLayers'
 import { BoardFigmaLinks, type LinkOutline } from './BoardFigmaLinks'
@@ -79,7 +81,7 @@ const CANVAS_BG = '#f1f1ef'
 /** 편집기가 쓰는 것만 (팀원 = 인트라넷 API · 외부인 = 협업방 서버 함수) */
 type BoardSource = Pick<BoardApi, 'getBoard' | 'boardVersion' | 'boardPulse' | 'putBoardPreview' | 'saveBoard' | 'uploadBoardFile' | 'downloadBoardFile' | 'watchBoard' | 'watchCursors' | 'renameBoard' | 'boardFigmaLinks' | 'setBoardFigmaLinks' | 'openBridge'>
 /** 피그마 페이지 연결에 쓰는 읽기 (팀원 화면만 · 피그마는 읽기만) */
-export interface FigmaSyncSource { outline(url: string): Promise<LinkOutline>; live(url: string, since: string | null): Promise<(LinkOutline & { role?: string }) | null>; content(url: string, nodeIds: string[], have?: string[]): Promise<FigmaContent>; probe(keys: string[]): Promise<Record<string, string | null>> }
+export interface FigmaSyncSource { outline(url: string): Promise<LinkOutline>; live(url: string, since: string | null): Promise<(LinkOutline & { role?: string }) | null>; content(url: string, nodeIds: string[], have?: string[], sigs?: Record<string, string>): Promise<FigmaContent>; probe(keys: string[]): Promise<Record<string, string | null>> }
 interface DocSrc { id: string; name: string }
 export interface OutsideProps { board: ProjectBoard; busy: boolean; phone: boolean; free: () => void; onProject: (id: string) => void }
 interface BoardEditorCoreProps {
@@ -111,7 +113,7 @@ interface BoardEditorCoreProps {
   /** 머리줄 닫기 단추 앞에 붙일 것 (협업방 대화 · 외부 공유 · 2026-12-31) */
   headExtra?: ReactNode
   /** 피그마 불러오기 창 (팀원 화면만 넘김) */
-  figma?: (p: { projectId: string | null; onClose: () => void; onPick: (p: FigmaPicked[]) => void; onContent: (c: FigmaContent) => void }) => ReactNode
+  figma?: (p: { projectId: string | null; /** 이 보드에 이어 둔 연결 (가져올 것과 구분해 보여 줌) */ links: FigmaLink[]; onOpenLinks?: () => void; onClose: () => void; onPick: (p: FigmaPicked[]) => void; onContent: (c: FigmaContent) => void }) => ReactNode
   /** 피그마 페이지 연결 · 다시 맞추기 (팀원 화면만 넘김 · 2026-12-19) */
   figmaSync?: FigmaSyncSource
   /** 드라이브에 저장 (팀원 화면만 넘김): 만든 PDF 를 그 프로젝트 드라이브에 올림 */
@@ -178,6 +180,12 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
   const [linksOpen, setLinksOpen] = useState(false)
   const [linkBusy, setLinkBusy] = useState<string | null>(null)
   const [linkPending, setLinkPending] = useState<Record<string, boolean>>({})
+  // 연결마다 마지막 확인 · 오류 · 간격 (이 화면의 것 · 저장하지 않음)
+  const [linkSeen, setLinkSeen] = useState<Record<string, LinkSeen>>({})
+  const [linkUndo, setLinkUndo] = useState<string | null>(null)
+  const undoLink = useRef<(() => number) | null>(null)
+  const watch = useRef<FigmaWatch | null>(null)
+  const compared = useRef<{ stamp: string; items: DiffItem[]; two?: boolean; conv?: LEl[]; files?: BoardFile[]; synced?: string | null } | null>(null)
   const syncing = useRef(false)
   const told = useRef<Set<string>>(new Set())
   const peersRef = useRef<BoardPeer[]>([])
@@ -1321,62 +1329,73 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
     for (const l of hit) told.current.add(`hold-${l.stamp}`)
     toast(lim.low ? `${e instanceof Error ? e.message : '피그마 읽기 한도에 걸렸습니다.'} 이 연결의 실시간 맞추기는 꺼 두었습니다.` : `피그마 요청 한도에 걸려 ‘${one?.title || title || '파일'}’ 맞추기를 잠시 쉽니다 (${holdLabel(hold) || '곧 다시'}).`)
   }
-  /** 연결 하나를 피그마의 지금 내용으로 맞춤 → 고친 연결 (실패하면 null) */
-  const runSync = async (link: FigmaLink, o: { overwrite?: boolean; quiet?: boolean; outline?: LinkOutline; touched?: string | null; busy?: string; onDone?: (changed: boolean) => void } = {}): Promise<FigmaLink | null> => {
+  const markSeen = (stamp: string, p: LinkSeen) => setLinkSeen(v => ({ ...v, [stamp]: { ...v[stamp], ...p } }))
+  /** 연결 하나의 피그마 내용을 받아 보드 요소로 (보드는 아직 바꾸지 않음) · 못 받으면 오류를 던짐 */
+  const readLink = async (link: FigmaLink, o: { lean?: boolean; outline?: LinkOutline; touched?: string | null }) => {
+    const x = ex.current!, sync = figmaSync!
+    // 실시간(조용한) 맞추기: 고른 프레임만 이은 연결은 구조를 다시 묻지 않음(요청 한 번 아낌) · 보드에 이미 있는 그림은 달라진 것만 다시 받음
+    const all0 = x.getSceneElementsIncludingDeleted() as never as LEl[]
+    const files0 = x.getFiles() as Record<string, unknown>
+    const kept = o.lean ? keptImages(all0, link.stamp, f => !!files0[f]) : new Map<string, string>()
+    const sigs = o.lean ? keptSigs(all0, link.stamp) : {}
+    // 기준 시각은 내용을 받기 '전'의 것 — 받은 뒤에 물으면 그 사이 피그마에서 고친 것이 '이미 맞춘 것'이 되어 다음에 또 고칠 때까지 안 들어옴 (2027-01-02)
+    const touched = o.touched ?? (await sync.probe([link.key]).catch(() => ({} as Record<string, string | null>)))[link.key] ?? null
+    const out: LinkOutline = o.outline ?? (o.lean && !link.page && link.nodes.length
+      ? { key: link.key, title: link.title, node: null, modified: null, frames: link.nodes.map(n => ({ id: n.id, name: n.name, type: 'FRAME', page: '', w: 1000, h: 1000 })) }
+      : await sync.outline(link.url))
+    const pickd = linkNodes(out.frames, link)
+    if (!pickd.nodes.length) throw new Error(link.page ? `피그마에서 ‘${link.page}’ 페이지의 프레임을 찾지 못했습니다. 페이지 이름이 바뀌었으면 다시 연결해 주세요.` : '이어 둔 프레임을 피그마에서 찾지 못했습니다.')
+    const parts: FigmaContent[] = []
+    let total = 0, failed = 0
+    for (let i = 0; i < pickd.nodes.length && total < 8000; i += 3) {
+      try {
+        const c = await sync.content(link.url, pickd.nodes.slice(i, i + 3).map(n => n.id), kept.size ? [...kept.keys()] : undefined, kept.size ? sigs : undefined)
+        parts.push(c); total += c.frames.reduce((n, f) => n + f.els.length, 0)
+      } catch (e) { if (limitOf(e)) throw e; failed += Math.min(3, pickd.nodes.length - i) }
+    }
+    // 일부만 받고 맞추면 못 받은 프레임이 '피그마에서 없어진 것'으로 지워지므로, 하나라도 못 받으면 멈춤
+    if (failed || !parts.length) throw new Error('피그마에서 프레임을 다 받지 못했습니다. 잠시 뒤 다시 맞춰 주세요.')
+    const c = mergeContents(parts)
+    const flat = c.frames.flatMap(f => f.els)
+    if (!flat.length) throw new Error('피그마에서 받은 요소가 없습니다.')
+    await installBoardFonts()
+    const all = x.getSceneElementsIncludingDeleted() as never as LEl[]
+    const minX = Math.min(...flat.map(e => e.x)), minY = Math.min(...flat.map(e => e.y))
+    const prefix = linkPrefix(link.stamp)
+    let { ox, oy } = link
+    // 처음 놓을 때는 보드 오른쪽 빈 곳에 · 그다음부터는 같은 자리(보드 = 피그마 + ox, oy)
+    if (!all.some(e => e.id.startsWith(prefix) && !e.isDeleted)) {
+      const alive = x.getSceneElements()
+      ox = (alive.length ? Math.max(...alive.map(e => e.x + e.width)) + 160 : 0) - minX
+      oy = (alive.length ? Math.min(...alive.map(e => e.y)) : 0) - minY
+    }
+    const sk = figmaToSkeleton(c, { x: minX + ox, y: minY + oy }, link.stamp, { fileTag: imageTag, ...(kept.size ? { keepFile: (nid: string) => kept.get(safeNode(nid)), keepSig: (nid: string) => sigs[safeNode(nid)] } : {}) })
+    const conv = placeTexts(frameEls(sk.skeleton, { regenerateIds: false }) as never, sk.textBoxes) as never as LEl[]
+    return { out, pickd, c, conv, ox, oy, touched, files: sk.files }
+  }
+  /** 연결 하나를 피그마의 지금 내용으로 맞춤 → 고친 연결 (실패하면 null). 보드에서 고친 것은 늘 그대로 — 덮는 것은 compareLink 에서 고른 것만 */
+  const runSync = async (link: FigmaLink, o: { fresh?: boolean; quiet?: boolean; outline?: LinkOutline; touched?: string | null; busy?: string; onDone?: (changed: boolean) => void } = {}): Promise<FigmaLink | null> => {
     const x = ex.current
     if (!x || !figmaSync || readOnly || syncing.current) return null
     syncing.current = true; setLinkBusy(o.busy ?? link.stamp)
     try {
-      // 실시간(조용한) 맞추기: 고른 프레임만 이은 연결은 구조를 다시 묻지 않음(요청 한 번 아낌) · 보드에 이미 있는 그림은 다시 받지 않음
-      const lean = !!o.quiet && !o.overwrite
-      const all0 = x.getSceneElementsIncludingDeleted() as never as LEl[]
-      const files0 = x.getFiles() as Record<string, unknown>
-      const kept = lean ? keptImages(all0, link.stamp, f => !!files0[f]) : new Map<string, string>()
-      const out: LinkOutline = o.outline ?? (lean && !link.page && link.nodes.length
-        ? { key: link.key, title: link.title, node: null, modified: null, frames: link.nodes.map(n => ({ id: n.id, name: n.name, type: 'FRAME', page: '', w: 1000, h: 1000 })) }
-        : await figmaSync.outline(link.url))
-      const pickd = linkNodes(out.frames, link)
-      if (!pickd.nodes.length) throw new Error(link.page ? `피그마에서 ‘${link.page}’ 페이지의 프레임을 찾지 못했습니다. 페이지 이름이 바뀌었으면 다시 연결해 주세요.` : '이어 둔 프레임을 피그마에서 찾지 못했습니다.')
-      const parts: FigmaContent[] = []
-      let total = 0, failed = 0
-      for (let i = 0; i < pickd.nodes.length && total < 8000; i += 3) {
-        try {
-          const c = await figmaSync.content(link.url, pickd.nodes.slice(i, i + 3).map(n => n.id), kept.size ? [...kept.keys()] : undefined)
-          parts.push(c); total += c.frames.reduce((n, f) => n + f.els.length, 0)
-        } catch (e) { if (limitOf(e)) throw e; failed += Math.min(3, pickd.nodes.length - i) }
-      }
-      // 일부만 받고 맞추면 못 받은 프레임이 '피그마에서 없어진 것'으로 지워지므로, 하나라도 못 받으면 멈춤
-      if (failed || !parts.length) throw new Error('피그마에서 프레임을 다 받지 못했습니다. 잠시 뒤 다시 맞춰 주세요.')
-      const c = mergeContents(parts)
-      const flat = c.frames.flatMap(f => f.els)
-      if (!flat.length) throw new Error('피그마에서 받은 요소가 없습니다.')
-      await installBoardFonts()
+      const got = await readLink(link, { lean: !!o.quiet, outline: o.outline, touched: o.touched })
+      if (got.files.length) x.addFiles(got.files as never)
       const all = x.getSceneElementsIncludingDeleted() as never as LEl[]
-      const minX = Math.min(...flat.map(e => e.x)), minY = Math.min(...flat.map(e => e.y))
-      const prefix = linkPrefix(link.stamp)
-      let { ox, oy } = link
-      // 처음 놓을 때는 보드 오른쪽 빈 곳에 · 그다음부터는 같은 자리(보드 = 피그마 + ox, oy)
-      if (!all.some(e => e.id.startsWith(prefix) && !e.isDeleted)) {
-        const alive = x.getSceneElements()
-        ox = (alive.length ? Math.max(...alive.map(e => e.x + e.width)) + 160 : 0) - minX
-        oy = (alive.length ? Math.min(...alive.map(e => e.y)) : 0) - minY
-      }
-      const sk = figmaToSkeleton(c, { x: minX + ox, y: minY + oy }, link.stamp, { fileTag: imageTag, keepFile: kept.size ? (nid: string) => kept.get(safeNode(nid)) : undefined })
-      if (sk.files.length) x.addFiles(sk.files as never)
-      const conv = placeTexts(frameEls(sk.skeleton, { regenerateIds: false }) as never, sk.textBoxes) as never as LEl[]
-      const plan = planSync(all, stampIncoming(followMovedFrames(all, conv)), link.stamp, { overwrite: o.overwrite })
+      const plan = planSync(all, stampIncoming(followMovedFrames(all, got.conv)), link.stamp, { overwrite: o.fresh })
       const changed = plan.stats.added + plan.stats.updated + plan.stats.removed > 0
-      if (changed) x.updateScene({ elements: plan.elements as never, captureUpdate: UNDO.skip })
+      if (changed || plan.elements.some((e, i) => e !== all[i])) x.updateScene({ elements: plan.elements as never, captureUpdate: UNDO.skip })
       const nowIso = new Date().toISOString()
-      // 기준 시각은 '바뀌었는지 살필 때'와 같은 값(피그마의 마지막으로 만진 시각)으로 — 파일의 lastModified 는 그보다 이를 수 있어 그것만 적으면 늘 '바뀜'으로 보임
-      const touched = o.touched ?? (await figmaSync.probe([link.key]).catch(() => ({} as Record<string, string | null>)))[link.key] ?? null
-      const next: FigmaLink = { ...link, title: out.title || link.title, nodes: pickd.nodes.map(n => ({ id: n.id, name: n.name })), ox, oy, modified: laterOf(out.modified, touched) ?? nowIso, synced_at: nowIso, hold: null, claim: null }
+      const now = linksRef.current.find(l => l.stamp === link.stamp) ?? link
+      const next: FigmaLink = { ...now, title: got.out.title || link.title, nodes: got.pickd.nodes.map(n => ({ id: n.id, name: n.name })), ox: got.ox, oy: got.oy, modified: laterOf(got.out.modified, got.touched) ?? nowIso, synced_at: nowIso, applied_at: changed ? nowIso : now.applied_at ?? now.synced_at, hold: null, claim: null }
       const list = linksRef.current.some(l => l.stamp === next.stamp) ? linksRef.current.map(l => (l.stamp === next.stamp ? next : l)) : [...linksRef.current, next]
       await saveLinks(list)
       setLinkPending(p => { const q = { ...p }; delete q[next.stamp]; return q })
+      markSeen(next.stamp, { checked: Date.now(), error: null, kept: plan.stats.kept })
       told.current.delete(next.stamp); told.current.delete(`hold-${next.stamp}`)
+      if (!o.quiet) watch.current?.pressed(Date.now())
       o.onDone?.(changed)
-      if (!o.quiet || changed) toast(`피그마 ‘${next.title || '파일'}’${next.page ? ` › ${next.page}` : ''} — ${syncSummary(plan.stats)}${pickd.more ? ` · 프레임이 많아 ${pickd.more}개는 빠졌습니다` : ''}${c.frames.some(f => f.truncated) ? ' · 요소가 많은 프레임은 일부만' : ''}`)
+      if (!o.quiet || changed) toast(`피그마 ‘${next.title || '파일'}’${next.page ? ` › ${next.page}` : ''} — ${syncSummary(plan.stats)}${got.pickd.more ? ` · 프레임이 많아 ${got.pickd.more}개는 빠졌습니다` : ''}${got.c.frames.some(f => f.truncated) ? ' · 요소가 많은 프레임은 일부만' : ''}`)
       return next
     } catch (e) {
       const lim = limitOf(e)
@@ -1384,10 +1403,65 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
         await holdLinks(l => l.stamp === link.stamp, e, lim, !!o.quiet, link.title)
         return null
       }
-      if (!o.quiet) toast(e instanceof Error ? e.message : '피그마를 맞추지 못했습니다.')
+      const text = e instanceof Error ? e.message : '피그마를 맞추지 못했습니다.'
+      markSeen(link.stamp, { error: { at: Date.now(), text } })
+      if (!o.quiet) toast(text)
       return null
     } finally { syncing.current = false; setLinkBusy(null) }
   }
+  // ── 보드에서 고친 것과 피그마가 다를 때: 차이를 보고 → 고른 것만 피그마 내용으로 → 되돌리기 (2027-01-02) ──
+  const compareLink = async (l: FigmaLink): Promise<DiffItem[] | null> => {
+    const x = ex.current
+    if (!x || !figmaSync || readOnly) return null
+    closeCompare()
+    if (bridge.live(l.stamp)) {
+      const items = bridge.session(l.stamp)?.differences() ?? null
+      if (!items) toast('피그마와 주고받는 중입니다. 잠시 뒤 다시 눌러 주세요.')
+      compared.current = items && { stamp: l.stamp, items, two: true }
+      return items
+    }
+    if (syncing.current) { toast('지금 맞추는 중입니다. 잠시 뒤 다시 눌러 주세요.'); return null }
+    syncing.current = true; setLinkBusy(l.stamp)
+    try {
+      const got = await readLink(l, {})
+      const all = x.getSceneElementsIncludingDeleted() as never as LEl[]
+      const items = diffLink(all, stampIncoming(followMovedFrames(all, got.conv)), l.stamp)
+      compared.current = { stamp: l.stamp, items, conv: got.conv, files: got.files, synced: l.synced_at }
+      markSeen(l.stamp, { checked: Date.now(), error: null, kept: items.length })
+      if (watch.current) watch.current.picking = items.length ? l.stamp : null
+      return items
+    } catch (e) {
+      const lim = limitOf(e)
+      if (lim) await holdLinks(v => v.stamp === l.stamp, e, lim, false, l.title)
+      else toast(e instanceof Error ? e.message : '피그마를 읽지 못했습니다.')
+      return null
+    } finally { syncing.current = false; setLinkBusy(null) }
+  }
+  const closeCompare = () => { compared.current = null; if (watch.current) watch.current.picking = null }
+  const applyCompare = (l: FigmaLink, picked: ReadonlySet<string>) => {
+    const x = ex.current, d = compared.current
+    if (!x || !d || d.stamp !== l.stamp || !picked.size) return
+    closeCompare()
+    if (d.two) {
+      const s = bridge.session(l.stamp)
+      if (!s || !bridge.live(l.stamp)) { toast('피그마와 이어져 있지 않습니다. 차이를 다시 확인해 주세요.'); return }
+      s.pull(d.items, picked)
+      undoLink.current = () => s.unpull(); setLinkUndo(l.stamp)
+      return
+    }
+    // 고르는 사이 다른 화면이 피그마를 다시 받았으면 본 차이가 지난 것 — 덮지 않음
+    if ((linksRef.current.find(v => v.stamp === l.stamp)?.synced_at ?? null) !== d.synced) { toast('고르는 사이 피그마를 다시 받았습니다. 차이를 다시 확인해 주세요.'); return }
+    if (d.files?.length) x.addFiles(d.files as never)
+    const all = x.getSceneElementsIncludingDeleted() as never as LEl[]
+    const r = applyDiff(all, stampIncoming(followMovedFrames(all, d.conv!)), l.stamp, d.items, picked)
+    if (r.done) x.updateScene({ elements: r.elements as never, captureUpdate: UNDO.step })
+    if (r.done) void saveLinks(linksRef.current.map(v => (v.stamp === l.stamp ? { ...v, applied_at: new Date().toISOString() } : v)))
+    markSeen(l.stamp, { kept: d.items.length - r.done })
+    undoLink.current = () => { markSeen(l.stamp, { kept: d.items.length }); const b = undoDiff(x.getSceneElementsIncludingDeleted() as never as LEl[], r.undo); if (b.done) x.updateScene({ elements: b.elements as never, captureUpdate: UNDO.step }); return b.done }
+    setLinkUndo(r.done ? l.stamp : null)
+    toast(`${r.done}개를 피그마 내용으로 바꿨습니다.${r.skipped ? ` 그사이 보드에서 또 고친 ${r.skipped}개는 그대로 두었습니다.` : ''}`)
+  }
+  const undoCompare = () => { const n = undoLink.current?.() ?? 0; undoLink.current = null; setLinkUndo(null); toast(n ? `${n}개를 덮기 전으로 되돌렸습니다.` : '되돌릴 것이 없습니다. 그 뒤에 또 고쳤거나 연결이 바뀌었습니다.') }
   const runSyncRef = useRef(runSync)
   runSyncRef.current = runSync
   const addLink = async (p: { url: string; outline: LinkOutline; page: string | null; nodes: { id: string; name: string }[] }) => {
@@ -1395,7 +1469,8 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
     const old = linksRef.current.find(l => l.stamp === stamp)
     if (!old && linksRef.current.length >= LINK_MAX) { toast(`한 보드에 연결은 ${LINK_MAX}개까지입니다.`); return }
     const link: FigmaLink = old ?? { stamp, url: p.url, key: p.outline.key, title: p.outline.title, page: p.page, nodes: p.nodes, ox: 0, oy: 0, modified: null, synced_at: null, auto: true, by: me.id }
-    const done = await runSync(link, { outline: p.outline, busy: 'new' })
+    // 새로 잇는 것이면 전에 지웠던 흔적이 있어도 처음부터 다 놓음
+    const done = await runSync(link, { outline: p.outline, busy: 'new', fresh: !old })
     if (done) {
       const x = ex.current
       const mine = x?.getSceneElements().filter(e => e.id.startsWith(linkPrefix(stamp))) ?? []
@@ -1413,27 +1488,23 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
     await saveLinks(linksRef.current.filter(l => l.stamp !== link.stamp))
     toast(withElements ? '연결을 끊고 그 요소를 지웠습니다.' : '연결을 끊었습니다. 보드의 요소는 그대로 남습니다.')
   }
-  // 피그마가 바뀌었는지 살핌: '실시간으로 맞추기'인 연결은 화면이 보이는 동안 15초쯤마다(한참 안 바뀌면 30초 · 1분) 파일을 직접 읽어 살피고,
+  // 피그마가 바뀌었는지 살핌: '실시간으로 맞추기'인 연결은 화면이 보이는 동안 15초마다(한참 안 바뀌면 30초 · 1분) 파일을 직접 읽어 살피고,
   // 바뀌었으면 그때 읽은 구조로 바로 맞춤(연결마다 최소 간격 liveGap). 2027-01-01 전에는 가벼운 '마지막으로 만진 시각'만 물었는데,
   // 그 시각은 피그마가 편집을 저장하는 30 ~ 60초마다만 바뀌어 늦었음 → 그것은 직접 읽지 않는 연결(저절로 맞추지 않음 · 보기 좌석)에만.
   const hasLinks = links.length > 0
   useEffect(() => {
     if (!figmaSync || readOnly || guest || !initial || !hasLinks) return
-    let alive = true, timer = 0, lastChange = Date.now(), rest = 0, running = false
-    // soon = 막 열었거나 이 창으로 돌아옴(피그마에서 고치고 온 때) · still = 파일은 바뀌었는데 보드는 그대로였던 횟수(다른 페이지를 고치는 중이면 천천히)
-    let soon = true, still = 0
-    const seen = newLiveSeen(), fails: Record<string, number> = {}
-    const opts = () => ({
-      every: Math.min(60_000, probeEvery(Date.now() - lastChange) * (1 + Math.min(3, still))), soon,
-      viewers: new Set([me.id, ...peersRef.current.map(p => p.id)]).size,
-    })
+    let alive = true, timer = 0, rest = 0, running = false
+    // 언제 살피고 언제 받을지는 모두 lib/figmaWatch.ts (시험이 가짜 피그마로 돌려 보는 것과 같은 코드)
+    const w = watch.current = new FigmaWatch(Date.now())
+    const viewers = () => new Set([me.id, ...peersRef.current.map(p => p.id)]).size
     // 플러그인과 이어진 연결은 바로 주고받으므로 살피지 않음
     const apart = () => linksRef.current.filter(l => !bridgeRef.current.live(l.stamp))
     const plan = (least = 800) => {
       window.clearTimeout(timer)
       if (!alive || document.hidden) return
       const now = Date.now()
-      timer = window.setTimeout(() => void check(), Math.max(least, nextCheck(apart(), seen, now, opts()), rest - now))
+      timer = window.setTimeout(() => void check(), Math.max(least, w.wait(apart(), now, viewers()), rest - now))
     }
     const check = async () => {
       if (!alive || document.hidden || running) return
@@ -1442,24 +1513,21 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
       try {
         const touched: Record<string, string | null> = {}
         let direct: LinkOutline | null = null
-        const turn = liveNext(apart(), seen, Date.now(), opts())
-        if (turn.link && turn.wait <= 0) {
-          const key = turn.link.key, now = Date.now()
-          seen.asked = [...seen.asked.filter(t => now - t < 60_000), now]; seen.last[key] = now; soon = false
-          const mine = apart().filter(l => l.key === key)
-          // 같은 파일을 여러 번 이었으면 가장 먼저 맞춘 것을 기준으로
-          const since = mine.some(l => !l.modified) ? null : mine.map(l => l.modified!).sort((a, b) => Date.parse(a) - Date.parse(b))[0]
+        const failed = new Map<string, string>()
+        const turn = w.turn(apart(), Date.now(), viewers())
+        if (turn) {
+          const { key } = turn.link
           try {
-            const got = await figmaSync.live(turn.link.url, since)
+            const got = await figmaSync.live(turn.link.url, turn.since)
             if (!alive) return
-            fails[key] = 0
-            if (got) { direct = got; touched[key] = got.modified ?? null }
             // 열쇠 주인이 '보기'뿐인 파일은 내용 읽기가 한 달 몇 번뿐이라 살피기에 쓰지 않음
-            if (got?.role === 'viewer') seen.slow.add(key)
+            w.read(key, got?.role === 'viewer')
+            if (got) { direct = got; touched[key] = got.modified ?? null }
           } catch (e) {
             const lim = limitOf(e)
             if (lim) { await holdLinks(l => l.key === key && l.auto, e, lim, true); return }
-            if ((fails[key] = (fails[key] ?? 0) + 1) >= 2) seen.slow.add(key)
+            w.failed(key, Date.now())
+            failed.set(key, e instanceof Error ? e.message : '피그마를 확인하지 못했습니다.')
           }
         }
         const others = [...new Set(apart().map(l => l.key))].filter(k => !(k in touched))
@@ -1467,13 +1535,16 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
         let fresh = api.boardFigmaLinks ? readLinks(await api.boardFigmaLinks(id)) : linksRef.current
         if (!alive) return
         if (JSON.stringify(fresh) !== JSON.stringify(linksRef.current)) { linksRef.current = fresh; setLinks(fresh) }
+        const at = Date.now()
+        setLinkSeen(v => { const q = { ...v }; for (const l of fresh) { const s = q[l.stamp], bad = failed.get(l.key); q[l.stamp] = { ...s, slow: w.slow(l.key), every: w.pace(l, apart(), at, viewers()), ...(bad ? { error: { at, text: bad, check: true } } : touched[l.key] ? { checked: at, error: s?.error?.check ? null : s?.error } : {}) } } return q })
         const pend: Record<string, boolean> = {}
         for (const l of fresh) {
           const t = touched[l.key]
           if (bridgeRef.current.live(l.stamp)) continue
-          if (!needsSync(l, t)) continue
-          lastChange = Date.now()
-          if (autoDue(l, t)) {
+          if (!w.wants(l, t)) continue
+          const moved = needsSync(l, t)
+          if (moved) w.moved(Date.now())
+          if (w.due(l, t, Date.now())) {
             // 같은 보드를 여럿이 열어 두었으면 한 화면만 받아 옴 — 먼저 표시한 화면이 맞추고, 나머지는 보드 저장을 받아 따라감
             if (claimedByOther(l, me.id)) continue
             if (peersRef.current.some(p => p.id !== me.id)) {
@@ -1482,12 +1553,12 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
               if (!alive) return
               fresh = api.boardFigmaLinks ? readLinks(await api.boardFigmaLinks(id)) : linksRef.current
               const mine = fresh.find(v => v.stamp === l.stamp)
-              if (!mine || claimedByOther(mine, me.id) || !needsSync(mine, t)) continue
+              if (!mine || claimedByOther(mine, me.id) || !w.wants(mine, t)) continue
             }
             const outline = direct && direct.key === l.key && direct.frames.length ? direct : undefined
-            const done = await runSyncRef.current(linksRef.current.find(v => v.stamp === l.stamp) ?? l, { quiet: true, touched: t, outline, onDone: changed => { still = changed ? 0 : still + 1 } })
-            if (!done) pend[l.stamp] = true
-          } else {
+            const done = await runSyncRef.current(linksRef.current.find(v => v.stamp === l.stamp) ?? l, { quiet: true, touched: t, outline, onDone: changed => w.synced(l.stamp, changed, Date.now()) })
+            if (!done && moved) pend[l.stamp] = true
+          } else if (moved) {
             pend[l.stamp] = true
             if (!l.auto && !onHold(l) && !told.current.has(l.stamp)) { told.current.add(l.stamp); toast(`피그마 ‘${l.title || '파일'}’이(가) 바뀌었습니다 — ‘피그마 연결’에서 맞출 수 있습니다.`) }
           }
@@ -1496,13 +1567,15 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
       } catch (e) {
         const lim = limitOf(e)
         if (lim) rest = Date.now() + Math.min(900, Math.max(30, lim.retry)) * 1000
+        else if (alive) { const at = Date.now(), text = e instanceof Error ? e.message : '피그마를 확인하지 못했습니다.'; setLinkSeen(v => { const q = { ...v }; for (const l of apart()) q[l.stamp] = { ...q[l.stamp], error: { at, text, check: true } }; return q }) }
       } finally { running = false; plan() }
     }
     plan(4000)
-    const back = () => { if (document.hidden) { window.clearTimeout(timer); return } soon = true; still = 0; lastChange = Date.now(); if (!running) plan() }
+    const back = () => { if (document.hidden) { window.clearTimeout(timer); return } w.back(Date.now()); if (!running) plan() }
     document.addEventListener('visibilitychange', back)
     window.addEventListener('focus', back)
-    return () => { alive = false; window.clearTimeout(timer); document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back) }
+    window.addEventListener('online', back)
+    return () => { alive = false; watch.current = null; window.removeEventListener('online', back); window.clearTimeout(timer); document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back) }
   }, [figmaSync, readOnly, guest, initial, hasLinks, id, api])
 
   const addFigma = (picked: FigmaPicked[]) => {
@@ -1640,7 +1713,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
         {history && !guest && !readOnly && <button type="button" className={`icon-btn board-ib board-histbtn${histOn ? ' on' : ''}`} onClick={() => openSide(histOn ? null : 'hist')} disabled={!board} aria-pressed={histOn} title="지난 모습 — 저절로 남은 앞 모습을 보고 되돌리기" aria-label="지난 모습"><History size={14} /></button>}
         <button type="button" className={`icon-btn board-ib board-slidesbtn${slidesShown ? ' on' : ''}`} onClick={() => { if (chatCovers) { out?.close?.(); setDesignOn(false); toggleSlides(true) } else if (designOn && !readOnly) { setDesignOn(false); toggleSlides(true) } else toggleSlides(!slidesOn) }} aria-pressed={slidesShown} title={slidesShown ? '슬라이드 목록 닫기' : '슬라이드 목록 — 순서 · 복제 · 지우기 · 발표 (파워포인트 왼쪽 칸처럼)'} aria-label="슬라이드 목록"><Presentation size={14} />{pages.length > 0 && <span className="board-ib-t">{pages.length}</span>}</button>
         <button type="button" className={`icon-btn board-ib board-toolsbtn${toolsOn ? ' on' : ''}`} onClick={() => toggleTools(!toolsOn)} aria-expanded={toolsOn} title={toolsOn ? '도구 줄 · 전체 보기 지도 접기' : '도구 — 페이지 · 내보내기 · 피그마 · 전체 보기 지도 펼치기'} aria-label="도구"><Wrench size={14} />{toolsOn ? <ChevronUp size={11} /> : <ChevronDown size={11} />}</button>
-        {figmaSync && !readOnly && board && <button type="button" aria-label="피그마 연결" className={`icon-btn board-ib board-flinkbtn${Object.keys(linkPending).length ? ' pending' : ''}`} onClick={() => setLinksOpen(v => !v)} aria-expanded={linksOpen} title={links.length ? `이어 둔 피그마 페이지 ${links.length}개 — ${liveCount(links) ? '보드가 보이는 동안 15초쯤마다 살펴 저절로 맞춤' : '피그마가 바뀌면 알림'}${Object.keys(linkPending).length ? ' (피그마가 바뀜)' : ''}` : '피그마 페이지를 이 보드에 이어 두고, 피그마가 바뀌면 보드를 맞춤'}><Figma size={14} />{links.length > 0 && <span className="board-ib-t">{links.length}</span>}{Object.values(bridge.status).some(s => s.live) ? <span className="board-flink-live">양방향</span> : liveCount(links) > 0 && <span className="board-flink-live">실시간</span>}{Object.keys(linkPending).length > 0 && <i className="board-flink-dot" aria-hidden="true" />}</button>}
+        {figmaSync && !readOnly && board && <button type="button" aria-label="피그마 연결" className={`icon-btn board-ib board-flinkbtn${Object.keys(linkPending).length ? ' pending' : ''}`} onClick={() => setLinksOpen(v => !v)} aria-expanded={linksOpen} title={links.length ? `이어 둔 피그마 페이지 ${links.length}개 — ${liveCount(links) ? `보드가 보이는 동안 ${PACE} 확인해 저절로 맞춤` : '피그마가 바뀌면 알림'}${Object.keys(linkPending).length ? ' (피그마가 바뀜)' : ''}` : '피그마 페이지를 이 보드에 이어 두고, 피그마가 바뀌면 보드를 맞춤'}><Figma size={14} />{links.length > 0 && <span className="board-ib-t">{links.length}</span>}{Object.values(bridge.status).some(s => s.live) ? <span className="board-flink-live">양방향</span> : liveCount(links) > 0 && <span className="board-flink-live">실시간</span>}{Object.keys(linkPending).length > 0 && <i className="board-flink-dot" aria-hidden="true" />}</button>}
         {!guest && board && <button type="button" className="icon-btn board-ib board-linkbtn" onClick={() => void copyLink()} title="주소 복사 — AI 에게 붙여 주면 이 보드를 찾아 고칩니다" aria-label="보드 주소 복사"><Link2 size={14} /></button>}
         {board && <button type="button" className={`icon-btn board-mapbtn${mapOn ? ' on' : ''}`} onClick={() => toggleMap(!mapOn)} title={mapOn ? '전체 보기 지도 숨기기' : '전체 보기 지도 — 보드 전체에서 지금 위치를 보고 눌러서 이동'} aria-label="전체 보기 지도" aria-pressed={mapOn}><MapIcon size={14} /></button>}
         {isFull && !phone && (navEdge > 0 || navHidden) && <button type="button" className="icon-btn board-navbtn" onClick={toggleNav} title={navHidden ? '왼쪽 메뉴 보이기' : '왼쪽 메뉴 숨기기 (최대 크기)'} aria-label={navHidden ? '왼쪽 메뉴 보이기' : '왼쪽 메뉴 숨기기'} aria-pressed={navHidden}>{navHidden ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}</button>}
@@ -1715,10 +1788,10 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
       {present !== null && <SlidePresent count={presentList.current.length} start={present} render={renderPresent} onClose={closePresent} />}
       {linksOpen && board && figmaSync && !readOnly && <BoardFigmaLinks links={links} pending={linkPending} busy={linkBusy} outline={figmaSync.outline}
         onAdd={p => void addLink(p)} bridge={api.openBridge && !guest ? bridge.status : undefined}
-        onBridge={(l, on) => bridge.turn(l.stamp, on)} onPush={l => bridge.act(l.stamp, 'push')} onPull={l => bridge.act(l.stamp, 'pull')} onPlugin={async () => { const a = document.createElement('a'); a.href = URL.createObjectURL(await pluginZip()); a.download = '위클리보드_피그마플러그인.zip'; a.click(); window.setTimeout(() => URL.revokeObjectURL(a.href), 10_000) }}
-        onSync={(l, overwrite) => { if (bridge.live(l.stamp)) bridge.act(l.stamp, 'again'); else void runSync(l, { overwrite }) }} onAuto={(l, on) => void saveLinks(linksRef.current.map(v => (v.stamp === l.stamp ? { ...v, auto: on } : v)))}
-        onRemove={(l, w) => void removeLink(l, w)} onClose={() => setLinksOpen(false)} />}
-      {figmaOpen && board && figma?.({ projectId: board.project_id, onClose: () => setFigmaOpen(false), onPick: p => { setFigmaOpen(false); addFigma(p) }, onContent: c => { setFigmaOpen(false); void addFigmaContent(c) } })}
+        onBridge={(l, on) => bridge.turn(l.stamp, on)} onPush={l => bridge.act(l.stamp, 'push')} seen={linkSeen} undo={linkUndo} onCompare={compareLink} onApply={applyCompare} onCompareEnd={closeCompare} onUndo={undoCompare} onPlugin={async () => { const a = document.createElement('a'); a.href = URL.createObjectURL(await pluginZip()); a.download = '위클리보드_피그마플러그인.zip'; a.click(); window.setTimeout(() => URL.revokeObjectURL(a.href), 10_000) }}
+        onSync={l => { if (bridge.live(l.stamp)) bridge.act(l.stamp, 'again'); else void runSync(l) }} onAuto={(l, on) => void saveLinks(linksRef.current.map(v => (v.stamp === l.stamp ? { ...v, auto: on } : v)))}
+        onRemove={(l, w) => void removeLink(l, w)} onClose={() => { closeCompare(); setLinksOpen(false) }} />}
+      {figmaOpen && board && figma?.({ projectId: board.project_id, links, onOpenLinks: figmaSync && !readOnly ? () => { setFigmaOpen(false); setLinksOpen(true) } : undefined, onClose: () => setFigmaOpen(false), onPick: p => { setFigmaOpen(false); addFigma(p) }, onContent: c => { setFigmaOpen(false); void addFigmaContent(c) } })}
       <div className={`board-main${notesWide ? ' notes-wide' : ''}`}>
       <div className={`board-canvas fig${moreStyle ? " fig-more" : ""}${sel.ids.length > 0 && !readOnly ? " fig-sel" : ""}${designOn && initial && !readOnly ? " has-design" : slidesShown && initial ? " has-slides" : ""}`}
         onDropCapture={e => {

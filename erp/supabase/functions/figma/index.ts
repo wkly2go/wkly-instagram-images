@@ -9,7 +9,7 @@
 //  - 피그마는 읽기만 (금고 FIGMA_TOKEN · 개인 접근 토큰 · 읽기 권한). 보드 내용은 바꾸지 않음
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { PDFDocument } from 'npm:pdf-lib@1.17.1'
-import { cleanNodeIds, expandSections, flattenFrame, framesOf, parseFigmaUrl, rastersToFetch, rateInfo, rateMessage, refusalMessage, textOf, type FlatEl, type FNode } from './parse.ts'
+import { cleanNodeIds, expandSections, flattenFrame, framesOf, parseFigmaUrl, rasterSigs, rastersToFetch, rateInfo, rateMessage, refusalMessage, textOf, type FlatEl, type FNode } from './parse.ts'
 import { fileId, filePath, flatToBoard, elId, type BoardEl, type BoardFile } from './toBoard.ts'
 
 const URL_ = Deno.env.get('SUPABASE_URL')!
@@ -182,7 +182,7 @@ async function frameImages(tk: string, row: Row, ids: string[]) {
 }
 
 /** 프레임 안 모든 요소를 화이트보드용으로 (한 번에 3개 · 요소 2,500개 · 그림 60장 · 그림 합계 14MB) */
-async function frameContent(tk: string, row: Row, ids: string[], have?: unknown) {
+async function frameContent(tk: string, row: Row, ids: string[], have?: unknown, sigs?: unknown) {
   if (!ids.length) throw new Fail('불러올 프레임을 골라 주세요.')
   const pick = ids.slice(0, 3)
   const frames: { id: string; els: FlatEl[]; truncated: boolean }[] = []
@@ -199,6 +199,8 @@ async function frameContent(tk: string, row: Row, ids: string[], have?: unknown)
     if (!doc || budget <= 0) return
     const f = flattenFrame(doc, budget)
     budget -= f.els.length
+    const pics = new Set(f.els.filter(e => e.kind === 'raster').map(e => e.id))
+    if (pics.size) { const s = rasterSigs(doc, pics); for (const e of f.els) if (e.kind === 'raster') e.sig = s.get(e.id) }
     frames.push({ id, ...f })
   }
   let batched = false
@@ -228,7 +230,7 @@ async function frameContent(tk: string, row: Row, ids: string[], have?: unknown)
     }
   }
   // 그림으로 바꿀 것(아이콘 · 로고 · 사진 칠) — 피그마 images API 로 PNG
-  const picked = rastersToFetch(frames.flatMap(f => f.els.filter(e => e.kind === 'raster')), have)
+  const picked = rastersToFetch(frames.flatMap(f => f.els.filter(e => e.kind === 'raster')), have, sigs)
   const rasters = picked.want
   const images: Record<string, { mime: string; data: string }> = {}
   let total = 0, skipped = 0
@@ -427,7 +429,7 @@ Deno.serve(async req => {
       const parsed = parseFigmaUrl(body.url)
       if (!parsed) throw new Fail('피그마 · 피그잼 주소가 아닙니다. 파일에서 ‘링크 복사’한 주소를 넣어 주세요.')
       const tk = await token()
-      if (action === 'content') return json({ ok: true, ...(await frameContent(tk, { file_key: parsed.key } as Row, cleanNodeIds(body.node_ids), body.have)) })
+      if (action === 'content') return json({ ok: true, ...(await frameContent(tk, { file_key: parsed.key } as Row, cleanNodeIds(body.node_ids), body.have, body.sigs)) })
       // 실시간 살피기: 가벼운 시각(probe)은 피그마가 편집을 저장하는 30 ~ 60초마다만 바뀌어 늦음 → 파일을 직접 읽음(지금 내용이 옴).
       // 읽은 뒤의 시각까지 함께 봐서 늦은 쪽을 돌려줌. 여러 화면이 물어도 같은 파일은 4초에 한 번 · 모두 합쳐 분당 6번까지(넘으면 busy → 화면이 가벼운 시각으로 살핌).
       if (body.live === true) {

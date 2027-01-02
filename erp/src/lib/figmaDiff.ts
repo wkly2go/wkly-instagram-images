@@ -1,0 +1,81 @@
+// 피그마 내용으로 덮기 전에 무엇이 달라지는지 · 덮은 뒤 되돌리기 (2027-01-02 '덮어쓰기·양방향 충돌 시 차이 확인, 선택과 복구 안전성을 점검하고')
+//  - 저절로 맞추기는 보드에서 고친 것 · 지운 것을 건드리지 않음(planSync). 덮는 것은 사람이 이 목록에서 고른 것만.
+//  - 목록을 본 뒤 보드에서 또 고친 것은 덮지 않음(version 비교) · 덮은 것은 '되돌리기'로 그대로 돌아옴.
+// 순수 함수 (시험 tests/figma-objects.test.ts)
+import { handled, linkId, linkPrefix, planSync, textAnchor, type LEl } from './figmaLink.ts'
+
+export interface DiffRow { what: string; board: string; figma: string }
+export interface DiffItem {
+  /** 보드 요소 id 와 그때의 판 */
+  id: string
+  version: number
+  kind: string
+  name: string
+  /** 고침 = 양쪽에 있고 다름 · 지움 = 보드에서 지움 · 없어짐 = 보드에서 고쳤는데 피그마에서 없어짐 */
+  how: '고침' | '지움' | '없어짐'
+  rows: DiffRow[]
+}
+const KIND: Record<string, string> = { text: '글', rectangle: '사각형', ellipse: '원', diamond: '마름모', image: '그림', line: '선', arrow: '화살표', freedraw: '손그림', frame: '프레임' }
+const cut = (s: string, n = 60) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n)}…` : t }
+const color = (c: string | undefined) => (!c || c === 'transparent' ? '없음' : c)
+const n0 = (v: number | undefined) => Math.round(Number(v) || 0)
+
+function rowsOf(e: LEl, home: LEl | null, f: LEl, fhome: LEl | null): DiffRow[] {
+  const out: DiffRow[] = []
+  const add = (what: string, a: string, b: string) => { if (a !== b) out.push({ what, board: a, figma: b }) }
+  const at = (v: LEl, h: LEl | null) => [v.type === 'text' ? Math.round(textAnchor(v, h)) : n0(v.x - (h?.x ?? 0)), n0(v.y - (h?.y ?? 0))]
+  if (e.type === 'text') { add('글', cut(e.text ?? ''), cut(f.text ?? '')); if (!out.length && e.text !== f.text) out.push({ what: '글', board: '뒤쪽 글이 다름', figma: '뒤쪽 글이 다름' }); add('글자 크기', `${n0(e.fontSize)}`, `${n0(f.fontSize)}`); add('글자 색', color(e.strokeColor), color(f.strokeColor)) }
+  else if (e.type === 'image') { if (e.fileId !== f.fileId) out.push({ what: '그림', board: '보드의 그림', figma: '피그마의 그림' }) }
+  else { add('색', color(e.backgroundColor), color(f.backgroundColor)); add('선 색', color(e.strokeColor), color(f.strokeColor)) }
+  const [ax, ay] = at(e, home), [bx, by] = at(f, fhome)
+  // 글은 가로 기준 자리가 글 폭을 재며 1 ~ 2 흔들림
+  if (Math.abs(ax - bx) > (e.type === 'text' ? 1 : 0) || ay !== by) out.push({ what: '자리', board: `${ax}, ${ay}`, figma: `${bx}, ${by}` })
+  if (e.type !== 'text') add('크기', `${n0(e.width)} × ${n0(e.height)}`, `${n0(f.width)} × ${n0(f.height)}`)
+  if ((e.type === 'line' || e.type === 'arrow') && !out.length) out.push({ what: '모양', board: '보드의 선', figma: '피그마의 선' })
+  return out
+}
+/** 보드에서 고쳤거나 지워서 저절로 맞추기가 남겨 둔 것들 (incoming = 피그마의 지금 · stampIncoming 을 거친 것) */
+export function diffLink(current: readonly LEl[], incoming: readonly LEl[], stamp: string, only?: (e: LEl) => boolean): DiffItem[] {
+  const prefix = linkPrefix(stamp), inc = new Map(incoming.map(e => [e.id, e])), byId = new Map(current.map(e => [e.id, e]))
+  const out: DiffItem[] = []
+  for (const e of current) {
+    const lid = linkId(e)
+    if (!lid.startsWith(prefix) || (only && !only(e))) continue
+    const f = inc.get(lid), home = e.frameId ? byId.get(e.frameId) ?? null : null
+    if (!handled(e, home, !!f)) continue
+    const look = f ?? e, frame = (f?.frameId ? inc.get(f.frameId)?.name : home?.name) ?? ''
+    const base = { id: e.id, version: e.version, kind: KIND[look.type ?? ''] ?? '도형', name: look.type === 'text' ? cut((e.isDeleted ? f?.text : e.text) ?? '', 30) : look.type === 'frame' ? cut(look.name ?? '', 30) : cut(frame, 30) }
+    if (!f) { out.push({ ...base, how: '없어짐', rows: [] }); continue }
+    if (e.isDeleted) { out.push({ ...base, how: '지움', rows: [] }); continue }
+    const rows = rowsOf(e, home, f, f.frameId ? inc.get(f.frameId) ?? null : null)
+    if (rows.length) out.push({ ...base, how: '고침', rows })
+  }
+  return out
+}
+export interface Applied { elements: LEl[]; done: number; /** 본 뒤에 보드에서 바뀌어 덮지 않은 것 */ skipped: number; undo: Undo }
+export interface Undo { was: LEl[]; /** 덮은 직후의 판 */ now: Map<string, number> }
+/** 고른 것만 피그마 내용으로 */
+export function applyDiff(current: readonly LEl[], incoming: readonly LEl[], stamp: string, items: readonly DiffItem[], picked: ReadonlySet<string>): Applied {
+  const byId = new Map(current.map(e => [e.id, e]))
+  const want = items.filter(i => picked.has(i.id)), ok = want.filter(i => byId.get(i.id)?.version === i.version)
+  const ids = new Set(ok.map(i => i.id)), lids = new Set(ok.map(i => linkId(byId.get(i.id)!)))
+  // 지운 프레임 안의 것을 고르면 프레임도 함께 살려야 보임
+  for (const i of ok) { const f = byId.get(byId.get(i.id)!.frameId ?? ''); if (i.how === '지움' && f?.isDeleted && linkId(f).startsWith(linkPrefix(stamp))) { ids.add(f.id); lids.add(linkId(f)) } }
+  const plan = planSync(current, incoming.filter(e => lids.has(e.id)), stamp, { accept: ids, scope: lid => lids.has(lid) })
+  const now = new Map<string, number>()
+  for (const e of plan.elements) if (ids.has(e.id)) now.set(e.id, e.version)
+  return { elements: plan.elements, done: ok.length, skipped: want.length - ok.length, undo: { was: current.filter(e => ids.has(e.id)), now } }
+}
+/** 덮은 것을 되돌림 — 그 뒤 보드에서 또 고친 것은 두고, 판은 올려서 다른 화면에도 되돌린 모습이 남게 */
+export function undoDiff(current: readonly LEl[], u: Undo): { elements: LEl[]; done: number; skipped: number } {
+  const was = new Map(u.was.map(e => [e.id, e]))
+  let done = 0, skipped = 0
+  const elements = current.map(e => {
+    const w = was.get(e.id)
+    if (!w) return e
+    if (u.now.get(e.id) !== e.version) { skipped++; return e }
+    done++
+    return { ...w, version: e.version + 1, versionNonce: Math.floor(Math.random() * 2_000_000_000) + 1, updated: Date.now() }
+  })
+  return { elements, done, skipped }
+}

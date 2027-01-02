@@ -3,6 +3,7 @@
 //  - 같은 보드를 여럿이 열었으면 플러그인이 고른 한 화면(lead)만 주고받고, 나머지는 보드 저장을 따라감
 //  - 같은 것을 양쪽에서 고치면 나중에 고친 것이 남음 · 연결 전에 보드에서 고쳐 둔 것은 저절로 보내지 않고 쥐고 있음(held)
 import { followMovedFrames, imageTag, keptImages, linkId, linkPrefix, planSync, safeNode, stampIncoming, type FigmaLink, type LEl } from './figmaLink.ts'
+import { diffLink, type DiffItem } from './figmaDiff.ts'
 import { figmaToSkeleton, type BoardFile, type FigmaContent, type TextBox } from './figmaToBoard.ts'
 import { editKey, findEdits, noText, type BridgeFrame, type BridgeOp, type FromBoard, type FromPlugin, type Known } from './figmaBridge.ts'
 
@@ -46,6 +47,7 @@ export class BridgeSession {
   private beat: ReturnType<typeof setInterval>
   private closed = false
   private sure = false
+  private undo: { was: LEl[]; now: Map<string, number> } | null = null
   constructor(host: BridgeHost, open: (on: (from: string, msg: { t: string }) => void) => BridgeRoom) {
     this.host = host
     this.room = open((from, msg) => { if (!this.closed) this.hear(from, msg as FromPlugin) })
@@ -57,7 +59,7 @@ export class BridgeSession {
     this.status = next
     this.host.changed()
   }
-  private reset() { this.started = false; this.flight = null; this.queue = []; this.base.clear(); this.known.clear(); this.held.clear(); this.bgs.clear(); this.pics.clear() }
+  private reset() { this.started = false; this.flight = null; this.queue = []; this.base.clear(); this.known.clear(); this.held.clear(); this.bgs.clear(); this.pics.clear(); this.undo = null }
   private choose(now = Date.now()) {
     for (const [id, p] of this.plugs) if (now - p.at > STALE_MS) this.plugs.delete(id)
     // 피그마를 연 컴퓨터가 둘이면 모든 보드가 같은 하나를 씀 (둘 다 쓰면 새로 그린 것이 두 번 만들어짐)
@@ -204,18 +206,49 @@ export class BridgeSession {
   }
   /** 연결 전에 고쳐 둔 것을 피그마로 */
   push() { this.held.clear(); this.sure = true; this.pump() }
-  /** 연결 전에 고쳐 둔 것을 버리고 피그마 내용으로 (보드에만 새로 얹은 것은 그대로 둠) */
-  pull() {
+  /** '피그마 내용으로'를 누르기 전에: 보내지 않고 쥐고 있는 것들이 피그마와 어떻게 다른지 (아직 못 보면 null) */
+  differences(): DiffItem[] | null {
+    const link = this.host.link()
+    if (!link || !this.started || this.flight) return null
+    const all = this.host.elements(), frames = [...this.base.values()], flat = frames.flatMap(f => f.els)
+    if (!flat.length) return []
+    const kept = keptImages(all, link.stamp, f => this.host.hasFile(f))
+    const sk = figmaToSkeleton({ frames, images: {}, skipped: 0 }, { x: Math.min(...flat.map(e => e.x)) + link.ox, y: Math.min(...flat.map(e => e.y)) + link.oy }, link.stamp, { keepFile: id => kept.get(safeNode(id)) })
+    const incoming = stampIncoming(followMovedFrames(all, this.host.convert(sk.skeleton, sk.textBoxes)))
+    return diffLink(all, incoming, link.stamp, e => this.held.has(e.id) && !!this.known.get(linkId(e))?.live)
+  }
+  /** 방금 '피그마 내용으로' 바꾼 것을 되돌림 — 되돌린 것은 다시 쥐고만 있고 피그마로 저절로 보내지 않음 */
+  unpull(): number {
+    const u = this.undo
+    this.undo = null
+    if (!u) return 0
+    const was = new Map(u.was.map(e => [e.id, e])), all = this.host.elements(), byId = new Map(all.map(e => [e.id, e]))
+    let n = 0
+    const next = all.map(e => {
+      const w = was.get(e.id)
+      if (!w || u.now.get(e.id) !== e.version) return e
+      n++
+      const back = { ...w, version: e.version + 1, versionNonce: Math.floor(Math.random() * 2e9) + 1, updated: Date.now() }
+      const k = this.known.get(linkId(back))
+      this.held.set(e.id, editKey(back, (k ? byId.get(this.elId(k.frame)) : null) ?? null))
+      return back
+    })
+    if (n) { this.host.apply(next); this.send() }
+    return n
+  }
+  /** 연결 전에 고쳐 둔 것을 버리고 피그마 내용으로 (보드에만 새로 얹은 것은 그대로 둠) · seen 이 있으면 그중 고른 것만, 본 뒤에 또 고친 것은 빼고 */
+  pull(seen?: readonly DiffItem[], picked?: ReadonlySet<string>) {
     const link = this.host.link()
     if (!link || !this.started) return
     if (this.flight) { this.host.say('앞서 고친 것을 피그마로 보내는 중입니다. 잠시 뒤 다시 눌러 주세요.'); return }
     const byId = new Map(this.host.elements().map(e => [e.id, e]))
-    const back = [...this.held.keys()].filter(id => byId.has(id) && this.known.get(linkId(byId.get(id)!))?.live)
+    const back = [...this.held.keys()].filter(id => byId.has(id) && this.known.get(linkId(byId.get(id)!))?.live && (!seen || (picked?.has(id) && seen.some(d => d.id === id && d.version === byId.get(id)!.version))))
     if (!back.length) { this.host.say('피그마 내용으로 되돌릴 것이 없습니다. 보드에만 있는 것은 그대로 둡니다.'); return }
     for (const id of back) this.held.delete(id)
     const set = new Set(back)
     this.flight = { b: 'pull', keys: new Map(this.host.elements().filter(e => set.has(e.id)).map(e => { const k = this.known.get(linkId(e))!; return [e.id, editKey(e, byId.get(this.elId(k.frame)) ?? null)] })), ops: [], at: Date.now(), tries: 1 }
     this.take({ t: 'snap', full: false, frames: [...this.base.values()], order: [], pics: [], ack: { b: 'pull', map: {}, no: [] } })
+    this.undo = { was: back.map(id => byId.get(id)!), now: new Map(this.host.elements().filter(e => set.has(e.id)).map(e => [e.id, e.version])) }
     this.send()
   }
   /** 피그마의 지금 모습을 통째로 다시 */

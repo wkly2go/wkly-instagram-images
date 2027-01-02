@@ -260,6 +260,14 @@ test('문장 교정도 같은 확인을 거친다', async () => {
   assert.deepEqual((await edit('claude', { role: 'member' })).called, [])
   await db.exec(late); assert.deepEqual((await edit('claude')).called, [])
 })
+test('문장 교정은 사람이 누른 것이라 AI 를 필요할 때만 쓰는 설정에서도 되고, 끄면 까닭을 알린다', async () => {
+  const edit = more => serve('wkly-copy-editor', { document: 'wkly-content-202612', provider: 'chatgpt', id: 'p1-l1', before: '가상 문장입니다.', instruction: '짧게 고쳐 주세요.' }, more)
+  const use = how => db.query("update app_settings set value = jsonb_build_object('limit_usd', 190, 'use', jsonb_build_object('etc', $1::text, 'write', $1::text)) where key = 'ai_budget'", [how])
+  await approve()
+  await use('ask'); const r = await edit(); assert.deepEqual([r.status, r.body, r.called.length], [200, { after: '초안입니다' }, 1])
+  assert.deepEqual((await edit({ role: 'member' })).called, [], '관리자만')
+  await use('off'); const off = await edit(); assert.equal(off.status, 429); assert.match(off.body.error, /AI 없이 쓰도록/); assert.deepEqual(off.called, [])
+})
 
 test('확인 화면: 쓴 만큼 줄지 않았으면 결제한 돈이 섞였는지 묻는다', async () => {
   await approve(); await db.exec(`insert into public.ai_usage_log(source, model, usd) values ('agent-chat', '${HAIKU}', 20)`)
