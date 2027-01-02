@@ -25,7 +25,7 @@ before(async () => {
   create function extensions.http_get(u text)returns extensions.http_response language sql as $$select row(status,'json','',content)::extensions.http_response from extensions.fake where u like pattern order by ord limit 1$$;
   create table app_settings(key text primary key,value jsonb,updated_at timestamptz);create table content_review_roles(reviewers uuid[]);insert into content_review_roles values('{}');
   create table tasks(id uuid primary key default gen_random_uuid(),title text,assignee_id uuid,due_date date,status text,memo text,created_by uuid,origin_ref text);
-  create table video_edit_jobs(id uuid primary key,plan jsonb,look jsonb,duration_seconds numeric);create table content_reviews(id uuid primary key,caption text,posted_url text,reel_job_id uuid);
+  create table video_edit_jobs(id uuid primary key,plan jsonb,look jsonb,duration_seconds numeric,removed_at timestamptz);create table content_reviews(id uuid primary key,caption text,posted_url text,reel_job_id uuid);
   create table reel_posts(review_id uuid,url text,body text);create table content_posts(review_id uuid,url text);create table traffic_metrics(day date,source text,dim text,name text,metrics jsonb);
   create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);`)
   await db.exec((await read('20261225020000_studio_posts_drops')).match(/create or replace function private\.post_media[\s\S]*?\$\$;/)[0])
@@ -63,7 +63,8 @@ test('분석은 제안까지만 넣는다. 같은 성격은 겹쳐 넣지 않고
   const id = await one("select id from content_improvements where lab is not null")
   await assert.rejects(as('authenticated', MAKER, () => db.query('select content_improve($1,$2)', [id, '반영'])), /검수자/)
   await as('authenticated', ADMIN, () => db.query('select content_improve($1,$2)', [id, '반영']))
-  const r = (await material()).rules; assert.equal(r.length, 1); assert.equal(r[0].status, '반영'); assert.ok(r[0].decided_at); assert.equal(r[0].lab.key, 'number')
+  const m = await material(); assert.equal(m.guided, true, '이번 주에 안내나 조사에서 온 제안이 있음')
+  const r = m.rules; assert.equal(r.length, 1); assert.equal(r[0].status, '반영'); assert.ok(r[0].decided_at); assert.equal(r[0].lab.key, 'number')
 })
 
 test('분석 결과: 팀원은 읽기만, 손님과 서버 밖에서는 함수를 못 부른다', async () => {
@@ -94,9 +95,9 @@ test('첫 3초에 넘긴 비율과 팔로우 수: 마지막으로 잰 줄에 적
   await put1('%/1/insights?metric=reels_skip_rate%', 200, { data: [{ name: 'reels_skip_rate', values: [{ value: 61.27 }] }] }, 1)
   await put1('%/2/insights%', 400, { error: {} }, 1)
   await put1('%follows_and_unfollows%', 200, { data: [{ total_value: { breakdowns: [{ results: [{ dimension_values: ['FOLLOWER'], value: 9 }, { dimension_values: ['NON_FOLLOWER'], value: 4 }] }] } }] }, 1)
-  assert.equal(await one('select private.lab_metrics_tick()'), 'skip 1 follows 4')
+  assert.equal(await one('select private.lab_metrics_tick()'), 'skip 1 follows 6')
   assert.deepEqual((await db.query("select views,skip_rate::float s from post_metrics where url=$1 order by measured_at", [url])).rows, [{ views: 10, s: null }, { views: 20, s: 61.3 }])
-  assert.deepEqual((await db.query("select metric,value::int v,count(*)::int n from channel_metrics group by 1,2 order by 1")).rows, [{ metric: 'follows', v: 9, n: 2 }, { metric: 'unfollows', v: 4, n: 2 }])
+  assert.deepEqual((await db.query("select metric,value::int v,count(*)::int n from channel_metrics group by 1,2 order by 1")).rows, [{ metric: 'follows', v: 9, n: 3 }, { metric: 'unfollows', v: 4, n: 3 }])
   await db.exec('delete from extensions.fake'); await put1('%', 500, {}, 1)
   assert.equal(await one('select private.lab_metrics_tick()'), 'skip 0 follows 0')
 })

@@ -52,8 +52,8 @@ export function createDemoContentPerfApi(): ContentPerfApi & LabApi {
   ].map(x => ({ ...x, day: today, status: '제안', task_id: null, decided_at: null, decider: null }) as Improvement)
   // 분석실이 낸 것도 같은 목록에 (반영과 넘기기가 한 길)
   const lab = [
-    { id: 'demo-l1', title: '[예시] 첫 문장에서 몇 곳을 어떤 순서로 볼지 바로 말하기', why: '[예시] 인스타그램 이틀 조회의 가운데 값: 여러 곳을 묶거나 순서를 알려 주는 영상 4편 1,275회, 아닌 것 5편 440회. 소재 차이가 섞여 있어 다음 주 영상으로 확인합니다.', action: '제작 규칙', url: 'https://www.instagram.com/?demo-sent=0', lab: { key: 'many', want: true, media: 'instagram', measure: 'views', base: 690 } },
-    { id: 'demo-l2', title: "[예시] '나타났습니다' 대신 그곳에서 할 수 있는 것을 첫 문장에 쓰기", why: "[예시] 인스타그램 이틀 조회의 가운데 값: 첫 문장이 '나타났습니다' 꼴인 영상 4편 425회, 아닌 것 5편 1,240회. 소재 차이가 섞여 있어 다음 주 영상으로 확인합니다.", action: '제작 규칙', url: null, lab: { key: 'appear', want: false, media: 'instagram', measure: 'views', base: 690 } },
+    { id: 'demo-l1', title: '[예시] 첫 문장에서 몇 곳을 어떤 순서로 볼지 바로 말하기', why: '[예시] 인스타그램 이틀 조회의 가운데 값: 여러 곳을 묶거나 순서를 알려 주는 영상 4편은 그 주 평소의 1.8배, 아닌 것 5편은 0.6배. 뚜렷한 차이입니다. 소재 차이가 섞여 있어 다음 주 영상으로 확인합니다.', action: '제작 규칙', url: 'https://www.instagram.com/?demo-sent=0', lab: { key: 'many', want: true, media: 'instagram', measure: 'views', base: 690 } },
+    { id: 'demo-l2', title: "[예시] '나타났습니다' 대신 그곳에서 할 수 있는 것을 첫 문장에 쓰기", why: "[예시] 인스타그램 이틀 조회의 가운데 값: 첫 문장이 '나타났습니다' 꼴인 영상 4편은 그 주 평소의 0.6배, 아닌 것 5편은 1.7배. 아직 약한 신호라 우연일 수 있습니다. 다음 주 영상으로 시험합니다.", action: '제작 규칙', url: null, lab: { key: 'appear', want: false, media: 'instagram', measure: 'views', base: 690 } },
   ].map(x => ({ ...x, day: today, status: '제안', task_id: null, decided_at: null, decider: null }) as unknown as Improvement & { lab: Rule['lab'] })
   tips.push(...lab)
   return {

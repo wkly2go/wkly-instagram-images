@@ -6,7 +6,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { page, quoted } from './page.ts'
-import { addDay, FEEDS, hotOf, mondayOf, newsOf, proposals, SHORT_QUERIES, SOURCES, toTrends, TREND_SYSTEM, TREND_TOOL, trendRequest, trendWhy, weekOf, type Hot, type LabDay, type LabPost, type LabRule, type LabWeek, type News, type Research, type SourceSeen } from './rules.ts'
+import { addDay, FEEDS, guideOf, hotOf, mondayOf, newsOf, proposals, SHORT_QUERIES, SOURCES, toTrends, TREND_SYSTEM, TREND_TOOL, trendRequest, trendWhy, weekOf, type Hot, type LabDay, type LabPost, type LabRule, type LabWeek, type News, type Research, type SourceSeen } from './rules.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -22,7 +22,7 @@ async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> 
   return data as T
 }
 const today = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
-interface Material { posts: LabPost[]; days: LabDay[]; rules: LabRule[]; sources: SourceSeen[] }
+interface Material { posts: LabPost[]; days: LabDay[]; rules: LabRule[]; sources: SourceSeen[]; /** 이번 주에 공식 안내나 조사에서 온 제안이 이미 있는지 */ guided: boolean }
 
 // ── AI 없이 모으는 최신 자료. 한 곳이 막혀도 나머지는 계속
 const YT = 'https://www.googleapis.com/youtube/v3/'
@@ -43,25 +43,27 @@ async function shorts(): Promise<Hot[] | null> {
 async function sources(had: SourceSeen[]): Promise<SourceSeen[]> {
   return await Promise.all(SOURCES.map(async s => ({ key: s.key, seen: quoted(s.quote, await page(s.url).catch(() => '')) ? today() : had.find(h => h.key === s.key)?.seen ?? null })))
 }
-async function news(): Promise<News[]> {
+/** 한 곳도 읽지 못했으면 null (앞의 소식을 지우지 않음) */
+async function news(): Promise<News[] | null> {
   const got = await Promise.all(FEEDS.map(async f => {
     try {
       const r = await fetch(f.url, { headers: { Accept: 'application/rss+xml, application/atom+xml, text/xml', 'User-Agent': 'Mozilla/5.0 (compatible; source-check)' }, signal: AbortSignal.timeout(12_000) })
-      return r.ok ? newsOf((await r.text()).slice(0, 2_000_000), f.from, today()) : []
-    } catch { return [] }
+      return r.ok ? newsOf((await r.text()).slice(0, 2_000_000), f.from, today()) : null
+    } catch { return null }
   }))
-  return got.flat()
+  return got.every(x => x == null) ? null : got.flatMap(x => x ?? [])
 }
 
 // ── 한 주 분석
 async function analyze(week: string): Promise<{ week: string; proposed: number }> {
   const m = await rpc<Material>('lab_material', { p_days: 70 })
   const result = weekOf(week, m.posts, m.days, m.rules), pool = m.posts.filter(p => p.views != null)
-  const [hot, seen, fresh] = await Promise.all([shorts().catch(e => { console.error('studio-lab shorts', e instanceof Error ? e.message : 'error'); return null }), sources(m.sources), news()])
+  const [hot, seen, fresh] = await Promise.all([shorts().catch(e => { console.error('studio-lab shorts', e instanceof Error && /^youtube \d+$/.test(e.message) ? e.message : 'failed'); return null }), sources(m.sources), news()])
   // 지난 주를 다시 계산할 때 지금의 트렌드로 덮지 않는다
   const now = week >= addDay(mondayOf(today()), -7)
   await rpc('lab_week_put', { p_week: week, p_result: result, p_hot: now ? hot : null, p_sources: seen, p_news: now ? fresh : null })
-  const list = now ? proposals(result.findings, m.rules, today(), pool) : []
+  const guide = now && !m.guided ? guideOf(seen, await rpc<string[]>('lab_titles'), today()) : null
+  const list = [...(now ? proposals(result.findings, m.rules, today(), pool) : []), ...(guide ? [guide] : [])]
   const proposed = list.length ? await rpc<number>('lab_propose', { p_items: list }) : 0
   return { week, proposed }
 }
@@ -120,6 +122,8 @@ Deno.serve(async req => {
     }
     const last = addDay(mondayOf(today()), -7), week = b.week ?? last
     if (!/^20\d\d-\d\d-\d\d$/.test(week) || mondayOf(week) !== week || week > mondayOf(today())) throw new Told('분석할 주를 확인해 주세요.')
+    // 자료는 70일치만 읽으므로 오래된 주를 다시 계산하면 덮여 사라진다
+    if (week < addDay(mondayOf(today()), cron ? -35 : -7)) throw new Told('지난주까지만 다시 계산할 수 있습니다.')
     if (b.action === 'research') {
       if (cron || !reviewer) throw new Told('검수자와 관리자만 조사를 맡길 수 있습니다.', 403)
       const stop = await closed()

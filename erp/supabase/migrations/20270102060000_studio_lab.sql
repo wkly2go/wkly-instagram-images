@@ -51,7 +51,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'open', coalesce(nullif(btrim(j.plan #>> '{blocks,0,say}'), ''), nullif(split_part(btrim(coalesce(l.body, r.caption)), E'\n', 1), ''), case when n.media = 'instagram' then n.title end, ''),
     'caption', left(coalesce(l.body, r.caption, ''), 3000), 'series', coalesce(j.look ->> 'series', ''), 'sec', j.duration_seconds,
     'views', n.views, 'reach', n.reach, 'likes', n.likes, 'comments', n.comments, 'saves', n.saves, 'shares', n.shares, 'watch', n.watch, 'skip', n.skip, 'subs', s.subs) order by n.at), '[]'::jsonb)
-  from n left join link l on l.ref = n.ref left join public.content_reviews r on r.id = l.review_id left join public.video_edit_jobs j on j.id = r.reel_job_id
+  from n left join link l on l.ref = n.ref left join public.content_reviews r on r.id = l.review_id left join public.video_edit_jobs j on j.id = r.reel_job_id and j.removed_at is null
     left join s on n.media = 'youtube' and s.name = split_part(n.ref, ':', 2)
 $$;
 -- 분석에 쓰는 것 한 번에
@@ -61,6 +61,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'days', (select coalesce(jsonb_agg(jsonb_build_object('day', day, 'media', media, 'metric', metric, 'value', value) order by day), '[]'::jsonb) from public.channel_metrics
       where day > (now() at time zone 'Asia/Seoul')::date - p_days and media in ('instagram', 'youtube', 'tiktok') and metric in ('followers', 'subscribers', 'follows', 'unfollows')),
     'rules', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'title', title, 'why', why, 'status', status, 'decided_at', decided_at, 'day', day, 'lab', lab)), '[]'::jsonb) from public.content_improvements where lab is not null),
+    'guided', exists (select 1 from public.content_improvements where action = '제작 규칙' and lab is null and day >= date_trunc('week', now() at time zone 'Asia/Seoul')::date),
     'sources', coalesce((select sources from public.lab_weeks order by made_at desc limit 1), '[]'::jsonb))
 $$;
 create or replace function public.lab_week_put(p_week date, p_result jsonb, p_hot jsonb, p_sources jsonb, p_news jsonb)
@@ -133,8 +134,8 @@ begin
     end if;
   exception when others then null; -- 주소에 열쇠가 들어 있어 오류 글은 남기지 않음
   end;
-  -- 어제와 그제 (인스타그램이 이틀까지 늦게 채움)
-  for i in 1..2 loop
+  -- 지난 사흘 (인스타그램이 이틀까지 늦게 채움)
+  for i in 1..3 loop
     begin
       v_day := (now() at time zone 'Asia/Seoul')::date - i; v_from := v_day::timestamp at time zone 'Asia/Seoul';
       perform extensions.http_set_curlopt('CURLOPT_TIMEOUT', '10');
@@ -180,8 +181,8 @@ $$;
 
 -- 숫자 모으기(매 3시간 35분)가 끝난 뒤
 select cron.schedule('lab_metrics', '50 */6 * * *', 'select private.lab_metrics_tick()');
--- 월요일 09:52 (한국 시간)
-select cron.schedule('studio_lab', '52 0 * * 1', 'select private.lab_tick()');
+-- 월요일 09:52 (한국 시간). 수요일에는 이틀 늦게 오는 팔로우 수까지 채워 한 번 더
+select cron.schedule('studio_lab', '52 0 * * 1,3', 'select private.lab_tick()');
 notify pgrst, 'reload schema';
 
 insert into public.usage_checks (key, area, device, who, title, steps, expect, path, since, sort) values

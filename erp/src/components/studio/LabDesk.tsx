@@ -10,7 +10,7 @@ import { useAction, useApp, useAsync } from '../../lib/app'
 import { isReviewer, type ReviewRoles } from '../../lib/contentReview'
 import { relativeLabel, shortDate, toDateKey } from '../../lib/date'
 import type { Rule } from '../../lib/studio/labApi'
-import { addDay, hotTraits, LAB_NAME, mondayOf, SOURCES, traitOf, type LabRow, type Ranked, type RuleCheck, type Verdict, type WeekMedia } from '../../../supabase/functions/studio-lab/rules'
+import { addDay, hotTraits, LAB_NAME, MIN, mondayOf, SOURCES, traitOf, type LabRow, type Ranked, type RuleCheck, type Verdict, type WeekMedia } from '../../../supabase/functions/studio-lab/rules'
 import './LabDesk.css'
 
 const num = (v: number | null, unit = '') => (v == null ? '확인 안 됨' : `${v.toLocaleString('ko-KR', { maximumFractionDigits: 1 })}${unit}`)
@@ -33,15 +33,16 @@ export default function LabDesk({ roles }: { roles: ReviewRoles }) {
   const [turn, setTurn] = useState(0), [at, setAt] = useState(0), [working, setWorking] = useState(false)
   const weeks = useAsync(() => api.labWeeks(), [api, version, turn], null as LabRow[] | null)
   const rules = useAsync(() => api.labRules(), [api, version, turn], [] as Rule[])
-  const may = isReviewer(me, roles), row = weeks.data?.[at] ?? null, asking = row?.research?.state === '조사 중'
+  const may = isReviewer(me, roles), row = weeks.data?.[at] ?? null, asking = row?.research?.state === '조사 중' && Date.now() - Date.parse(row.research.at) < 7 * 60_000 // 서버가 멈췄으면 다시 누를 수 있게 (DB lab_research_take 와 같은 시간)
   // 조사하는 동안 결과가 올 때까지 다시 받아 온다
-  useEffect(() => { if (!asking) return; const t = setTimeout(() => setTurn(n => n + 1), 8000); return () => clearTimeout(t) }, [asking, weeks.data])
+  useEffect(() => { if (!asking) return; const t = setTimeout(() => setTurn(n => n + 1), 8000); return () => clearTimeout(t) }, [asking, weeks.data, turn])
 
   const set = async (list: Rule[], to: '제안' | '반영' | '넘김') => {
-    const done = to === '반영' ? '다음 릴스 대본부터 이 규칙이 들어갑니다' : to === '넘김' ? '넘겼습니다' : '시험을 그만둡니다'
+    const done = to === '반영' ? '다음 릴스 대본부터 이 규칙이 들어갑니다' : to === '넘김' ? '새 대본에 넣지 않습니다' : '기다리는 것으로 되돌렸습니다'
     if (await run(async () => { for (const r of list) await api.improve(r.id, to) }, done)) { bump(); setTurn(n => n + 1) }
   }
-  const again = async (week: string) => {
+  const again = async () => {
+    const week = addDay(mondayOf(toDateKey(new Date().toISOString())), -7)
     setWorking(true)
     try { const r = await api.labNow(week); toast(r.proposed ? `다시 계산했습니다. 새 제안이 ${r.proposed}건 있습니다.` : '다시 계산했습니다.'); setTurn(n => n + 1) }
     catch (e) { toast(e instanceof Error ? e.message : '계산하지 못했습니다.') } finally { setWorking(false) }
@@ -53,10 +54,10 @@ export default function LabDesk({ roles }: { roles: ReviewRoles }) {
     catch (e) { toast(e instanceof Error ? e.message : '조사를 시작하지 못했습니다.') } finally { setWorking(false) }
   }
 
-  if (weeks.error) return <Empty>분석을 불러오지 못했습니다. {weeks.error}</Empty>
+  if (weeks.error && !weeks.data) return <Empty>분석을 불러오지 못했습니다. {weeks.error}</Empty>
   if (!weeks.data) return <Empty>불러오는 중</Empty>
   const wait = rules.data.filter(r => r.status === '제안'), on = rules.data.filter(r => r.status === '반영')
-  if (!row) return <div className="lab"><Empty>아직 분석한 주가 없습니다. 매주 월요일 오전 9시 52분에 저절로 분석합니다.</Empty>{may && <div className="lab-btns"><Button kind="primary" disabled={working} onClick={() => void again(addDay(mondayOf(toDateKey(new Date().toISOString())), -7))}><RefreshCw size={14} /> {working ? '계산하는 중' : '지난주 지금 분석하기'}</Button></div>}</div>
+  if (!row) return <div className="lab"><Empty>아직 분석한 주가 없습니다. 매주 월요일 오전 9시 52분에 저절로 분석합니다.</Empty>{may && <div className="lab-btns"><Button kind="primary" disabled={working} onClick={() => void again()}><RefreshCw size={14} /> {working ? '계산하는 중' : '지난주 지금 분석하기'}</Button></div>}</div>
   const w = row.result, hot = hotTraits(row.hot), seen = SOURCES.filter(s => row.sources.find(x => x.key === s.key)?.seen), check = (id: string) => w.checks.find(c => c.id === id)
   return (
     <div className="lab">
@@ -68,7 +69,7 @@ export default function LabDesk({ roles }: { roles: ReviewRoles }) {
           <span className="lab-sub">{relativeLabel(row.made_at)} 계산</span>
         </div>
         <div className="lab-btns">
-          <Button kind="outline" size="sm" disabled={working} onClick={() => void again(row.week)}><RefreshCw size={13} /> 지금 다시 계산</Button>
+          {at === 0 && <Button kind="outline" size="sm" disabled={working} onClick={() => void again()}><RefreshCw size={13} /> 지금 다시 계산</Button>}
           {may && at === 0 && <Button kind="outline" size="sm" disabled={working || asking} onClick={() => void look(row.week)}><Search size={13} /> {asking ? '조사하는 중' : '최신 트렌드 조사'}</Button>}
         </div>
       </div>
@@ -80,11 +81,11 @@ export default function LabDesk({ roles }: { roles: ReviewRoles }) {
           {wait.length ? <ul className="lab-list">{wait.map(r => <li key={r.id}>
             <b>{r.title}</b><p>{r.why}</p>
             <div className="lab-btns">{may && <><Button kind={wait.length > 1 ? 'outline' : 'primary'} size="sm" disabled={busy} onClick={() => void set([r], '반영')}>반영</Button><Button kind="outline" size="sm" disabled={busy} onClick={() => void set([r], '넘김')}>넘기기</Button></>}{r.url && <a className="btn btn-outline btn-sm" href={r.url} target="_blank" rel="noreferrer"><ExternalLink size={13} aria-hidden="true" /> {r.lab ? '잘된 영상' : '근거 글'}</a>}</div>
-          </li>)}</ul> : <p className="lab-sub">{on.length ? '지금 정할 것이 없습니다. 반영한 규칙의 결과를 기다립니다.' : '이번 주에는 믿을 만한 차이를 찾지 못했습니다. 영상이 더 쌓이면 다시 봅니다.'}</p>}
+          </li>)}</ul> : <p className="lab-sub">{on.length ? '지금 정할 것이 없습니다. 반영한 규칙의 결과를 기다립니다.' : w.findings.length ? '찾은 차이대로 이미 만들고 있어 새로 시험할 것이 없습니다.' : '이번 주에는 믿을 만한 차이를 찾지 못했습니다. 영상이 더 쌓이면 다시 봅니다.'}</p>}
           {row.research?.state === '실패' && <p className="lab-sub" role="status">조사: {row.research.note}</p>}
           {row.research?.state === '끝' && row.research.note && <p className="lab-sub" role="status">조사: {row.research.note}</p>}
           <h3>시험하는 규칙</h3>
-          {on.length ? <ul className="lab-list">{on.map(r => <li key={r.id}><div className="lab-line"><b>{r.title}</b><Badge tone={TONE[check(r.id)?.verdict ?? '아직 모름']}>{r.lab ? check(r.id)?.verdict ?? '아직 모름' : '사람이 확인'}</Badge></div><p>{r.lab ? checkText(check(r.id)) : '숫자로 저절로 견주지 못하는 규칙입니다. 영상을 보고 정해 주세요.'}</p>{may && <button type="button" className="lab-text" disabled={busy} onClick={() => void set([r], '제안')}>그만두기</button>}</li>)}</ul> : <p className="lab-sub">반영한 것이 없습니다.</p>}
+          {on.length ? <ul className="lab-list">{on.map(r => <li key={r.id}><div className="lab-line"><b>{r.title}</b><Badge tone={TONE[check(r.id)?.verdict ?? '아직 모름']}>{r.lab ? check(r.id)?.verdict ?? '아직 모름' : '사람이 확인'}</Badge></div><p>{r.lab ? checkText(check(r.id)) : '숫자로 저절로 견주지 못하는 규칙입니다. 영상을 보고 정해 주세요.'}</p>{may && <button type="button" className="lab-text" disabled={busy} onClick={() => void set([r], '넘김')}>그만두기</button>}</li>)}</ul> : <p className="lab-sub">반영한 것이 없습니다.</p>}
         </section>
         <section className="card lab-card lab-o2">
           <SectionHead title="한 주 결과" />
@@ -119,9 +120,11 @@ export default function LabDesk({ roles }: { roles: ReviewRoles }) {
 }
 
 function checkText(c: RuleCheck | undefined): string {
-  if (!c || !c.made) return '반영한 뒤에 올린 영상이 아직 없습니다.'
+  if (!c) return '다음 월요일 분석부터 결과가 나옵니다.'
+  if (!c.made) return '마지막 분석까지 반영한 뒤에 올린 영상이 없습니다.'
   const head = `${LAB_NAME[c.media]}에 올린 ${c.made}편 가운데 ${c.kept}편이 이 규칙대로입니다.`
-  return c.now == null ? `${head} 이틀이 지나면 결과가 나옵니다.` : `${head} 가운데 값 ${num(c.now)}, 견준 값 ${num(c.base)}.`
+  if (c.now.n && c.base.n) return `${head} 규칙대로 ${c.now.n}편은 그 주 평소의 ${num(c.now.value)}배, 아닌 ${c.base.n}편은 ${num(c.base.value)}배입니다.${c.verdict === '아직 모름' ? ` 규칙대로 ${MIN.kept}편과 아닌 것 ${MIN.other}편이 모이면 정합니다.` : ''}`
+  return c.kept === c.made ? `${head} 견줄 영상이 없습니다. 몇 편은 예전 방식으로 올려야 결과가 나옵니다.` : `${head} 올린 지 이틀이 지나면 견줍니다.`
 }
 
 function Posts({ title, list, order }: { title: string; list: Ranked[]; order: string }) {
