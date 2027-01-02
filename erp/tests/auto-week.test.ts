@@ -3,7 +3,7 @@ import type { AutoSlot } from '../src/lib/studio/autoWeekApi.ts'
 import { dayBoard, editedAfterOk, filmNotes, openWeek, steps, waiting, weekTodo } from '../src/lib/studio/weekTodo.ts'
 import assert from 'node:assert/strict'
 import { GROUPS, inSeries, isReelLine, lineName, SERIES, shelf, WEEK, weekSpots } from '../src/lib/studio/weekPlan.ts'
-import { clearSpots, creditOf, crowdRow, fit, folderName, HOWTO, howtoIssues, tidyHowto, makeDrawn, makeRoute, routeAreas, shotSince, makeHowto, answerPages, paragraphs, placeTerm, stress, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk, aboutSpace, joinSpaces, mailPhotos, reelJob, toldAlready, usedFolders } from '../src/lib/studio/autoMake.ts'
+import { clearSpots, creditOf, crowdRow, fit, folderName, HOWTO, howtoIssues, tidyHowto, makeDrawn, makeRoute, routeAreas, shotSince, makeHowto, answerPages, paragraphs, placeTerm, stress, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, pinOf, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk, aboutSpace, joinSpaces, mailPhotos, reelJob, toldAlready, usedFolders } from '../src/lib/studio/autoMake.ts'
 import { captionOf, missing } from '../src/lib/studio/model.ts'
 import { addable, classicCaption, classicDoc } from '../src/lib/studio/classicModel.ts'
 
@@ -282,6 +282,18 @@ test('릴스: 열려 있는 팝업을 먼저 고르고, 끝나는 날은 확인�
   assert.match(reelJob('tips', '2027-01-20', f, pops[0]).instructions, /날짜와 지금 열려/)
   const jobs = [{ source_folder: 'a', look: { series: 'curation' } }, { source_folder: 'b', look: null }, { source_folder: 'c', look: { series: 'tips' } }]
   assert.deepEqual([usedFolders('curation', jobs), usedFolders('tips', jobs)], [['a', 'b'], ['c']])
+})
+test('릴스: 팝업을 정해 둔 자리는 그 팝업만, 다른 자리는 그 팝업을 남겨 둠', () => {
+  const dir = (name: string) => ({ path: `#WKLY/팝업 아이템/1월/20270108_홍대/${name}/영상`, files: 12, newest: '2027-01-08T06:00:00+00:00' }), all = [dir('예시가'), dir('예시나 팝업'), dir('예시다')]
+  const pins = [{ day: '2027-01-09', hm: '15:00', line: 'curation', place: '예시나' }, { day: '2027-01-11', line: 'curation', place: '예시가' }], name = (f: { path: string } | null) => f && folderName(f.path)
+  const at = (day: string, hm: string, list = all, used: string[] = []) => name(pickFolder('curation', day, list, used, [], pinOf(pins, 'curation', day, hm), pins))
+  assert.deepEqual([at('2027-01-09', '15:00'), at('2027-01-11', '21:00'), at('2027-01-10', '18:00')], ['예시나 팝업', '예시가', '예시다'])
+  // 정해 둔 팝업의 영상이 아직 없으면 다른 팝업으로 채우지 않는다
+  assert.equal(at('2027-01-09', '15:00', [all[0], all[2]]), null)
+  assert.equal(at('2027-01-10', '18:00', all.slice(0, 2)), null)
+  // 시리즈가 다르면 상관없음
+  assert.equal(pinOf(pins, 'tips', '2027-01-09', '15:00'), null)
+  assert.equal(name(pickFolder('tips', '2027-01-09', [all[1]], [], [], null, pins)), '예시나 팝업')
 })
 test('처음 여는 주: 주말에도 오늘부터 올릴 확인 대기가 남았으면 이번 주, 없으면 다음 주', () => {
   const s = (day: string, status: AutoSlot['status'] = '확인 대기') => ({ day, status }) as AutoSlot, here = '2026-12-21', next = '2026-12-28', today = '2026-12-27'
