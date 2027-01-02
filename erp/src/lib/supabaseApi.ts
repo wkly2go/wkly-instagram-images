@@ -9,6 +9,7 @@ import type { UsageCheck } from './usageChecks'
 import type { Poll } from './polls'
 import { getCompany } from './company'
 import { createSupabaseSalesStrategyApi } from './salesStrategyApi'
+import type { FolderCount } from '../../supabase/functions/drive-upload/projectFolders.ts'
 import { createSupabaseDesignApi } from './designApi'
 import { ESTIMATE_SHARE_COLS, newShareToken, shareTokenHash, snapshotLeaks, type EstimateShare } from './estimateShare'
 import { createSupabaseIlwiApi } from './ilwiApi'
@@ -2006,6 +2007,23 @@ export function createSupabaseApi(url: string, key: string): Api {
     },
     async submitDocStart(projectId, kind, f) {
       const { data, error } = await sb.functions.invoke('drive-upload', { body: { mode: 'docs', project_id: projectId, doc: kind, ...f, origin: window.location.origin } })
+      const d = data as { url?: string; folder_id?: string; path?: string; error?: string } | null
+      if (error || !d?.url || !d.folder_id) {
+        // 프로젝트에 드라이브 폴더가 없으면(no_folder) null — 화면이 폴더를 먼저 연결하라고 알림
+        const body = error && 'context' in error ? ((await (error.context as Response).clone().json().catch(() => null)) as { error?: string } | null) : d
+        if (body?.error === 'no_folder') return null
+        throw new ApiError(body?.error ?? '드라이브 폴더 준비에 실패했습니다.')
+      }
+      return { url: d.url, folder_id: d.folder_id, path: d.path ?? '' }
+    },
+    async projectFolders(projectId) {
+      return must(await sb.rpc('project_folder_counts', { p_project: projectId })) as { mail: number; rows: FolderCount[] }
+    },
+    async projectFolderFiles(projectId, keys, only = 'all') {
+      return shownFiles(must(await sb.rpc('project_folder_files', { p_project: projectId, p_keys: keys, p_only: only })) as DriveIndexFile[])
+    },
+    async folderUploadStart(projectId, slot, f) {
+      const { data, error } = await sb.functions.invoke('drive-upload', { body: { mode: 'folder', project_id: projectId, slot, ...f, origin: window.location.origin } })
       const d = data as { url?: string; folder_id?: string; path?: string; error?: string } | null
       if (error || !d?.url || !d.folder_id) {
         // 프로젝트에 드라이브 폴더가 없으면(no_folder) null — 화면이 폴더를 먼저 연결하라고 알림

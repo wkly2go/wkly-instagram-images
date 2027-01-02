@@ -233,7 +233,7 @@ export function SiteBody({ projectId }: { projectId?: string }) {
               ['field', '현장 사진', Images],
             ] as const
           ).map(([k, label, Icon]) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
+            <button key={k} type="button" role="tab" data-tab={k} aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
               <Icon size={16} /> {label}
               {k === 'check' && survey.length > 0 && <small className="site-tab-n">{surveyDone}/{survey.length}</small>}
             </button>
