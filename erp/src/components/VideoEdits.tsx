@@ -14,6 +14,7 @@ import { PostedLinks } from './studio/PostedLinks'
 import { isReviewer, releaseOf, statusLabel, type Review, type ReviewRoles } from '../lib/contentReview'
 import { canRemoveVideo } from '../lib/studio/trash'
 import { SERIES } from '../lib/studio/reelSeries'
+import { LabNote } from './studio/LabNote'
 import { PACE, ruleOf } from '../lib/studio/makeRules'
 import { canRemoveTemplate, reelBody, withReel, type ReelTemplate } from '../lib/studio/templates'
 import { useRouter } from '../lib/router'
@@ -358,6 +359,7 @@ function Script({ job, plan }: { job: VideoEditJob; plan: VideoPlan }) {
   return (
     <div className="ve-script">
       <p className="ve-meta">AI 가 영상을 보고 쓴 멘트입니다. 사실과 다른 곳이 없는지 보고 고쳐 주세요. {two ? '아이템 멘트는' : '공간 소개는'} 비우면 그 장면이 빠집니다.</p>
+      <LabNote plan={{ blocks: [{ say: script.says[0] }] }} caption="" />
       {two && <Sources plan={plan} />}
       {blocks.map((_, i) => <label key={i} className="ve-field"><span>{roleLabel(blocks, i, !!two)}</span>
         <textarea className="ve-say" rows={Math.max(2, Math.ceil(script.says[i].length / 24))} maxLength={90} value={script.says[i]} onChange={e => setScript({ ...script, says: script.says.map((t, n) => (n === i ? e.target.value : t)) })} />

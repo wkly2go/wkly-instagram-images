@@ -4,6 +4,7 @@ import { ApiError } from './api'
 import { addDays, todayKey, toDateKey } from './date'
 import type { PostMedia } from './contentReview'
 import type { TrafficRow } from './traffic'
+import { createDemoLabApi, type LabApi, type Rule } from './studio/labApi'
 import { postRef, type ChannelMetric, type ContentReport, type Improvement, type PerfDay, type PostPerf } from './contentPerf'
 
 export interface ContentPerfApi {
@@ -38,7 +39,7 @@ export function createSupabaseContentPerfApi(sb: SupabaseClient): ContentPerfApi
   }
 }
 
-export function createDemoContentPerfApi(): ContentPerfApi {
+export function createDemoContentPerfApi(): ContentPerfApi & LabApi {
   const today = todayKey(), ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString()
   const post = (media: PostMedia, url: string, title: string, hours: number, views: (number | null)[], rest: Partial<PerfDay> = {}): PostPerf => ({
     ref: postRef(url)!, media, url, title, published_at: ago(hours),
@@ -49,7 +50,14 @@ export function createDemoContentPerfApi(): ContentPerfApi {
     { id: 'demo-i2', title: '[예시] 릴스는 두 시간 넘게 사이를 두고 한 편씩 올리기', why: '[예시] 3분 사이에 올린 다섯 편의 조회가 334를 넘지 못했습니다.', action: '할 일', url: null },
     { id: 'demo-i3', title: '[예시] 유튜브 댓글의 위치 질문에 답글 달기', why: '[예시] 답글이 아직 없습니다.', action: '할 일', url: 'https://www.youtube.com/?demo-sent' },
   ].map(x => ({ ...x, day: today, status: '제안', task_id: null, decided_at: null, decider: null }) as Improvement)
+  // 분석실이 낸 것도 같은 목록에 (반영과 넘기기가 한 길)
+  const lab = [
+    { id: 'demo-l1', title: '[예시] 첫 문장에서 몇 곳을 어떤 순서로 볼지 바로 말하기', why: '[예시] 인스타그램 이틀 조회의 가운데 값: 여러 곳을 묶거나 순서를 알려 주는 영상 4편 1,275회, 아닌 것 5편 440회. 소재 차이가 섞여 있어 다음 주 영상으로 확인합니다.', action: '제작 규칙', url: 'https://www.instagram.com/?demo-sent=0', lab: { key: 'many', want: true, media: 'instagram', measure: 'views', base: 690 } },
+    { id: 'demo-l2', title: "[예시] '나타났습니다' 대신 그곳에서 할 수 있는 것을 첫 문장에 쓰기", why: "[예시] 인스타그램 이틀 조회의 가운데 값: 첫 문장이 '나타났습니다' 꼴인 영상 4편 425회, 아닌 것 5편 1,240회. 소재 차이가 섞여 있어 다음 주 영상으로 확인합니다.", action: '제작 규칙', url: null, lab: { key: 'appear', want: false, media: 'instagram', measure: 'views', base: 690 } },
+  ].map(x => ({ ...x, day: today, status: '제안', task_id: null, decided_at: null, decider: null }) as unknown as Improvement & { lab: Rule['lab'] })
+  tips.push(...lab)
   return {
+    ...createDemoLabApi(() => lab.filter(x => x.status !== '넘김').map(({ id, title, why, url, status, decided_at, day, lab: mark }) => ({ id, title, why, url, status, decided_at, day, lab: mark }))),
     async improvements() { return structuredClone(tips) },
     async improve(id, to) { const t = tips.find(x => x.id === id)!; t.status = to; t.task_id = to === '반영' && t.action === '할 일' ? 'demo-task' : null; t.decided_at = to === '제안' ? null : new Date().toISOString(); t.decider = to === '제안' ? null : { name: '대표' } },
     async postPerformance() {
