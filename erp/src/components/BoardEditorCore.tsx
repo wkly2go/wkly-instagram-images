@@ -28,7 +28,7 @@ import { autoBoxOf, reflow, wrapAuto } from '../lib/boardFlow'
 import { lookKey, lookOf, styleAt, syncStyle, type BoardStyle } from '../lib/boardStyles'
 import { type PEl, boxOf, editable, fontSizeOf } from '../lib/boardProps'
 import { FRAME_FILLS, FRAME_SIZES, FRAME_STROKES, bgFields, frameColors, frameOfSelection, isFrame, isSection, keepFrameBoxes, resizeFrames, sizeKey, tidyPages, nextSectionFill, nextSectionName, sectionBox, setFrameColors, syncFrameBgs, whiteSlides, wrapInFrame, type FEl } from '../lib/boardFrames'
-import { fitView, nextPagePlace, openTarget, pageLabel, pageList, PAGE_GAP, PAGE_ROW, PAGE_SIZES, type PageBox, type PageKind } from '../lib/boardPages'
+import { fitView, nextPagePlace, openTarget, pageLabel, pageList, PAGE_GAP, PAGE_ROW, PAGE_SIZES, refit, type FitSeen, type PageBox, type PageKind } from '../lib/boardPages'
 import { driveIdOfFile, giveBoardFiles, takeBoardFiles } from '../lib/boardHandoff'
 import { officeKind } from '../lib/office'
 import { docxParts, hwpxPreview, hwpxSection, pageTexts, sheetsOf } from '../lib/slideExport'
@@ -1253,7 +1253,10 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
       const els = x.getSceneElementsIncludingDeleted() as never as FEl[]
       const synced = syncFrameBgs(whiteSlides(els, newRect as never))
       if (synced !== els) x.updateScene({ elements: synced as never, captureUpdate: UNDO.skip })
-      // 전체가 한 화면에 안 들어오는 보드(휴대폰 · 슬라이드가 많은 보드)는 첫 페이지를 맞춰 보여 줌
+      settle(fit(x))
+    }, 150)
+    // 전체가 한 화면에 안 들어오는 보드(휴대폰 · 슬라이드가 많은 보드)는 첫 페이지를 맞춰 보여 줌
+    const fit = (x: NonNullable<typeof ex.current>) => {
       const now = x.getSceneElements()
       const app = x.getAppState()
       // 휴대폰은 늘 첫 페이지를 화면 폭에 맞춤 (전체 맞춤은 배율이 10% 단위로 내려가 한 장짜리 보드도 반쪽 크기로 보임)
@@ -1261,8 +1264,25 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
       const first = firstId ? now.find(e => e.id === firstId) : undefined
       if (first) { showPage(first, false); setPageAt(first.id) }
       else x.scrollToContent(undefined, { fitToContent: true, animate: false } as never)
-    }, 150)
-    return () => window.clearInterval(t)
+      return app.width
+    }
+    // 맞춘 뒤에 외부 대화 칸이 열리면 판이 좁아져 오른쪽이 잘림 → 몇 초 동안만, 사람이 아직 움직이지 않았으면 다시 맞춤 (2027-01-02)
+    let after = 0
+    const settle = (width: number) => {
+      let was: FitSeen | null = null
+      let k = 0
+      after = window.setInterval(() => {
+        const x = ex.current
+        if (!x || ++k > 25) { window.clearInterval(after); return }
+        const a = x.getAppState()
+        const seen: FitSeen = { width: a.width, height: a.height, zoom: a.zoom.value, scrollX: a.scrollX, scrollY: a.scrollY, busy: !!a.editingTextElement || Object.values(a.selectedElementIds).some(Boolean) }
+        // 맞춘 자리는 다음 번에야 읽히므로, 처음에는 맞출 때의 폭만 견줌 (칸이 바로 열리면 그 사이 폭이 이미 바뀌어 있음)
+        const what = refit(was ?? { ...seen, width }, seen)
+        if (what === 'stop') { window.clearInterval(after); return }
+        if (what === 'fit') { width = fit(x); was = null } else was = seen
+      }, 200)
+    }
+    return () => { window.clearInterval(t); window.clearInterval(after) }
   }, [initial])
 
   // ── 레이어 목록 (피그마 왼쪽 칸) ──
