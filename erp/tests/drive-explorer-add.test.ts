@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { canAddIn, groupYears } from '../supabase/functions/gdrive/folders.ts'
+import { canAddIn } from '../src/lib/driveAdd.ts'
+import { groupYears } from '../supabase/functions/gdrive/folders.ts'
 import { cameFilled, folderMoved, followMoves, type FolderSpot, type ScanFile } from '../supabase/functions/gdrive/scan.ts'
 
 test('새 폴더 · 올리기: 올해와 다음 해 묶음 안에서만, 보관 폴더와 지난 해는 읽기만', () => {

@@ -83,16 +83,6 @@ export const archiveName = (year: number) => `#${year}_보관`
 export const isYearGroup = (name: string) => /^#((PROJECT|ARTERIOR|WKLY|RESEARCH)_\d{4}|\d{4}_보관)$/.test(name.normalize('NFC').trim())
 
 const kstYear = (at: number) => new Date(at + 9 * 3600_000).getUTCFullYear()
-/**
- * 드라이브 화면에서 새 폴더 · 올리기가 되는 곳인지 (2027-01-02): 올해부터의 연도 묶음(#PROJECT · #WKLY · #RESEARCH) 안.
- * 보관 폴더와 지난 해 묶음 · 그 밖의 자료는 읽기만. names = 맨 위부터 지금 폴더까지의 이름
- */
-export function canAddIn(names: string[], year = kstYear(Date.now())): boolean {
-  const flat = names.map(n => n.normalize('NFC').trim())
-  if (flat.some(n => /^#\d{4}_보관$/.test(n))) return false
-  return flat.some(n => Number(/^#(?:PROJECT|ARTERIOR|WKLY|RESEARCH)_(\d{4})$/.exec(n)?.[1] ?? 0) >= year)
-}
-
 /** 새 폴더를 만들 연도 묶음: 올해(한국 시간), 연번이 내년 것이면 그 해 */
 export function folderYear(code: string | null, now = Date.now()): number {
   const m = /^[A-Z]{2}(\d{2})(\d{2})-/.exec(code ?? '')

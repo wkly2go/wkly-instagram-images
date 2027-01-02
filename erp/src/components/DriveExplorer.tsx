@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import { breakName } from '../lib/breakName'
 import { ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronRight, Clipboard, Copy, Download, ExternalLink, FileText, FolderPlus, Folder, FolderOpen, HardDrive, LayoutGrid, Link2, List, Pencil, RefreshCw, Scissors, Search, Star, Clock, Users, Trash2, Upload } from 'lucide-react'
 import { useApp } from '../lib/app'
-import { canAddIn, groupName, isYearGroup } from '../../supabase/functions/gdrive/folders.ts'
+import { groupName } from '../../supabase/functions/gdrive/folders.ts'
+import { canAddIn, isGroup } from '../lib/driveAdd'
 import { copyInto, driveApi, DriveAuthError, editUrl, FOLDER_MIME, LIST_FIELDS, listChildren, moveFile, newFolder, renameFile, trashFile, uploadToDrive, visible, isHiddenName, YEAR_RE, type GFile } from '../lib/gdrive'
 import type { DriveIndexFile } from '../lib/types'
 import { openLink, openPopup } from './WebSearch'
@@ -771,7 +772,7 @@ function TreeNode({ src, loc, icon: Icon, path, current, onPick, expandable, onD
         ) : (
           <span className="ex-twisty" />
         )}
-        <Icon size={14} className={isYearGroup(loc.name) ? 't-blue' : ''} />
+        <Icon size={14} className={isGroup(loc.name) ? 't-blue' : ''} />
         <span className="truncate">{loc.name}</span>
       </div>
       {open &&

@@ -717,7 +717,8 @@ async function syncAll(force: boolean, deadline = Date.now() + 110_000): Promise
     }
     const under = async (p: { p_folder: string; p_project?: string; p_path?: string }) => {
       const { data: n, error } = await sb.rpc('drive_index_under', p)
-      if (error) throw new Error(`폴더 안 목록 고치기 실패: ${error.message}`)
+      // 멈추지 않음: 여기서 던지면 5분마다 같은 쪽에서 계속 멈춤 — 안 고친 줄은 하루 한 번 훑기가 고침
+      if (error) return console.error('폴더 안 목록 고치기 실패', p.p_folder, error.message)
       changed += Number(n ?? 0)
     }
     const { came, done } = await followMoves({
