@@ -6,6 +6,8 @@
 
 Codex 공동 개발은 끝났다(2026-11-16 종료 · 2026-11-20 대표 지시 'codex 작업은 끝났어 정리해'). 영업(Sales · Growth) · 설계(`design` · `/design`)를 포함한 모든 인트라넷 개발은 Claude 세션이 맡는다. 예전 분담 · main 병합 보류 규칙은 `erp/docs/archive/DEVELOPMENT_COORDINATION_20261115.md` 에 기록으로만 남긴다. **예외(2027-01-02 대표 '쳇지피티로 인수인계해' · 범위 'AI 협업만')**: AI 협업 개발(함께 만들기 · 함께 묻기 · 제작실 AI 협업 · 크레딧 확인 · 함수 `ai-team`)은 ChatGPT 쪽 개발 대화가 맡는다 — 다른 세션은 이 파일들을 고치기 전에 대표에게 확인하고, 이 문서의 규칙과 운영 반영 승인은 똑같이 지킨다. 정리 때 확인한 것: `codex/*` 브랜치 20개 중 19개는 PR 로 main 에 합쳐졌고, 합치지 않고 닫힌 #399(sales-evidence-foundation)의 파일 · 영업 마이그레이션 0901xx 도 main 과 운영 DB 에 모두 들어 있음 → 원격 `codex/*` 브랜치 20개는 2026-11-20 대표가 GitHub 에서 지움(PR 기록 · Restore branch 로 되살릴 수 있음).
 
+개발실은 셋으로 나눔(2027-01-02 대표): 공통(클라우드) · 인사 총무 회계(맥에어 · `erp/docs/HR_ACCT_OPS.md`) · 드라이브 통합운영(`erp/docs/DRIVE_OPS.md`). 남의 몫을 지시받으면 담당이 아니라고 먼저 알리고 실행한다.
+
 영업 자동화 규칙(사람 팀원에게 원자료 검색 · DB 가공을 맡기지 않음 · 승인한 실행 묶음만 발송 · 개발 중 임의 발송 금지)은 `AGENTS.md`, 계획은 `erp/docs/SALES_AUTOMATION_PLAN.md`. 여러 세션이 함께 일하면 각자 별도 브랜치를 쓰고 남의 진행 중 변경을 덮어쓰지 않으며, main 병합 전 마이그레이션 번호 중복을 확인한다(`node erp/scripts/check-migration-numbers.mjs --base-ref origin/main`).
 
 ## 대화 규칙 (대표 지시)
@@ -33,6 +35,7 @@ Codex 공동 개발은 끝났다(2026-11-16 종료 · 2026-11-20 대표 지시 '
 - 디자인: `src/mono.css` → `src/paper.css` 가 마지막(색 · 글자 토큰) · 글자 크기는 타이틀 · 강조 · 본문 3가지(`var(--fs-title | --fs-sub | --fs-body)`) · 색은 회색 토큰, 빨강은 지연 · 경고만 · 규칙 문서 `erp/docs/DESIGN_V9.md`
 - 화면 검사 `npm run check:screens` · 첫 화면 묶음 `npm run check:bundle`(340KB 한도) · 시험 `npm run test:all` · `npm run test:ui`
 - 실사용 확인 목록(실제 기기 · 계정으로 사람이 해 보는 확인) — 표 `usage_checks` · 화면 `/checks`
+- 회사 스킬 `.claude/skills/` : `ledger-folder-read`(회계 자료 읽기) · `year-end-tax-close`(결산 · 세금 계산) · `staff-admin`(입사 · 퇴사 · 구글 계정과 인트라넷 등록 · 주휴수당)
 - **날짜별 인계 기록(무엇을 언제 왜 바꿨는지 · 운영 적용 여부 · 남은 일)은 `erp/docs/handover/2027-01.md` · `2026-12.md` · `2026-11.md` · `base.md`.** 어떤 화면 · 기능을 고치기 전에 그 이름으로 이 폴더를 grep 해서 앞선 대표 지시와 '하지 말 것'을 먼저 읽는다(2026-12-20 이 문서가 482KB 가 되어 나눔 — 새 기록도 그 파일에)
 
 ## 꼭 지킬 기술 규칙 (인계 기록에서 뽑음 · 최신 순)
