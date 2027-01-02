@@ -103,6 +103,8 @@ interface PickItem {
   id: string
   label: string
   sub?: string
+  /** 보이지 않지만 찾아지는 말 (예전 번호) */
+  find?: string
   group?: string
   /** 묶음 안 작은 구분 (예: 더위클리 · 아트리어 · 공통 회사운영업무) */
   section?: { key: string; label: string; color: string; order: number }
@@ -144,7 +146,7 @@ export function SearchPick({ items, value, onChange, placeholder, label, groups,
   }, [open])
   const list = useMemo(() => {
     const k = norm(q)
-    const hit = k ? items.filter(i => norm(i.label).includes(k) || (i.sub && norm(i.sub).includes(k))) : items
+    const hit = k ? items.filter(i => norm(i.label).includes(k) || (i.sub && norm(i.sub).includes(k)) || (i.find && norm(i.find).includes(k))) : items
     const order = groups ?? []
     return [...hit].sort((a, b) => order.indexOf(a.group ?? '') - order.indexOf(b.group ?? '') || (a.section?.order ?? 0) - (b.section?.order ?? 0))
   }, [items, q, groups])

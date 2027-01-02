@@ -330,3 +330,11 @@ test('확인하기: 관리자와 승인 담당만 (담당도 자기가 올린 �
   const ui = read('../src/components/SubmitDocs.tsx')
   assert.ok(ui.includes('/approvals?id=${c.id}') && ui.includes('docStatusChoices(me.role ===') && ui.includes("lazy(() => import('./BidDue'))"))
 })
+
+test('번호를 새로 매긴 프로젝트의 예전 번호 파일도 차수로 정리된다', () => {
+  const files = [drv('old_code_001', '01.협의자료/05.견적서', '[아트리어] AR2612-91 쇼룸 견적서_20261220.pdf')]
+  assert.equal(unversioned({ id: 'p', code: 'PJ2701-03', old_code: 'AR2612-91' }, files, []).length, 1)
+  assert.equal(unversioned({ id: 'p', code: 'PJ2701-03', old_code: null }, files, []).length, 0)
+  // 화면이 예전 번호를 빼먹지 않는지
+  assert.match(readFileSync(new URL('../src/components/SubmitDocs.tsx', import.meta.url), 'utf8'), /unversioned\(\{ id: project\.id, code: project\.code, old_code: project\.old_code \}/)
+})
