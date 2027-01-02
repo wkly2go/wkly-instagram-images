@@ -73,3 +73,10 @@ test('메일 제목 앞의 Re: 를 걷어 냄', () => {
   assert.equal(plainSubject('[RE100] 행사'), '[RE100] 행사')
   assert.equal(plainSubject('Re:'), 'Re:')
 })
+
+test('휴대폰 출근 확인은 관리자에게만, 대기인 것과 남의 것만', () => {
+  const c = (id: string, more = {}) => ({ id, user_id: 'mate', at: '2026-12-31T00:30:00Z', kind: '외근', note: '현장', status: '대기', ...more }) as never
+  const go = (role: string) => waitingItems({ rows: [], approvals: [], tasks: [], me: { id: 'me', role }, person: () => null, nameOf: () => '나래', checkins: [c('a'), c('b', { status: '승인' }), c('d', { user_id: 'me' })], now }).filter(x => x.k === 'checkin')
+  assert.deepEqual(go('admin').map(x => [x.ref, x.title, x.who, x.link]), [['a', '09:30 외근 · 현장', '나래', '/hr?tab=attendance']])
+  assert.equal(go('member').length, 0)
+})

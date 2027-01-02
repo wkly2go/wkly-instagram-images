@@ -256,6 +256,8 @@ export interface Api extends AfterContractApi, MailSendApi, WaitingApi, FollowAp
   isActiveMember(): Promise<boolean>
   /** 인턴 화면과 승인 (DB 함수 intern_<이름> · lib/intern.ts) */
   intern<T = unknown>(fn: InternFn, args?: Record<string, unknown>): Promise<T>
+  /** 인사관리 서류 · 급여명세서 · 법정 의무 (lib/hrDesk.ts) */
+  hrDesk(): Promise<import('./hrDesk').HrDeskApi>
   /** 내 화면 설정 (어느 PC 에서나 같게 · lib/sameEnv.ts) — put 을 주면 그 이름만 바꿈 */
   prefs(put?: Record<string, string>): Promise<Record<string, string>>
   /** Discard in-flight read sharing before refreshing after a change. */

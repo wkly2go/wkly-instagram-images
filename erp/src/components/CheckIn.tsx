@@ -138,28 +138,25 @@ export function CheckInCard({ always = false }: { always?: boolean }) {
 }
 
 /** 외근(언제든) · 재택 · 현장 직출(전날까지) 신청 + 관리자 승인 · 휴대폰 출근 확인 */
-export function WorkPlanSection() {
-  const { api, me, version, profileName } = useApp()
+export function WorkPlanSection({ approvals = true }: { /** 승인 목록을 따로 보이는 화면(인사관리)은 false */ approvals?: boolean }) {
+  const { api, me, version } = useApp()
   const { busy, run } = useAction()
   const admin = me.role === 'admin'
   const today = todayKey()
   const tomorrow = addDays(today, 1)
   const { data } = useAsync(
     async () => {
-      const [plans, checkins, rules] = await Promise.all([api.listWorkPlans(addDays(today, -PLAN_LOOKBACK)), api.listCheckins(today), api.getAttendanceRules()])
-      return { plans, checkins, rules }
+      const [plans, rules] = await Promise.all([api.listWorkPlans(addDays(today, -PLAN_LOOKBACK)), api.getAttendanceRules()])
+      return { plans, rules }
     },
     [version, today],
-    { plans: [] as WorkPlan[], checkins: [] as AttendanceCheckin[], rules: { workStart: '10:00', planDeadline: '18:00' } },
+    { plans: [] as WorkPlan[], rules: { workStart: '10:00', planDeadline: '18:00' } },
   )
   const nowHm = new Date(Date.now() + 9 * 3600_000).toISOString().slice(11, 16)
   const late = (day: string) => day <= today || (day === tomorrow && nowHm > data.rules.planDeadline)
   // 외근은 언제든 → 기본 날짜는 오늘 (휴대폰 근태에서 바로 신청)
   const [f, setF] = useState({ day: today, kind: '외근' as WorkPlanKind, place: '', reason: '' })
   const mine = data.plans.filter(p => p.user_id === me.id && p.day >= today)
-  // 외근은 지난 날짜도 신청할 수 있어 지난 신청도 승인 목록에 (2026-11-12 · 예전엔 오늘 이후만 보여 지난 신청이 묻혔음)
-  const pending = data.plans.filter(p => p.status === '대기')
-  const pendingCheckins = data.checkins.filter(c => c.status === '대기')
   const submit = async () => {
     if (await run(() => api.requestWorkPlan({ day: f.day, kind: f.kind, place: f.place.trim() || null, reason: f.reason.trim() || null }), f.day === today ? '당일 신청했습니다. 대표 승인 후 인정됩니다.' : '신청했습니다.')) setF({ ...f, place: '', reason: '' })
   }
@@ -220,59 +217,74 @@ export function WorkPlanSection() {
           ))}
         </div>
       )}
-      {admin && (
-        <>
-          <SectionHead
-            title="승인할 신청 · 휴대폰 출근 확인"
-            count={pending.length + pendingCheckins.length}
-            right={
-              pending.filter(p => !p.late).length > 1 ? (
-                <Button size="sm" kind="outline" disabled={busy} onClick={() => run(async () => { for (const p of pending.filter(x => !x.late)) await api.decideWorkPlan(p.id, '승인') }, '기한 내 신청을 모두 승인했습니다.')}>
-                  기한 내 신청 모두 승인
-                </Button>
-              ) : undefined
-            }
-          />
-          {pending.length + pendingCheckins.length === 0 && <Empty>확인할 것이 없습니다.</Empty>}
-          {pending.map(p => (
-            <div key={p.id} className="row todo-row">
-              <Badge tone={p.task_id ? 'acid' : 'yellow'}>{p.task_id ? '현장 일정' : '신청'}</Badge>
-              <span className="grow t-small">
-                {profileName(p.user_id)} · {shortDate(p.day)} ({weekday(p.day)}) {p.kind}
-                {p.place ? ` · ${p.place}` : ''}
-                {p.reason ? ` · ${p.reason}` : ''}
-                {p.late && <span className="t-red"> (늦은 신청)</span>}
-              </span>
-              <Button size="sm" onClick={() => run(() => api.decideWorkPlan(p.id, '승인'), '승인했습니다.')} disabled={busy}>
-                승인
-              </Button>
-              <Button size="sm" kind="ghost" onClick={() => run(() => api.decideWorkPlan(p.id, '반려'), '반려했습니다.')} disabled={busy}>
-                반려
-              </Button>
-            </div>
-          ))}
-          {pendingCheckins.map(c => (
-            <div key={c.id} className="row todo-row">
-              <Badge tone="yellow">휴대폰 출근</Badge>
-              <span className="grow t-small">
-                {profileName(c.user_id)} · {timeLabel(c.at)} {c.kind}
-                {c.note ? ` · ${c.note}` : ''} · 사전 신청 없음
-              </span>
-              {c.lat != null && c.lng != null && (
-                <a className="t-meta t-blue" href={`https://maps.google.com/?q=${c.lat},${c.lng}`} target="_blank" rel="noreferrer">
-                  <MapPin size={12} style={{ verticalAlign: -2 }} aria-hidden="true" /> 위치
-                </a>
-              )}
-              <Button size="sm" onClick={() => run(() => api.decideCheckin(c.id, '승인'), '출근으로 인정했습니다.')} disabled={busy}>
-                인정
-              </Button>
-              <Button size="sm" kind="ghost" onClick={() => run(() => api.decideCheckin(c.id, '반려'), '반려했습니다.')} disabled={busy}>
-                반려
-              </Button>
-            </div>
-          ))}
-        </>
-      )}
+      {admin && approvals && <PlanApprovals />}
+    </>
+  )
+}
+
+/** 승인할 외근 · 재택 신청과 휴대폰 출근 (관리자 · 업무·근태와 인사관리가 같이 씀) */
+export function PlanApprovals() {
+  const { api, version, profileName } = useApp()
+  const { busy, run } = useAction()
+  const today = todayKey()
+  const { data } = useAsync(async () => {
+    const [plans, checkins] = await Promise.all([api.listWorkPlans(addDays(today, -PLAN_LOOKBACK)), api.listCheckins(today)])
+    return { plans, checkins }
+  }, [version, today], { plans: [] as WorkPlan[], checkins: [] as AttendanceCheckin[] })
+  // 외근은 지난 날짜도 신청할 수 있어 지난 신청도 승인 목록에 (2026-11-12 · 예전엔 오늘 이후만 보여 지난 신청이 묻혔음)
+  const pending = data.plans.filter(p => p.status === '대기')
+  const pendingCheckins = data.checkins.filter(c => c.status === '대기')
+  return (
+    <>
+      <SectionHead
+        title="승인할 신청 · 휴대폰 출근 확인"
+        count={pending.length + pendingCheckins.length}
+        right={
+          pending.filter(p => !p.late).length > 1 ? (
+            <Button size="sm" kind="outline" disabled={busy} onClick={() => run(async () => { for (const p of pending.filter(x => !x.late)) await api.decideWorkPlan(p.id, '승인') }, '기한 내 신청을 모두 승인했습니다.')}>
+              기한 내 신청 모두 승인
+            </Button>
+          ) : undefined
+        }
+      />
+      {pending.length + pendingCheckins.length === 0 && <Empty>확인할 것이 없습니다.</Empty>}
+      {pending.map(p => (
+        <div key={p.id} className="row todo-row">
+          <Badge tone={p.task_id ? 'acid' : 'yellow'}>{p.task_id ? '현장 일정' : '신청'}</Badge>
+          <span className="grow t-small">
+            {profileName(p.user_id)} · {shortDate(p.day)} ({weekday(p.day)}) {p.kind}
+            {p.place ? ` · ${p.place}` : ''}
+            {p.reason ? ` · ${p.reason}` : ''}
+            {p.late && <span className="t-red"> (늦은 신청)</span>}
+          </span>
+          <Button size="sm" onClick={() => run(() => api.decideWorkPlan(p.id, '승인'), '승인했습니다.')} disabled={busy}>
+            승인
+          </Button>
+          <Button size="sm" kind="ghost" onClick={() => run(() => api.decideWorkPlan(p.id, '반려'), '반려했습니다.')} disabled={busy}>
+            반려
+          </Button>
+        </div>
+      ))}
+      {pendingCheckins.map(c => (
+        <div key={c.id} className="row todo-row">
+          <Badge tone="yellow">휴대폰 출근</Badge>
+          <span className="grow t-small">
+            {profileName(c.user_id)} · {timeLabel(c.at)} {c.kind}
+            {c.note ? ` · ${c.note}` : ''} · 사전 신청 없음
+          </span>
+          {c.lat != null && c.lng != null && (
+            <a className="t-meta t-blue" href={`https://maps.google.com/?q=${c.lat},${c.lng}`} target="_blank" rel="noreferrer">
+              <MapPin size={12} style={{ verticalAlign: -2 }} aria-hidden="true" /> 위치
+            </a>
+          )}
+          <Button size="sm" onClick={() => run(() => api.decideCheckin(c.id, '승인'), '출근으로 인정했습니다.')} disabled={busy}>
+            인정
+          </Button>
+          <Button size="sm" kind="ghost" onClick={() => run(() => api.decideCheckin(c.id, '반려'), '반려했습니다.')} disabled={busy}>
+            반려
+          </Button>
+        </div>
+      ))}
     </>
   )
 }

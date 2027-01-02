@@ -1,12 +1,14 @@
 // 인턴 화면 (2027-01-02 대표 '인턴은 제한된 프로젝트만 열람 가능하고 승인 받은 프로젝트만 사용 가능하도록 만들어')
 //  비활성 계정이 들어오면 App 이 이 화면을 엶 → 인턴이 아니면 예전처럼 막힌 안내. 전체 메뉴(Shell)는 주지 않음
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api } from '../lib/app'
 import { friendlyError } from '../lib/api'
 import { shortDate, todayKey } from '../lib/date'
 import type { InternDesk, InternFn } from '../lib/intern'
 import { TASK_STATUSES } from '../lib/types'
 import './Intern.css'
+
+const MyPayslips = lazy(() => import('../components/MyPayslips'))
 
 export default function Intern() {
   const [d, setD] = useState<InternDesk | null | undefined>(undefined)
@@ -86,6 +88,7 @@ export default function Intern() {
           </section>
         </main>}
       </div>
+      <Suspense fallback={null}><MyPayslips /></Suspense>
     </div>
   )
 }

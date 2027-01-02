@@ -476,7 +476,7 @@ function AgentOrg() {
   const unassigned = groups.filter(g => !groupDept(g))
   return (
     <div className="col gap-10">
-      <SectionHead title="조직도" right={<span className="t-cap">부서 · 구성원 편집은 프로젝트 › 조직 현황, 소속 부서는 관리 › 팀원 관리에서</span>} />
+      <SectionHead title="조직도" right={<span className="t-cap">부서 · 구성원 편집은 프로젝트 › 조직 현황, 소속 부서는 인사관리 › 팀원에서</span>} />
       <div className="aorg">
         <div className="aorg-top">
           <span className="aorg-node head">

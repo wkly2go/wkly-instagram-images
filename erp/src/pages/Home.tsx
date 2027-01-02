@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Suspense, lazy, useState } from 'react'
 import { isOpenProject } from '../lib/types'
 import { CalendarClock, FileCheck2, FolderKanban, MessageCircle } from 'lucide-react'
 import { countedUnread } from '../lib/chat'
@@ -27,6 +27,8 @@ interface HomeData {
 }
 
 // '개인 업무'(/my): 나만 쓰는 공간 — 내 할 일 · 내가 지시한 업무 · 출근 · 내 결재 (2026-11-28 대표 지시 · 회사 전체는 홈 대시보드 pages/Dashboard.tsx)
+const MyPayslips = lazy(() => import('../components/MyPayslips'))
+
 export default function Home() {
   const { api, me, version } = useApp()
   const today = todayKey()
@@ -134,6 +136,8 @@ export default function Home() {
           </div>
         </>
       )}
+
+      <Suspense fallback={null}><MyPayslips /></Suspense>
 
       {/* 일일 보고 · AI 팀원에게 지시 · 팀 한마디는 홈에서 뺌 (대표 지시 2026-11-19 '이제 없애') — 보고서 · AI 팀 · 전체 채팅방에서 그대로 */}
 
