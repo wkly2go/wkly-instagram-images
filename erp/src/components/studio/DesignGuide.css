@@ -1,0 +1,69 @@
+/* 제작 › 디자인 가이드(.dg). 색은 토큰만. 견본의 색과 그림은 lib/studio/design.ts 와 그리는 코드에서 옴 */
+.dg { display: grid; gap: 18px; color: var(--tx-body); }
+.dg section { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.dg h3 { display: flex; align-items: baseline; gap: 10px; margin: 0; padding: 5px 10px; background: var(--nm-flat); font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
+.dg h3 small { font-size: var(--fs-body); font-weight: 400; color: var(--tx-sub); }
+.dg h4 { margin: 0 0 6px; font-size: var(--fs-body); font-weight: 700; color: var(--tx-title); }
+.dg p { margin: 0; line-height: 1.6; }
+.dg-note { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 10px 12px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; }
+.dg-note b { color: var(--tx-title); white-space: nowrap; }
+.dg-line { color: var(--tx-title); font-weight: 600; }
+.dg-pick { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.dg-pick button { min-height: 38px; padding: 4px 6px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font: inherit; cursor: pointer; }
+.dg-pick button[aria-pressed='true'] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--nm-face); font-weight: 600; }
+.dg-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.dg-shots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.dg-shots.n5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.dg-shots li, .dg-pair figure { display: grid; gap: 6px; align-content: start; min-width: 0; margin: 0; }
+.dg canvas { display: block; width: 100%; height: auto; border: 1px solid var(--fx-stroke); }
+.dg-shots span { color: var(--tx-sub); text-align: center; }
+.dg dl { display: grid; gap: 7px; margin: 0; }
+.dg dl div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px; line-height: 1.6; }
+.dg dt { color: var(--tx-sub); white-space: nowrap; }
+.dg dd { margin: 0; color: var(--tx-title); }
+.dg ol:not(.dg-shots), .dg-do ul { display: grid; gap: 6px; margin: 0; padding-left: 20px; line-height: 1.6; }
+.dg ol:not(.dg-shots) { list-style: decimal; }
+.dg-do { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 4px; }
+.dg-do > div { padding: 12px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; }
+.dg-do ul { list-style: disc; }
+.dg-do .no h4 { color: var(--danger, var(--red)); }
+.dg-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.dg-pair figure > div { position: relative; overflow: hidden; container-type: inline-size; }
+.dg-pair .no > div { outline: 2px solid var(--danger, var(--red)); }
+.dg-pair figcaption { display: flex; align-items: baseline; gap: 8px; line-height: 1.5; }
+.dg-pair figcaption .badge { flex: none; }
+.dg-w { position: absolute; display: block; font-style: normal; }
+.dg-w.check { left: 0; right: 0; bottom: 0; height: 3.4%; background: repeating-conic-gradient(yellow 0 25%, black 0 50%) 0 0 / 4.45cqw 4.45cqw; }
+.dg-w.haze { left: 0; right: 0; height: 30%; }
+.dg-w.haze.top { top: 0; background: linear-gradient(rgb(0 0 0 / .75), transparent); }
+.dg-w.haze.low { bottom: 0; background: linear-gradient(transparent, rgb(0 0 0 / .75)); }
+.dg-w.text { color: white; font-size: 3.6cqw; font-weight: 700; white-space: nowrap; }
+.dg-w.paper { background: white; border: .55cqw solid black; }
+.dg-size { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 14px; align-items: start; }
+.dg-grid { position: relative; aspect-ratio: 3 / 4; margin: 0; border: 1px solid var(--fx-stroke-strong); background: var(--nm-flat); }
+.dg-grid span, .dg-grid em { position: absolute; display: grid; place-items: center; border: 1px dashed var(--fx-stroke-strong); background: var(--nm-face); color: var(--tx-title); font-style: normal; }
+.dg-grid em { left: 0; right: 0; bottom: 0; border-width: 1px 0 0; background: none; color: var(--tx-sub); }
+.dg-colors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; margin: 0; padding: 0; list-style: none; }
+.dg-colors li { display: grid; grid-template-columns: 40px auto minmax(0, 1fr); gap: 0 10px; align-items: center; }
+.dg-colors i { grid-row: span 2; width: 40px; height: 40px; border: 1px solid var(--fx-stroke-strong); }
+.dg-colors b { color: var(--tx-title); white-space: nowrap; }
+.dg-colors code { color: var(--tx-sub); }
+.dg-colors span { grid-column: 2 / -1; color: var(--tx-sub); }
+.dg table { width: 100%; table-layout: fixed; }
+.dg th { white-space: nowrap; }
+.dg-size th:first-child { width: 42%; }
+.dg td p { color: var(--tx-sub); }
+.dg td b { color: var(--tx-title); }
+.dg-old { display: grid; margin: 0; padding: 0; list-style: none; }
+.dg-old li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 12px; align-items: center; min-height: 40px; padding: 5px 0; border-bottom: 1px solid var(--fx-stroke); }
+.dg-old span { color: var(--tx-sub); }
+@container rv (max-width: 1000px) { .dg-two { grid-template-columns: minmax(0, 1fr); } }
+@container rv (max-width: 640px) {
+  .dg-pick { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dg-pick button:first-child { grid-column: 1 / -1; }
+  .dg-shots, .dg-shots.n5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dg-shots.n5 li:last-child { grid-column: 1 / -1; width: 50%; justify-self: center; }
+  .dg-size, .dg-do, .dg-colors { grid-template-columns: minmax(0, 1fr); }
+  .dg-old li { grid-template-columns: minmax(0, 1fr) auto; }
+  .dg-old a { grid-column: 1 / -1; }
+}

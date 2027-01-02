@@ -31,6 +31,7 @@ export function createStudioDemo(me: () => { id: string; role: string }): Studio
   const admin = () => { if (me().role !== 'admin') throw new ApiError('관리자만 할 수 있습니다.') }
   return {
     async studioWeek(week) { return structuredClone(all().filter(x => x.week === week)) },
+    async studioAll() { return structuredClone([...all()].reverse()) },
     async studioItem(id) { return structuredClone(all().find(x => x.id === id) ?? null) },
     async studioOfReview(review) { return all().find(x => x.review_id === review)?.id ?? null },
     async saveStudio(x) {
