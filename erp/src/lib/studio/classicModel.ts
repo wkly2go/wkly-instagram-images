@@ -72,7 +72,7 @@ export const KINDS: Record<ClassicKey, Record<string, Kind>> = {
     end: { name: '마지막', slots: [], texts: [] },
     search2: { name: '표지', slots: ['표지 사진'], texts: [t('검색어 (열 자 안팎)'), t('질문 한 줄'), t('이름표 글'), t('갈래', { start: '공간' }), t('사진 설명', { start: '사진 · 더위클리' })] },
     tall2: { name: '사례', slots: ['사진'], many: 10, texts: [t('제목 (두 줄까지)', LONG), t(`내용 (세 줄 · 강조 ${UNDER})`, { long: true, show: '무엇을 했는지\n눈여겨볼 장치\n공간에서 읽을 점' }), t('팝업 이름과 기간'), t('사진 설명', { start: '사진 · 더위클리' }), t('큰 숫자 (예: 3만여 명)', FREE), t('큰 숫자 설명', FREE), t('막대 이름 (세 줄까지)', { long: true, free: true }), t('막대 값 (세 줄까지)', { long: true, free: true })] },
-    insight2: { name: '인사이트', slots: ['사진'], many: 2, texts: [t('제목', { start: 'WKLY Insight' }), t('작은 제목'), t(`확인할 것 (세 줄 · 강조 ${UNDER})`, { long: true, show: '첫째로 확인할 것\n둘째로 확인할 것\n셋째로 확인할 것' }), t('자료', { start: '정리 · 더위클리' }), t('사진 설명', { start: '사진 · 더위클리' })] },
+    insight2: { name: '인사이트', slots: ['사진'], many: 2, texts: [t('제목', { start: 'WKLY Insight' }), t('작은 제목'), t(`확인할 것 (세 줄 · 강조 ${UNDER})`, { long: true, show: '첫째로 확인할 것\n둘째로 확인할 것\n셋째로 확인할 것' }), t('자료 (기사를 낸 외부 매체 이름)'), t('사진 설명', { start: '사진 · 더위클리' })] },
     end2: { name: '마지막', slots: [], texts: [t('첫 줄', { start: '다음 트렌드로 소개되고 싶다면' }), t('둘째 줄', { start: DM })] },
   },
   // 동네 한 곳을 걷는 팝업순례 코스. 가운데에 맛집 한 곳 (2026-12-26 대표)

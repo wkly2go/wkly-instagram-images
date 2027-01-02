@@ -124,11 +124,11 @@
   .aw-sum { margin-left: 0; width: 100%; }
 }
 @media (pointer: coarse) { .aw-permits .btn { min-height: 44px; } }
-/* 제작 메뉴: 준비 3 · 콘텐츠 9 칸. 넓으면 열두 칸 한 줄, 좁으면 묶음마다 줄을 나누고 콘텐츠는 5 · 4, 휴대폰은 셋씩 세 줄 */
-.mk { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px 6px; margin-bottom: 14px; }
+/* 제작 메뉴: 준비 4 · 콘텐츠 9 칸. 넓으면 열세 칸 한 줄, 좁으면 묶음마다 줄을 나누고 콘텐츠는 5 · 4, 휴대폰은 셋씩 세 줄 */
+.mk { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.25fr) repeat(9, minmax(0, 1fr)); gap: 10px 6px; margin-bottom: 14px; }
 .st > .mk { margin-bottom: 0; }
 .mk section { display: grid; grid-template-columns: subgrid; grid-column: span 3; align-content: start; gap: 6px; min-width: 0; }
-.mk section.n3 { grid-column: span 3; }
+.mk section.n4 { grid-column: span 4; }
 .mk section.n9 { grid-column: span 9; }
 .mk h3 { grid-column: 1 / -1; margin: 0; padding: 5px 10px; background: var(--nm-flat); font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
 .mk ul { display: contents; list-style: none; }
@@ -145,14 +145,15 @@
 .mk-help { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 1px 9px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font-size: var(--fs-body); cursor: pointer; }
 .mk-help:hover { border-color: var(--fx-stroke-strong); }
 .mk-help:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 1px; }
-@container rv (max-width: 1040px) {
+@container rv (max-width: 1100px) {
   .mk { grid-template-columns: minmax(0, 1fr); }
-  .mk section.n3 { grid-column: auto; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mk section.n4 { grid-column: auto; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .mk section.n9 { grid-column: auto; grid-template-columns: repeat(20, minmax(0, 1fr)); }
   .mk section.n9 li { grid-column: span 5; }
   .mk section.n9 li:nth-child(-n + 5) { grid-column: span 4; }
 }
 @container rv (max-width: 640px) {
+  .mk section.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mk section.n9 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .mk section.n9 li, .mk section.n9 li:nth-child(-n + 5) { grid-column: auto; }
 }

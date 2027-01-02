@@ -11,6 +11,8 @@ export interface StudioVersion { id: number; title: string; doc: StudioItem['doc
 export type StudioSave = Pick<StudioItem, 'id' | 'revision' | 'series' | 'title' | 'week' | 'doc'>
 export interface StudioApi {
   studioWeek(week: string): Promise<StudioRow[]>
+  /** 지우지 않은 모든 콘텐츠, 최근 것부터 (디자인 가이드가 예전 디자인을 찾을 때) */
+  studioAll(): Promise<StudioRow[]>
   studioItem(id: string): Promise<StudioRow | null>
   /** 이 검수 항목을 만든 제작 항목 */
   studioOfReview(review: string): Promise<string | null>
@@ -62,6 +64,7 @@ export function createSupabaseStudioApi(sb: SupabaseClient): StudioApi {
   }
   return {
     async studioWeek(week) { return (ok(await sb.from('studio_items').select(COLS).eq('week', week).is('removed_at', null).order('created_at')) ?? []) as unknown as StudioRow[] },
+    async studioAll() { return (ok(await sb.from('studio_items').select(COLS).is('removed_at', null).order('created_at', { ascending: false }).limit(1000)) ?? []) as unknown as StudioRow[] },
     async studioItem(id) { return ok(await sb.from('studio_items').select(COLS).eq('id', id).is('removed_at', null).maybeSingle()) as unknown as StudioRow | null },
     async studioOfReview(review) { return (ok(await sb.from('studio_items').select('id').eq('review_id', review).is('removed_at', null).maybeSingle()) as { id: string } | null)?.id ?? null },
     async saveStudio(x) { return ok(await sb.rpc('studio_item_save', { p_id: x.id, p_revision: x.revision, p_series: x.series, p_title: x.title, p_week: x.week, p_doc: x.doc })) as number },
@@ -99,7 +102,7 @@ export function createSupabaseStudioApi(sb: SupabaseClient): StudioApi {
 }
 
 const NAMES: Record<keyof StudioApi, 1> = {
-  studioWeek: 1, studioItem: 1, studioOfReview: 1, saveStudio: 1, removeStudio: 1, studioVersions: 1, linkStudio: 1, studioPhotos: 1, studioLibrary: 1, addStudioPhoto: 1, studioPhotoFile: 1, addStudioFilm: 1, studioFilm: 1,
+  studioWeek: 1, studioAll: 1, studioItem: 1, studioOfReview: 1, saveStudio: 1, removeStudio: 1, studioVersions: 1, linkStudio: 1, studioPhotos: 1, studioLibrary: 1, addStudioPhoto: 1, studioPhotoFile: 1, addStudioFilm: 1, studioFilm: 1,
   contentAds: 1, saveContentAd: 1, requestContentAd: 1, returnContentAd: 1, removeContentAd: 1, createContentAd: 1, launchContentAd: 1, pauseContentAd: 1, refreshContentAds: 1,
 }
 /** 체험 모드. 예시와 디자인 자료(studioDemo.ts)가 첫 화면 묶음에 들지 않게 처음 쓸 때 불러옴 */
