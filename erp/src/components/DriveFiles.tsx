@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import {
-  ChevronDown,
   ChevronRight,
   ExternalLink,
   Eye,
@@ -18,7 +17,6 @@ import { useAction, useApp, useAsync } from "../lib/app";
 import { dateLabel } from "../lib/date";
 import {
   projectDriveUrl,
-  type DriveIndexFile,
   type MailFile,
   type Project,
   type ProjectDriveFile,
@@ -38,7 +36,6 @@ import {
   previewUrl,
   readToken,
   uploadLarge,
-  uploadToDrive,
   type GFile,
 } from "../lib/gdrive";
 import { officeKind, officeLink, openOffice } from "../lib/office";
@@ -46,7 +43,8 @@ import { openLink, openPopup } from "./WebSearch";
 import { OpenInBoard, DrivePreview, saveBlob, type DriveBlob } from "./DrivePreview";
 import { Button, Empty, Modal, SectionHead } from "./ui";
 import { ask } from "./Ask";
-import { hasWords } from "../lib/nfc";
+
+const ProjectFolders = lazy(() => import("./ProjectFolders"));
 
 /**
  * 구글 문서 편집 열기 (대표 지시 2026-10-20 "인트라넷 내에서 구글 문서의 편집이 가능하게")
@@ -162,9 +160,6 @@ export function ProjectDriveSection({ project }: { project: Project }) {
   // 누르면 화면 안에서 원본 보기 (대표 지시 2026-11-02 "클릭해서 원본 보기")
   const [viewer, setViewer] = useState<{ url: string; name: string } | null>(null);
   const [err, setErr] = useState("");
-  // 위 '프로젝트 폴더' 단추 → 아래 폴더 파일 목록을 펼침 (2026-11-19 대표 지시 '링크로 열리지 말고 인트라넷에서')
-  const [folderSignal, setFolderSignal] = useState(0);
-  const upload = useRef<HTMLInputElement>(null);
   const folder = projectDriveUrl(project);
   const folderId = folder.exact ? driveIdOf(folder.url) : null;
   const canEdit = (f: ProjectDriveFile) =>
@@ -226,31 +221,6 @@ export function ProjectDriveSection({ project }: { project: Project }) {
     } catch (e) {
       setErr(e instanceof Error ? e.message : "구글 로그인 실패");
     }
-  };
-  const onUpload = async (list: FileList | null) => {
-    if (!list?.length || !token) return;
-    setErr("");
-    await run(
-      async () => {
-        const done: GFile[] = [];
-        for (const file of Array.from(list))
-          done.push(await uploadToDrive(token, file, folderId));
-        await api.addProjectDriveFiles(
-          project.id,
-          done.map((g) => ({
-            drive_id: g.id,
-            name: g.name,
-            mime_type: g.mimeType,
-            url:
-              g.webViewLink ?? `https://drive.google.com/file/d/${g.id}/view`,
-            icon_url: g.iconLink ?? null,
-          })),
-        );
-      },
-      folderId
-        ? "프로젝트 드라이브 폴더에 올리고 첨부했습니다."
-        : "내 드라이브에 올리고 첨부했습니다. (프로젝트 드라이브 폴더를 정하면 그 폴더에 올라갑니다)",
-    );
   };
   const open = (f: ProjectDriveFile) =>
     f.mime_type === FOLDER_MIME
@@ -319,22 +289,17 @@ export function ProjectDriveSection({ project }: { project: Project }) {
         count={files.length || undefined}
         right={
           <span className="row gap-6">
-            <Button
-              kind="outline"
-              size="sm"
-              onClick={() =>
-                // 2026-11-19 대표 지시 '프로젝트 폴더가 링크로 열리지 말고 인트라넷에서 열리게': 아래 '프로젝트 폴더 파일'을 펼치고 그 자리로
-                folder.exact ? setFolderSignal((n) => n + 1) : native ? openDoc(folder.url) : openLink(folder.url)
-              }
-              title={
-                folder.exact
-                  ? "프로젝트 폴더 파일을 인트라넷 안에서 보기"
-                  : "연번 · 이름으로 드라이브 검색 (프로젝트 수정에서 폴더 주소를 넣을 수 있음)"
-              }
-            >
-              <FolderOpen size={13} />{" "}
-              {folder.exact ? "프로젝트 폴더" : "폴더 찾기"}
-            </Button>
+            {/* 연결된 폴더는 아래 폴더 칸이 그대로 보여 줌 (2027-01-02) */}
+            {!folder.exact && (
+              <Button
+                kind="outline"
+                size="sm"
+                onClick={() => (native ? openDoc(folder.url) : openLink(folder.url))}
+                title="연번 · 이름으로 드라이브 검색 (프로젝트 수정에서 폴더 주소를 넣을 수 있음)"
+              >
+                <FolderOpen size={13} /> 폴더 찾기
+              </Button>
+            )}
             {
               <Button
                 kind={folder.exact ? "outline" : "blue"}
@@ -357,29 +322,6 @@ export function ProjectDriveSection({ project }: { project: Project }) {
                   >
                     <Folder size={13} /> 드라이브에서 고르기
                   </Button>
-                  <Button
-                    kind="outline"
-                    size="sm"
-                    onClick={() => upload.current?.click()}
-                    disabled={busy}
-                    title={
-                      folderId
-                        ? "프로젝트 드라이브 폴더에 올리고 첨부"
-                        : "내 드라이브에 올리고 첨부"
-                    }
-                  >
-                    <Upload size={13} /> 파일 올리기
-                  </Button>
-                  <input
-                    ref={upload}
-                    type="file"
-                    multiple
-                    hidden
-                    onChange={(e) => (
-                      void onUpload(e.target.files),
-                      (e.target.value = "")
-                    )}
-                  />
                 </>
               ) : (
                 clientId && (
@@ -416,8 +358,19 @@ export function ProjectDriveSection({ project }: { project: Project }) {
         hidden
         onChange={(e) => (void toInbox(e.target.files), (e.target.value = ""))}
       />
-      <span className="t-cap">드라이브의 프로젝트 폴더나 '수신방'에 직접 넣은 파일도 5분 안에 같은 방식으로 정리됩니다.</span>
-      {/* 따로 첨부한 링크가 없으면 아무것도 안 보임 — 폴더 파일은 아래 '프로젝트 폴더 파일'에 (대표 지시 2026-10-31) */}
+      {folder.exact ? (
+        <Suspense fallback={null}>
+          <ProjectFolders
+            key={project.id}
+            project={project}
+            inbox={<InboxFiles project={project} onView={view} />}
+            onFile={(f) => f.url && (previewUrl(f.url) ? view(f.url, f.name) : openDoc(f.url))}
+          />
+        </Suspense>
+      ) : (
+        <InboxFiles project={project} onView={view} />
+      )}
+      {/* 따로 첨부한 링크가 없으면 아무것도 안 보임 — 폴더 파일은 위 폴더 칸에 (대표 지시 2026-10-31) */}
       {files.length === 0 ? null : (
         <div className="drive-list">
           {files.map((f) => (
@@ -507,8 +460,6 @@ export function ProjectDriveSection({ project }: { project: Project }) {
           <DrivePreview url={preview} name="드라이브 미리 보기" className="drive-preview" />
         </div>
       )}
-      <InboxFiles project={project} onView={view} />
-      <FolderFiles project={project} onOpen={openDoc} onView={view} openSignal={folderSignal} />
       {viewer && <FileViewer url={viewer.url} name={viewer.name} onClose={() => setViewer(null)} />}
       {err && <span className="err">{err}</span>}
       {picking && token && (
@@ -545,10 +496,6 @@ export function ProjectDriveSection({ project }: { project: Project }) {
   );
 }
 
-/**
- * 프로젝트 폴더 안 파일 — 서버가 5분마다 회사 계정 드라이브와 맞춘 목록 (구글 로그인 없이 누구나 봄 · 드라이브는 읽기만)
- *  - 폴더 경로 · 고친 사람 · 고친 날 · 이름 찾기
- */
 /** 수신방에 자동 정리된 자료 (드라이브에 넣은 것 · 메일 첨부) · 분류별 (대표 지시 2026-11-01) */
 const INBOX_KINDS = ["계약서", "견적서", "세금계산서", "도면", "일정표", "사진", "첨부"] as const;
 function InboxFiles({ project, onView }: { project: Project; onView: (url: string, name: string) => void }) {
@@ -588,145 +535,6 @@ function InboxFiles({ project, onView }: { project: Project; onView: (url: strin
           </li>
         ))}
       </ul>
-    </div>
-  );
-}
-
-function FolderFiles({
-  project,
-  onOpen,
-  onView,
-  openSignal = 0,
-}: {
-  project: Project;
-  onOpen: (url: string) => void;
-  onView: (url: string, name: string) => void;
-  /** 위 '프로젝트 폴더' 단추를 누를 때마다 커짐 → 목록을 펼치고 그 자리로 */
-  openSignal?: number;
-}) {
-  const { api, version } = useApp();
-  const { data: rows } = useAsync(
-    () => api.listDriveIndex(project.id),
-    [version, project.id],
-    [] as DriveIndexFile[],
-  );
-  const [q, setQ] = useState("");
-  const [all, setAll] = useState(false);
-  // 접기 · 펼치기 (대표 지시 2026-10-31 "접을 수 있게, 기본은 접혀 있게")
-  const [open, setOpen] = useState(false);
-  const boxRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!openSignal) return;
-    setOpen(true);
-    window.setTimeout(() => boxRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
-  }, [openSignal]);
-  const words = q.trim().toLowerCase();
-  // 파일이 아주 많은 프로젝트는 최근 5,000개만 받아 두고, 찾을 때 서버에서 오래된 파일까지 찾음 (2026-12-27)
-  const cut = rows.length > 0 && api.driveIndexCut(project.id);
-  const [found, setFound] = useState<{ words: string; rows: DriveIndexFile[]; error?: boolean } | null>(null);
-  useEffect(() => {
-    if (!cut || !words) return;
-    let off = false;
-    const t = window.setTimeout(() => {
-      api
-        .findDriveIndex(project.id, words)
-        .then((r) => !off && setFound({ words, rows: r }))
-        .catch(() => !off && setFound({ words, rows: [], error: true }));
-    }, 300);
-    return () => {
-      off = true;
-      window.clearTimeout(t);
-    };
-  }, [api, cut, words, project.id, version]);
-  if (!rows.length) return null;
-  const files = rows.filter((r) => r.mime_type !== FOLDER_MIME);
-  const waiting = cut && !!words && found?.words !== words;
-  const hit = cut && words && found?.words === words && !found.error
-    ? found.rows
-    : words
-    ? files.filter((r) =>
-        hasWords([r.path, r.name, r.modified_by], words),
-      )
-    : files;
-  const shown = all || words ? hit : hit.slice(0, 30);
-  return (
-    <div className="col gap-4" ref={boxRef}>
-      <div className="row gap-6 drive-index-h">
-        <button
-          type="button"
-          className="t-smallb grow fold-btn"
-          onClick={() => setOpen((v) => !v)}
-          aria-expanded={open}
-        >
-          {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}{" "}
-          프로젝트 폴더 파일 {cut ? `최근 ${files.length.toLocaleString("ko-KR")}` : files.length}
-          <span className="t-cap">
-            {" "}
-            · 드라이브와 자동으로 맞춤 (5분마다) · {open ? "접기" : "펼치기"}
-          </span>
-        </button>
-        {open && files.length > 10 && (
-          <input
-            className="input"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="파일 · 폴더 · 고친 사람 찾기"
-            aria-label="폴더 파일 찾기"
-          />
-        )}
-      </div>
-      {open && (
-        <>
-          {cut && (
-            <p className="t-cap" role="status">
-              {!words
-                ? "파일이 많아 최근 것만 보입니다. 오래된 파일은 위 칸에서 찾습니다."
-                : waiting
-                  ? "오래된 파일까지 찾는 중"
-                  : found?.error
-                    ? "오래된 파일은 찾지 못했습니다. 최근 파일에서만 찾은 결과입니다."
-                    : hit.length >= 300
-                      ? "최근에 고친 300개까지 보입니다. 낱말을 더 넣어 좁혀 주세요."
-                      : `오래된 파일까지 찾은 결과 ${hit.length}개`}
-            </p>
-          )}
-          <div className="drive-list drive-index">
-            {shown.map((f) => (
-              <div key={f.id} className="drive-row as-div">
-                {f.icon_url ? (
-                  <img src={f.icon_url} alt="" width={16} height={16} />
-                ) : (
-                  <FileText size={16} />
-                )}
-                <button
-                  type="button"
-                  className="link-btn drive-name grow"
-                  onClick={() => f.url && (f.mime_type === FOLDER_MIME || !previewUrl(f.url) ? onOpen(f.url) : onView(f.url, f.name))}
-                  title={`${f.path ? `${f.path}/${f.name}` : f.name} · 눌러서 원본 보기`}
-                >
-                  {f.path && <span className="t-cap">{f.path} / </span>}
-                  {f.name}
-                </button>
-                <span className="badge outline">{typeLabel(f.mime_type)}</span>
-                <span className="t-cap hide-narrow">
-                  {f.modified_by ? `${f.modified_by} · ` : ""}
-                  {f.modified_at ? dateLabel(f.modified_at.slice(0, 10)) : ""}
-                </span>
-              </div>
-            ))}
-            {!shown.length && <Empty>{waiting ? "찾는 중" : "찾는 파일이 없습니다."}</Empty>}
-          </div>
-          {!all && !words && hit.length > 30 && (
-            <button
-              type="button"
-              className="link-btn t-cap"
-              onClick={() => setAll(true)}
-            >
-              {hit.length - 30}개 더 보기
-            </button>
-          )}
-        </>
-      )}
     </div>
   );
 }
