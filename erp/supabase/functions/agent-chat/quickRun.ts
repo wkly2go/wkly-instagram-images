@@ -113,8 +113,8 @@ async function mail(m: Match, l: Look): Promise<string> {
 async function project(m: Match, l: Look): Promise<string | null> {
   const want = flat(m.args.name)
   const all = (await l.run('list_projects', { include_done: true })) as Row[]
-  const exact = all.filter(p => flat(p.name) === want || flat(p.code) === want)
-  const hit = exact.length ? exact : all.filter(p => flat(p.name).includes(want) || (want.length >= 4 && flat(p.code).includes(want)))
+  const exact = all.filter(p => flat(p.name) === want || flat(p.code) === want || flat(p.old_code) === want)
+  const hit = exact.length ? exact : all.filter(p => flat(p.name).includes(want) || (want.length >= 4 && (flat(p.code).includes(want) || flat(p.old_code).includes(want))))
   if (!hit.length) return m.sure < 1 ? null : `'${cut(m.args.name)}' 프로젝트를 찾지 못했습니다. 이름을 조금 다르게 적어 주세요.\n${link('프로젝트 목록 열기', '/projects')}`
   if (hit.length > 1) return list(`'${cut(m.args.name)}'에 맞는 프로젝트가 ${hit.length}개입니다. 하나를 골라 주세요.`, hit.map(p => `${link(String(p.name), `/projects?id=${p.id}`)} · ${p.status}`), link('프로젝트 목록 열기', '/projects'))
   const p = hit[0]

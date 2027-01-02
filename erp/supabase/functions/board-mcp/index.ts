@@ -151,7 +151,7 @@ async function call(key: Key, name: string, a: Record<string, unknown>): Promise
       if (!title) throw new Fail('title 이 필요합니다.')
       let project: string | null = null
       if (a.project) {
-        const { data: p } = await sb.from('projects').select('id').eq('code', String(a.project).trim().toUpperCase()).maybeSingle()
+        const { data: p } = await sb.from('projects').select('id').or(['code', 'old_code'].map(k => `${k}.eq.${String(a.project).toUpperCase().replace(/[^A-Z0-9-]/g, '') || '-'}`).join(',')).maybeSingle()
         if (!p) throw new Fail(`프로젝트 '${a.project}' 를 찾을 수 없습니다.`)
         project = p.id as string
       }

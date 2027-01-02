@@ -337,8 +337,10 @@ export type ProjectStatus = (typeof PROJECT_STATUSES)[number]
 
 export interface Project {
   id: string
-  /** 연번: 구분 + 시작 연월 + '-' + 일련번호 (예: AR2610-01, 0046) · 관리 폴더 AR0000 */
+  /** 연번: PJ + 시작 연월 + '-' + 두 회사가 이어 쓰는 번호 (예: PJ2701-02) · 예전 것은 AR · TW, 공통은 RS, 경영업무는 AR0000 */
   code?: string | null
+  /** 새로 매기기 전의 처음 연번 (2027-01-02) — 연번으로 찾는 곳은 둘 다 볼 것 */
+  old_code?: string | null
   name: string
   client_id: string | null
   category: ProjectCategory
@@ -426,7 +428,7 @@ export function projectDriveUrl(p: Pick<Project, 'drive_url' | 'description' | '
 
 /**
  * 프로젝트 구분 · 대표 색상 (대표 지시 2026-10-21): AR 아트리어(그린) · TW 더위클리(블루) · RS 공통 회사운영업무(핑크)
- * 연번 = 구분 + 시작 연월 + '-' + 그달 일련번호 (예: AR2610-01) — 프로젝트마다 다름 (0046)
+ * 연번 앞 글자로 회사를 알아보지 말 것 — 2027-01-02 부터 두 회사가 PJ 하나를 함께 씀
  */
 export type Division = 'AR' | 'TW' | 'RS'
 export const DIVISIONS: Record<Division, { label: string; full: string; color: string }> = {

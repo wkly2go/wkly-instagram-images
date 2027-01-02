@@ -1,5 +1,5 @@
 // 끝난 프로젝트 카드 (2026-12-19 · 타사 장점 B6): 끝난 프로젝트마다 기간 · 거래처 · 함께 한 업체 · 한 일 · 참고할 점을 한 장으로 모으고 낱말로 찾음. AI 없음 · 금액은 넣지 않음.
-export interface ArcProject { id: string; code?: string | null; name: string; client_id: string | null; category: string; status: string; start_date: string | null; end_date: string | null; location: string | null; description: string | null; drive_url?: string | null; division?: string | null; lessons?: string | null; closeout_at?: string | null }
+export interface ArcProject { id: string; code?: string | null; old_code?: string | null; name: string; client_id: string | null; category: string; status: string; start_date: string | null; end_date: string | null; location: string | null; description: string | null; drive_url?: string | null; division?: string | null; lessons?: string | null; closeout_at?: string | null }
 export interface ArcPayment { project_id: string | null; direction: string; payee: string | null; category: string | null; status?: string | null }
 export interface ArcTask { project_id: string | null; status: string; phase?: string | null }
 export interface ArcCard {
@@ -44,7 +44,7 @@ export function buildArchive(projects: readonly ArcProject[], clients: readonly 
     const names = vendors.flatMap(v => v.names)
     cards.push({
       project: p, client, days, vendors, vendorCount: new Set(names).size, tasksDone: mine.filter(t => t.status === '완료').length, tasksAll: mine.length, phases,
-      hay: [p.code, p.name, client, p.category, p.location, p.description, p.lessons, ...vendors.map(v => v.category), ...names, ...phases].filter(Boolean).join(' ').toLowerCase(),
+      hay: [p.code, p.old_code, p.name, client, p.category, p.location, p.description, p.lessons, ...vendors.map(v => v.category), ...names, ...phases].filter(Boolean).join(' ').toLowerCase(),
     })
   }
   return cards.sort((a, b) => (b.project.end_date ?? b.project.start_date ?? '').localeCompare(a.project.end_date ?? a.project.start_date ?? '') || a.project.name.localeCompare(b.project.name, 'ko'))

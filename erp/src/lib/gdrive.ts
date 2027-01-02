@@ -5,7 +5,7 @@
  *  - PC 프로그램은 프로그램 안 웹 칸에서 구글 드라이브 · 문서를 그대로 쓰므로 이 토큰이 필요 없음
  */
 import { desktop } from './desktop'
-import { folderYear } from '../../supabase/functions/gdrive/folders.ts'
+import { folderYear, groupName } from '../../supabase/functions/gdrive/folders.ts'
 
 const DRIVE_SCOPES = 'https://www.googleapis.com/auth/drive'
 export const FOLDER_MIME = 'application/vnd.google-apps.folder'
@@ -391,14 +391,14 @@ export function previewUrl(url: string): string | null {
 /* 프로젝트 폴더 연동 (대표 지시 2026-10-21)                              */
 /*  - 회사 구글 계정 하나를 모두 같이 씀 → 그 계정 드라이브에 정리          */
 /*  - "현재 구글 드라이브에 있는 자료는 절대 수정 · 삭제하면 안 되고, #2026 을 만들어서 저장"   */
-/*  - 구조(2026-10-31 부터): 맨 위에 #ARTERIOR_연도 · #WKLY_연도 · #RESEARCH_연도 / '연번 이름'      */
+/*  - 구조(2026-10-31 부터): 맨 위에 #PROJECT_연도 · #WKLY_연도 · #RESEARCH_연도 / '연번 이름'      */
 /* ------------------------------------------------------------------ */
 export const YEAR_RE = /^#\d{4}$/
 
 /** 서버(gdrive/folders.ts folderYear)와 같은 묶음 이름: 맨 위의 '#그룹_연도' (2027-01-01) */
 function projectRootName(p: { division?: string | null; code?: string | null }): string {
   const div = p.division ?? p.code?.slice(0, 2) ?? 'AR'
-  return `#${div === 'AR' ? 'ARTERIOR' : div === 'RS' ? 'RESEARCH' : 'WKLY'}_${folderYear(p.code ?? null)}`
+  return groupName(div, folderYear(p.code ?? null))
 }
 const projectFolderName = (p: { code?: string | null; name: string }) => (p.code ? `${p.code}_${p.name}` : p.name).replace(/[\\/]/g, '·').trim()
 export const folderUrl = (id: string) => `https://drive.google.com/drive/folders/${id}`
@@ -429,8 +429,11 @@ async function ensureFolder(token: string, name: string, parent: string): Promis
   folderCache.set(key, f.id)
   return f.id
 }
-/** 내 드라이브 맨 위의 연도 묶음 (예: #ARTERIOR_2027) */
-const ensureGroupFolder = (token: string, p: Parameters<typeof projectRootName>[0]) => ensureFolder(token, projectRootName(p), 'root')
+/** 내 드라이브 맨 위의 연도 묶음 (예: #PROJECT_2027) */
+const ensureGroupFolder = async (token: string, p: Parameters<typeof projectRootName>[0]) => {
+  const name = projectRootName(p), was = name.startsWith('#PROJECT_') ? await findFolder(token, name.replace('PROJECT', 'ARTERIOR'), 'root') : null
+  return was?.id ?? ensureFolder(token, name, 'root') // 서버가 아직 이름을 바꾸기 전이면 그 폴더를 씀
+}
 /**
  * 프로젝트 폴더를 맞춤
  *  - 연결된 폴더가 없으면: 맨 위 #그룹_연도 아래 '연번 이름' 폴더를 새로 만듦 (같은 연번 폴더가 이미 그 안에 있으면 연결만)

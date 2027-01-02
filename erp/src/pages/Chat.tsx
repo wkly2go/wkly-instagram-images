@@ -128,6 +128,7 @@ export default function Chat() {
   // 멘션 · 답글 모아 보기 (슬랙의 '활동')
   const activity = query.get('view') === 'activity'
   const savedView = query.get('view') === 'saved'
+  const { data: projects } = useAsync(() => api.listProjects(), [version], [] as Project[])
   const { data: saved, reload: reloadSaved } = useAsync(() => api.listSaved().catch(() => [] as SavedItem[]), [version], [] as SavedItem[])
   const { data: notes } = useAsync(() => api.listNotifications(100), [version], [] as AppNotification[])
   // 활동: 멘션 · 답글 + 결재 · 할 일 알림 (2026-10-23)
@@ -177,7 +178,7 @@ export default function Chat() {
   const projRooms = unpinned.filter(r => !r.members && r.project_id)
   const endedProj = projRooms.filter(r => ENDED_PROJECT_STATUSES.includes(r.project_status ?? ''))
   const liveProj = projRooms.filter(r => !endedProj.includes(r))
-  const divOf = (r: ChatRoomSummary) => roomDivisionOf(r.name)
+  const divOf = (r: ChatRoomSummary) => roomDivisionOf(r.name, projects.find(p => p.id === r.project_id)?.division)
   const groups = ([
     ...(pinnedRooms.length ? ([['고정', pinnedRooms]] as [string, ChatRoomSummary[]][]) : []),
     // 2026-11-19 대표 지시 '아트리어와 더위클리 진행중인 목록이 상단에 노출되고 완료와 nic는 하단에 숨김': 진행 중 프로젝트(구분별)를 맨 위로

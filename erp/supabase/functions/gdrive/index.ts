@@ -1,11 +1,11 @@
 // 회사 구글 드라이브 연동 (대표 지시 2026-10-21)
 //  - "구글 계정은 회사 계정을 모두 공유" → 관리자가 한 번 회사 계정을 연결하면 서버가 그 계정으로 폴더를 만듦 (PC 프로그램 · 웹 모두)
 //  - "현재 구글 드라이브에 있는 자료는 절대 수정 · 삭제하면 안 되고, #2026 을 만들어서 저장"
-//    → 내 드라이브 최상위 '#연도' / '#ARTERIOR_연도'(아트리어) · '#WKLY_연도'(더위클리 · 내부 리서치) / '연번_프로젝트 이름'
+//    → 내 드라이브 최상위 '#연도' / '#PROJECT_연도'(아트리어) · '#WKLY_연도'(더위클리 · 내부 리서치) / '연번_프로젝트 이름'
 //    → 인트라넷이 만든 그 폴더들만 이름 · 위치를 고침. 그 밖의 폴더 · 파일은 읽기만 (삭제 기능 없음)
 //    → 예외(2026-11-01): 수신방 맨 위에 넣은 파일만 수신방 안 분류 폴더로 옮김 · 프로젝트 폴더 파일은 바로가기만 만듦
 //  - 2026-10-31 "#2026 폴더 제거하고 내용물은 기존 폴더에 저장해"
-//    → 새 폴더는 내 드라이브 최상위의 기존 '#ARTERIOR_연도' · '#WKLY_연도' · '#RESEARCH_연도' 안에 '연번 이름' 으로 만듦 (#연도 상위 폴더 없음)
+//    → 새 폴더는 내 드라이브 최상위의 기존 '#PROJECT_연도' · '#WKLY_연도' · '#RESEARCH_연도' 안에 '연번 이름' 으로 만듦 (#연도 상위 폴더 없음)
 //    → 드라이브가 기준: 기존 폴더 이름은 인트라넷이 바꾸지 않고, 드라이브 이름을 인트라넷이 따라감
 //  actions
 //   - status            : 연결 여부 (팀원 누구나)
@@ -21,7 +21,7 @@
 //                         + 드라이브에만 있는 '연번 이름' 프로젝트 폴더를 인트라넷 프로젝트로 (importFolders · 2026-11-25)
 //  필요한 값: app_settings.google_oauth_client_id (관리자 등록) · Vault GOOGLE_CLIENT_SECRET (대표가 직접 등록)
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { GROUP_DIVISION, archiveName, categoryOf, folderYear, followFolder, gatherReady, holdingName, holdingStatus, importable, movePlace, parseProjectFolder, rollsOver, type Gather, type Seen } from './folders.ts'
+import { GROUP_DIVISION, archiveName, categoryOf, folderYear, followFolder, gatherReady, groupName, groupWas, holdingName, holdingStatus, importable, moveCompany, movePlace, renumbered, parseProjectFolder, rollsOver, type Gather, type Seen } from './folders.ts'
 import { SCAN_MAX_DEPTH, missedBefore, walkFolders } from './scan.ts'
 import { autoVersionOf, docDay, isOtherProject } from '../drive-upload/docVersion.ts'
 import { folderKey } from '../drive-upload/submitDocs.ts'
@@ -39,7 +39,7 @@ const sb = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth
 
 const FOLDER = 'application/vnd.google-apps.folder'
 const YEAR_RE = /^#\d{4}$/
-const ROOT_RE = /^#(ARTERIOR|WKLY|RESEARCH)_\d{4}$/
+const ROOT_RE = /^#(PROJECT|ARTERIOR|WKLY|RESEARCH)_\d{4}$/
 const DRIVE = 'https://www.googleapis.com/drive/v3'
 
 class NotConnected extends Error {}
@@ -102,7 +102,7 @@ interface Meta { id: string; name: string; parents?: string[]; trashed?: boolean
 interface Proj { id: string; name: string; code: string | null; division: string | null; start_date: string | null; created_at: string; drive_url: string | null }
 
 const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
-const groupOf = (division: string, year: number) => `#${division === 'AR' ? 'ARTERIOR' : division === 'RS' ? 'RESEARCH' : 'WKLY'}_${year}`
+const groupOf = groupName
 const divisionOf = (p: { division?: string | null; code: string | null }) => p.division ?? p.code?.slice(0, 2) ?? 'AR'
 const folderName = (p: Proj) => (p.code ? `${p.code} ${p.name}` : p.name).replace(/[\\/]/g, '·').trim()
 const folderUrl = (id: string) => `https://drive.google.com/drive/folders/${id}`
@@ -127,11 +127,19 @@ async function ensure(name: string, parent: string): Promise<string> {
 async function findGroup(division: string, year: number): Promise<Meta | null> {
   const top = await find(groupOf(division, year), 'root')
   if (top) return top
+  const was = groupWas(division, year), old = was ? await find(was, 'root') : null
+  if (old) {
+    // 이름만 바꿈 — 못 바꿔도(권한 · 잠깐 막힘) 그 폴더를 그대로 씀
+    const name = groupOf(division, year)
+    const ok = await drive(`files/${encodeURIComponent(old.id)}?fields=id`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) }).then(() => true).catch(() => false)
+    return ok ? { ...old, name } : old
+  }
   const box = await find(archiveName(year), 'root')
   return box ? find(groupOf(division, year), box.id) : null
 }
 async function groupFolder(p: Proj): Promise<string> {
-  return ensure(groupOf(divisionOf(p), folderYear(p.code)), 'root')
+  const division = divisionOf(p), year = folderYear(p.code)
+  return (await findGroup(division, year))?.id ?? (await create(groupOf(division, year), 'root')).id
 }
 /** 예전에 인트라넷이 만든 폴더인지 (부모 #그룹_연도, 그 부모 #연도) → 부모 메타 · 이런 폴더만 기존 그룹 폴더로 옮김 */
 async function managedParent(f: Meta): Promise<Meta | null> {
@@ -280,14 +288,14 @@ async function ensureNewProjects(deadline = Date.now() + 40_000): Promise<number
 
 /**
  * 드라이브 폴더 → 인트라넷 프로젝트 자동 가져오기 (대표 지시 2026-11-25 '드라이브 폴더 자동으로 인트라넷에 넣는 기능 만들어')
- *  - 내 드라이브 맨 위 '#ARTERIOR_연도' · '#WKLY_연도' · '#RESEARCH_연도' 바로 아래 'AR2611-15 이름' 꼴 폴더 → 상태 '문의'
+ *  - 내 드라이브 맨 위 '#PROJECT_연도' · '#WKLY_연도' · '#RESEARCH_연도' 바로 아래 'AR2611-15 이름' 꼴 폴더 → 상태 '문의'
  *    그 안의 보관 폴더 'AR0000 NIC' → 'NIC' · 'AR0000 …완료…' → '완료' · 'AR0000 …진행대기' → '보류'
  *    (올해 묶음 · 지난해 묶음은 지난달부터의 연번만 새로 가져옴)
  *  - 이미 어느 프로젝트에 연결된 폴더 · 이미 있는 연번은 건너뜀 (연번이 같고 폴더 주소가 비어 있으면 그 폴더를 연결만)
  *  - 연결된 폴더를 사람이 드라이브에서 옮기거나 이름을 바꾸면 인트라넷 상태 · 이름이 따라감 (followFolder · 2026-12-29 · 지난해 묶음도)
  *    지난번에 본 이름 · 자리는 app_settings 'drive_folder_place'
  *  - 인트라넷에서 지운 프로젝트의 폴더(app_settings 'drive_folder_ignore')는 넣어 보지도 않음 (2026-12-30 · DB 가 5분마다 거절하던 것)
- *  - 인트라넷에서 상태를 바꾸면 폴더를 보관 폴더 · 묶음 바로 아래로 옮김 (movePlace) · 해가 바뀌면 끝나지 않은 프로젝트를 새해 묶음으로 한 번 옮김
+ *  - 인트라넷에서 회사를 바꾸면 그 회사의 묶음으로(moveCompany · 2027-01-02), 상태를 바꾸면 보관 폴더 · 묶음 바로 아래로 옮김 (movePlace) · 해가 바뀌면 끝나지 않은 프로젝트를 새해 묶음으로 한 번 옮김
  *    (rollsOver · app_settings 'drive_year_roll') — 2027-01-01 대표 '2026년 완료 못한 프로젝트를 2027년으로 … 인트라넷과 완벽한 연동'
  *  - 옮기는 것은 연결된 프로젝트 폴더의 자리뿐(이름 · 내용 그대로 · 지우지 않음) · 한 번에 10개 · 가져오거나 바뀌면 대표에게 알림 한 통
  *  - 기록 app_settings 'drive_folder_import' (최근 50건)
@@ -341,20 +349,21 @@ async function gatherYear(): Promise<number> {
 
 async function importFolders(deadline: number): Promise<number> {
   const [{ data: rows, error: rowsBad }, { data: placeRow, error: placeBad }, { data: ignoreRow }, { data: rollRow, error: rollBad }] = await Promise.all([
-    sb.from('projects').select('id,code,name,status,division,drive_url'),
+    sb.from('projects').select('id,code,old_code,name,status,division,drive_url'),
     sb.from('app_settings').select('value').eq('key', 'drive_folder_place').maybeSingle(),
     sb.from('app_settings').select('value').eq('key', 'drive_folder_ignore').maybeSingle(),
     sb.from('app_settings').select('value').eq('key', 'drive_year_roll').maybeSingle(),
   ])
   if (rowsBad || placeBad || rollBad) return 0
-  const projects = (rows ?? []) as { id: string; code: string | null; name: string; status: string; division: string | null; drive_url: string | null }[]
+  const projects = (rows ?? []) as { id: string; code: string | null; old_code?: string | null; name: string; status: string; division: string | null; drive_url: string | null }[]
   const byFolder = new Map<string, typeof projects>()
   for (const p of projects) {
     const id = p.drive_url ? idOf(p.drive_url) : null
     if (id && !/^[A-Z]{2}0000$/.test(p.code ?? '')) byFolder.set(id, [...(byFolder.get(id) ?? []), p])
   }
   const linked = new Set(projects.map(p => (p.drive_url ? idOf(p.drive_url) : null)).filter(Boolean) as string[])
-  const byCode = new Map(projects.filter(p => p.code).map(p => [p.code!, p]))
+  // 예전 번호의 폴더도 같은 프로젝트로 (새 프로젝트로 또 가져오지 않게)
+  const byCode = new Map(projects.flatMap(p => [p.old_code, p.code].filter(Boolean).map(c => [c!, p] as const)))
   const ignored = new Set((ignoreRow?.value as { ids?: string[] } | null)?.ids ?? [])
   const seen: Record<string, Seen> = { ...((placeRow?.value as { folders?: Record<string, Seen> } | null)?.folders ?? {}) }
   let seenChanged = false
@@ -389,29 +398,40 @@ async function importFolders(deadline: number): Promise<number> {
         if (Date.now() > deadline) { rollLeft = true; break }
         const mine = byFolder.get(f.id)
         if (mine) {
-          const status = mine[0].status, prev = seen[f.id]
-          const now: Seen = { n: f.name, s: place, t: status }
-          // 한 폴더를 두 프로젝트가 같이 쓰면 상태가 같을 때만 옮김
-          const one = mine.every(p => p.status === status)
+          const status = mine[0].status, company = divisionOf(mine[0]), prev = seen[f.id]
+          const now: Seen = { n: f.name, s: place, t: status, d: company }
+          // 한 폴더를 두 프로젝트가 같이 쓰면 상태와 회사가 같을 때만 옮김
+          const one = mine.every(p => p.status === status && divisionOf(p) === company)
           const to = one ? movePlace(prev, now, status) : null
           const roll = rolling && y < year && one && rollsOver(status, to ?? place) && (!prev || prev.s === place)
-          if (to !== null || roll) {
+          const other = one && moveCompany(prev, company, division)
+          if (to !== null || roll || other) {
             if (moves >= 10) { rollLeft = true; continue }
             moves++
             try {
-              const division = divisionOf(mine[0])
-              await moveFolder(f.id, at, await placeFolder(division, roll ? year : y, to ?? place))
+              await moveFolder(f.id, at, await placeFolder(company, roll ? year : y, to ?? place))
               seen[f.id] = { ...now, n: prev?.n ?? f.name, s: to ?? place } // 이름도 함께 바뀌었으면 다음 회차에 따라감
               seenChanged = true
               if (roll) rolled.push(`${mine[0].code ?? ''} ${mine[0].name}`)
-              placed.push({ code: mine[0].code ?? '', name: mine[0].name, to: `${groupOf(division, roll ? year : y)}${(to ?? place) ? ` › ${to ?? place}` : ''}` })
+              placed.push({ code: mine[0].code ?? '', name: mine[0].name, to: `${groupOf(company, roll ? year : y)}${(to ?? place) ? ` › ${to ?? place}` : ''}` })
             } catch (e) {
               rollLeft = true
               console.error('폴더 옮기기 실패', mine[0].code, (e as Error).message)
             }
             continue
           }
-          if (prev && prev.n === now.n && prev.s === now.s && prev.t === now.t) continue
+          const title = mine.length === 1 ? renumbered(f.name, mine[0].code, mine[0].old_code) : null
+          if (title && moves < 10) {
+            moves++
+            try {
+              await drive(`files/${encodeURIComponent(f.id)}?fields=id`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: title }) })
+              now.n = title
+              placed.push({ code: mine[0].code ?? '', name: mine[0].name, to: title })
+            } catch (e) {
+              console.error('폴더 번호 바꾸기 실패', mine[0].code, (e as Error).message)
+            }
+          }
+          if (prev && prev.n === now.n && prev.s === now.s && prev.t === now.t && prev.d === now.d) continue
           let bad = false
           for (const p of mine) {
             const to = followFolder(prev, now, p)
@@ -591,10 +611,10 @@ async function registerDocs(rows: Row[], deadline: number): Promise<boolean> {
   if (bad) return false
   const fresh = new Set(((data ?? []) as { id: string }[]).map(x => x.id))
   if (!fresh.size) return true
-  const codes = new Map((await projectsInfo()).map(p => [p.id, p.code]))
+  const codes = new Map((await projectsInfo()).map(p => [p.id, p]))
   let done = true
   for (const { f, v } of found) {
-    if (!fresh.has(f.id) || isOtherProject(f.name, codes.get(f.project_id))) continue
+    if (!fresh.has(f.id) || isOtherProject(f.name, codes.get(f.project_id)?.code, codes.get(f.project_id)?.old_code)) continue
     if (Date.now() > deadline) return false
     const { error } = await sb.rpc('project_document_add', {
       p: { project_id: f.project_id, kind: v.kind, title: v.title, version: v.version, doc_date: docDay(f.path, f.name, f.modified_at), url: f.url, drive_id: f.id, file_name: f.name, source: '드라이브' },
@@ -778,11 +798,11 @@ async function inboxRoot(): Promise<string> {
   await sb.from('app_settings').upsert({ key: 'mail_inbox_folder', value: id, updated_at: new Date().toISOString() })
   return id
 }
-interface PInfo { id: string; code: string | null; name: string; client_id: string | null; client: string | null; drive_url: string | null }
+interface PInfo { id: string; code: string | null; old_code?: string | null; name: string; client_id: string | null; client: string | null; drive_url: string | null }
 let pinfo: PInfo[] | null = null
 async function projectsInfo(): Promise<PInfo[]> {
   if (pinfo) return pinfo
-  const { data } = await sb.from('projects').select('id,code,name,client_id,drive_url,clients(name)')
+  const { data } = await sb.from('projects').select('id,code,old_code,name,client_id,drive_url,clients(name)')
   pinfo = ((data ?? []) as unknown as (Omit<PInfo, 'client'> & { clients: { name: string } | null })[]).map(p => ({ ...p, client: p.clients?.name ?? null }))
   return pinfo
 }
@@ -795,7 +815,7 @@ async function guessProject(raw: string): Promise<PInfo | null> {
   const n = norm(name)
   const code = name.match(/[A-Z]{2}\d{4}(-\d{1,3})?/)?.[0]
   if (code) {
-    const hit = ps.filter(p => p.code === code)
+    const hit = ps.filter(p => p.code === code || p.old_code === code)
     if (hit.length === 1) return hit[0]
   }
   const byName = ps.filter(p => norm(p.name).length >= 4 && n.includes(norm(p.name)))

@@ -48,7 +48,7 @@ export function Payments({ projects: allProjects, clients }: { projects: Project
   )
   // 현장을 고른 동안에는 위 메뉴를 숨기고 그 현장 결제 대장만 (대표 지시 2026-10-31 "맨 위 상단의 네비게이션은 비노출하고 프로젝트에 집중")
   const focus = !!query.get('project') && query.get('project') !== 'none'
-  // 회사 구분 (대표 지시 2026-11-18): 프로젝트 연번으로 아트리어 · 더위클리 나눔 · 현장을 고르면 앞서 고른 회사와 상관없이 그 현장
+  // 회사 구분 (대표 지시 2026-11-18): 프로젝트의 구분 칸으로 아트리어 · 더위클리 나눔 · 현장을 고르면 앞서 고른 회사와 상관없이 그 현장
   const picked = useCompany()
   const company = focus ? 'all' : picked
   const projects = company === 'all' ? allProjects : allProjects.filter(p => companyOfProject(p) === company)

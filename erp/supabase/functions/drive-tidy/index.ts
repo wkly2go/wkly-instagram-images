@@ -1,13 +1,12 @@
 // 내 드라이브 맨 위 정리 (2026-11-19 대표 지시 '이 폴더를 정리해서 항상 지금과 같은 상태로 유지 · 새로 생기는 파일들을 자료정리 폴더로 이동')
-// 회사 구글 계정(info@) 내 드라이브 맨 위(root)에서, 처음 실행 때 있던 폴더(app_settings drive_root_keep)와 '자료정리' · 프로젝트 폴더 말고
-// (연도 묶음 '#ARTERIOR_2027' 등은 해가 바뀌어 새로 생겨도 그대로 둠 · 2027-01-01)
-// 새로 생긴 파일 · 폴더를 '자료정리' 로 옮긴다. 지우지 않고 옮기기만 함(내용 · 이름 그대로). 10분마다 예약(private.drive_tidy_tick) · x-sync-key = GDRIVE_SYNC_KEY.
+// 2027-01-02 부터: 회사 구글 계정 내 드라이브 맨 위에는 연도 묶음(#PROJECT · #WKLY · #RESEARCH_연도)과 '#연도_보관' 만 둠 (대표 '이 폴더만 남겨두고 나머지는 보관폴더로').
+// 전부터 쓰던 폴더(app_settings drive_root_keep — 수신방 · 회사 자료실 · 검수함 · 포트폴리오 등)는 보관 폴더 바로 아래로, 새로 생긴 것은 그 안의 '자료정리'로. 규칙은 rules.ts.
+// 인트라넷은 이 폴더들을 이름이 아니라 번호(app_settings)로 기억하므로 자리를 옮겨도 이어짐.
+// 지우지 않고 옮기기만 함(내용 · 이름 그대로). 10분마다 예약(private.drive_tidy_tick) · x-sync-key = GDRIVE_SYNC_KEY. {dry:true} 는 미리보기.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4'
-import { isYearGroup } from '../gdrive/folders.ts'
+import { archiveOf, type F, FOLDER, TIDY_NAME, whereTo } from './rules.ts'
 
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
-const FOLDER = 'application/vnd.google-apps.folder'
-const TIDY_NAME = '자료정리'
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } })
 
 async function secret(name: string): Promise<string | null> {
@@ -33,7 +32,6 @@ async function token(): Promise<string> {
   if (!r.ok || !b.access_token) throw new Error(`구글 연결 만료 (${b.error ?? r.status})`)
   return b.access_token as string
 }
-type F = { id: string; name: string; mimeType: string; createdTime?: string; ownedByMe?: boolean }
 async function rootItems(t: string): Promise<F[]> {
   const out: F[] = []
   let page: string | undefined
@@ -59,35 +57,37 @@ Deno.serve(async req => {
     // removeParents 에는 'root' 별칭 대신 실제 id
     const rootId = String((await (await fetch('https://www.googleapis.com/drive/v3/files/root?fields=id', { headers: { Authorization: `Bearer ${t}` } })).json()).id ?? '')
     if (!rootId) throw new Error('내 드라이브 id 를 받지 못했습니다.')
-    const tidy = items.find(f => f.mimeType === FOLDER && f.name.trim() === TIDY_NAME)
-    if (!tidy) return json({ ok: false, error: `맨 위에 '${TIDY_NAME}' 폴더가 없습니다.` })
-    // 처음 한 번: 지금 맨 위 폴더를 '그대로 둘 것'으로 기억 (파일은 기억하지 않음 → 옮김 대상)
-    let keep = await setting<{ ids: string[]; names: string[]; at: string }>('drive_root_keep')
-    if (!keep) {
-      const folders = items.filter(f => f.mimeType === FOLDER)
-      keep = { ids: folders.map(f => f.id), names: folders.map(f => f.name), at: new Date().toISOString() }
-      if (!body.dry) await save('drive_root_keep', keep)
-    }
-    const { data: projects } = await sb.from('projects').select('drive_url').not('drive_url', 'is', null)
+    const box = archiveOf(items)
+    if (!box) return json({ ok: false, error: "맨 위에 '#연도_보관' 폴더가 없습니다." })
+    const keep = (await setting<{ ids?: string[] }>('drive_root_keep')) ?? {}
+    const { data: projects, error: bad } = await sb.from('projects').select('drive_url').not('drive_url', 'is', null)
+    if (bad) throw new Error('프로젝트 목록을 읽지 못했습니다.')
     const linked = (projects ?? []).map(p => String(p.drive_url))
-    const keepIds = new Set([...keep.ids, tidy.id])
-    // 방금 만들어져 아직 올라가는 중일 수 있는 것은 2분 기다림
-    const fresh = Date.now() - 2 * 60_000
-    // 맥이 드라이브에 만드는 숨김 파일(.VolumeIcon · ._ 등)은 다시 생기므로 건드리지 않음
-    const move = items.filter(f => !f.name.startsWith('.') && !(f.mimeType === FOLDER && isYearGroup(f.name)) && !keepIds.has(f.id) && !linked.some(u => u.includes(f.id)) && (!f.createdTime || Date.parse(f.createdTime) < fresh)).slice(0, 50)
-    const moved: { name: string; at: string }[] = []
+    const rule = { known: new Set(keep.ids ?? []), now: Date.now(), linked: (id: string) => linked.some(u => u.includes(id)) }
+    const move = items.map(f => ({ f, to: whereTo(f, rule) })).filter(x => x.to !== 'stay').slice(0, 50)
+    // 새로 생긴 것을 넣는 '자료정리': 맨 위에 있으면 그것(곧 함께 보관 폴더로 감), 없으면 보관 폴더 안
+    let tidy: string | null = items.find(f => f.mimeType === FOLDER && f.name.normalize('NFC').trim() === TIDY_NAME)?.id ?? null
+    if (!tidy && move.some(x => x.to === 'tidy')) {
+      const q = `name = '${TIDY_NAME}' and mimeType = '${FOLDER}' and trashed = false and '${box.id}' in parents`
+      const r = await fetch(`https://www.googleapis.com/drive/v3/files?${new URLSearchParams({ q, fields: 'files(id)', pageSize: '1' })}`, { headers: { Authorization: `Bearer ${t}` } })
+      tidy = r.ok ? ((await r.json()).files?.[0]?.id ?? null) : null
+    }
+    const moved: { name: string; at: string; to: string }[] = []
     const failed: { name: string; error: string }[] = []
-    for (const f of move) {
-      if (body.dry) { moved.push({ name: f.name, at: '(미리보기)' }); continue }
-      const r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}?addParents=${tidy.id}&removeParents=${rootId}&fields=id`, { method: 'PATCH', headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: '{}' })
-      if (r.ok) moved.push({ name: f.name, at: new Date().toISOString() })
+    for (const { f, to } of move) {
+      const dest = to === 'box' ? box.id : tidy
+      if (!dest) { failed.push({ name: f.name, error: `'${TIDY_NAME}' 폴더를 찾지 못함` }); continue }
+      const where = to === 'box' ? box.name : TIDY_NAME
+      if (body.dry) { moved.push({ name: f.name, at: '(미리보기)', to: where }); continue }
+      const r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}?addParents=${dest}&removeParents=${rootId}&fields=id`, { method: 'PATCH', headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: '{}' })
+      if (r.ok) moved.push({ name: f.name, at: new Date().toISOString(), to: where })
       else failed.push({ name: f.name, error: String((await r.json().catch(() => ({})))?.error?.message ?? r.status).slice(0, 120) })
     }
     if (!body.dry && (moved.length || failed.length)) {
       const prev = (await setting<{ moved?: { name: string; at: string }[] }>('drive_root_tidy')) ?? {}
       await save('drive_root_tidy', { last_at: new Date().toISOString(), moved: [...moved, ...(prev.moved ?? [])].slice(0, 50), failed })
     }
-    return json({ ok: true, keep: keep.names, moved, failed })
+    return json({ ok: true, moved, failed })
   } catch (e) {
     return json({ ok: false, error: (e as Error).message }, 500)
   }
