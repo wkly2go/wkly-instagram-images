@@ -7,7 +7,7 @@ const PLACES: [string, string][] = [
   ['현장', '.proj-site'], ['드라이브', '.drive-drop'], ['대화', '.ptalk'], ['외부 협업방', '.cl'],
 ]
 
-function jumpTo(from: HTMLElement | null, selector: string) {
+export function jumpTo(from: HTMLElement | null, selector: string) {
   const root = from?.closest<HTMLElement>('.proj-detail'), el = root?.querySelector<HTMLElement>(`:scope > ${selector}`)
   if (!root || !el) return
   // 위에 붙어 있는 것(위쪽 바 · 프로젝트 머리 · 휴대폰 줄) 바로 아래에 오게
