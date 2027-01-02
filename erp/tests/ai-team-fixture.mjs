@@ -48,5 +48,5 @@ export async function setup() {
 }
 /** 저장소의 협업 파일을 번호순으로. 앞의 셋은 한 번만 적용하는 파일이다 */
 export const CHAIN = ['20270101020628_wkly_editor_metering_and_rates.sql', '20270101021033_wkly_studio_verified_review.sql', '20270101022917_wkly_admin_verified_credit_reading.sql', '20270101040707_wkly_include_team_and_free_llama_in_admin_usage.sql',
-  '20270101060000_ai_team.sql', '20270101132538_ai_team_free_only.sql', '20270101174728_shared_approved_credit_gate.sql', '20270102030000_grant_check_screen.sql']
+  '20270101060000_ai_team.sql', '20270101132538_ai_team_free_only.sql', '20270101174728_shared_approved_credit_gate.sql', '20270102030000_grant_check_screen.sql', '20270102150000_ai_talk.sql']
 export const apply = async (...names) => { for (const n of names) await db.exec(await file(n)) }
