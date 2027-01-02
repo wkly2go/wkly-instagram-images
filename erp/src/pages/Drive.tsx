@@ -134,7 +134,7 @@ function useIndexData(folders: DriveFolder[]): IndexData | null {
     projects: data.projects.map(p => {
       const k = projectBrand(p)
       const d = projectDriveUrl(p)
-      return { id: p.id, code: p.code ?? null, name: p.name, division: k, divisionName: DIVISIONS[k]?.label ?? k, url: d.exact ? d.url : null, status: p.status }
+      return { id: p.id, code: p.code ?? null, old_code: p.old_code ?? null, name: p.name, division: k, divisionName: DIVISIONS[k]?.label ?? k, url: d.exact ? d.url : null, status: p.status }
     }),
   }
 }

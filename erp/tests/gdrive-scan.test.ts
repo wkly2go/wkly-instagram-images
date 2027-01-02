@@ -71,3 +71,10 @@ test('아주 큰 폴더 하나가 5분 맞추기를 통째로 멈추지 않는�
   const wrote = code.indexOf('await save({ scan: [head, ...rest] })'), walked = code.indexOf('const n = await scanProject(')
   assert.ok(wrote > 0 && wrote < walked)
 })
+
+test('프로젝트 이름은 드라이브 폴더 이름으로 덮지 않는다(폴더 이름이 바뀐 때만 followFolder 가)', () => {
+  const code = readFileSync(new URL('../supabase/functions/gdrive/index.ts', import.meta.url), 'utf8')
+  assert.doesNotMatch(code, /pullName/)
+  // 사람이 다른 묶음에 둔 폴더는 상태를 바꿔도 그 묶음 안에서
+  assert.match(code, /const dest = other \? company : division/)
+})

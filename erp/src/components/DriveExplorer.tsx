@@ -96,7 +96,7 @@ export interface ExSource {
 }
 
 export interface IndexData {
-  projects: { id: string; code: string | null; name: string; division: string; divisionName: string; url: string | null; status: string }[]
+  projects: { id: string; code: string | null; old_code: string | null; name: string; division: string; divisionName: string; url: string | null; status: string }[]
   files: DriveIndexFile[]
   company: { name: string; url: string }[]
   year: string
@@ -128,7 +128,7 @@ export function indexSource(d: IndexData): ExSource {
     if (id === 'company') return d.company.map((c, i) => vfolder(`co:${i}`, c.name, c.url))
     if (id === 'recent') return d.files.filter(f => f.mime_type !== FOLDER_MIME).slice(0, 80).map(asG)
     if (loc.kind === 'search') {
-      return [...d.projects.filter(p => hasWords([p.code, p.name], loc.name)).map(p => vfolder(`proj:${p.id}`, `${p.code ? `${p.code}_` : ''}${p.name}`, p.url)), ...d.files.filter(f => hasWords([f.name], loc.name)).slice(0, 200).map(asG)]
+      return [...d.projects.filter(p => hasWords([p.code, p.old_code, p.name], loc.name)).map(p => vfolder(`proj:${p.id}`, `${p.code ? `${p.code}_` : ''}${p.name}`, p.url)), ...d.files.filter(f => hasWords([f.name], loc.name)).slice(0, 200).map(asG)]
     }
     return d.files.filter(f => f.parent_id === id).map(asG)
   }
