@@ -1,0 +1,22 @@
+{
+  "name": "위클리 보드 연결",
+  "id": "wkly-board-bridge",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "editorType": [
+    "figma"
+  ],
+  "documentAccess": "dynamic-page",
+  "enablePrivatePluginApi": true,
+  "permissions": [
+    "currentuser"
+  ],
+  "networkAccess": {
+    "allowedDomains": [
+      "__WKLY_SB_URL__",
+      "__WKLY_SB_WSS__"
+    ],
+    "reasoning": "회사 인트라넷의 위클리 보드와 바뀐 내용을 주고받습니다."
+  }
+}

@@ -261,6 +261,11 @@ html[data-board-full] .app-page .topbar { display: none !important; }
 .board-flink-acts.minor .btn { color: var(--tx-sub); }
 .board-flink-auto { display: inline-flex; align-items: center; gap: 6px; color: var(--tx-body); cursor: pointer; white-space: nowrap; }
 .board-flink-new { display: grid; gap: 8px; }
+.board-flink-two { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding-top: 8px; border-top: 1px solid var(--fx-stroke); color: var(--tx-body); }
+.board-flink-two.on { display: grid; justify-content: stretch; gap: 8px; }
+.board-flink-list .board-flink-steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+.board-flink-list .board-flink-steps li { display: list-item; padding: 0; border: 0; border-radius: 0; }
+.board-flink-steps li > span { display: block; margin-bottom: 4px; }
 /* 휴대폰: 만들기 묶음(슬라이드 · 프레임 · 섹션)이 화면 밖으로 나가던 것 → 묶음 안에서도 다음 줄로 */
 @media (max-width: 640px) { .board-make { flex: 1 1 100%; flex-wrap: wrap; } }
 
