@@ -55,7 +55,7 @@ type BinaryFile = { id: string; mimeType: string; dataURL: string; created: numb
 /** 화면을 떠날 때 저장할 그림 — 마지막으로 받은 onChange (편집기에 다시 묻지 않음) */
 type Snap = { elements: readonly BoardElement[]; files: Record<string, BinaryFile> }
 /** 지금 손으로 하고 있는 일 (편집기 상태) */
-type Hand = { selectedElementIds?: Record<string, boolean>; selectedElementsAreBeingDragged?: boolean; isResizing?: boolean; isRotating?: boolean; editingTextElement?: unknown; newElement?: unknown; resizingElement?: unknown; snapLines?: readonly unknown[]; scrollX?: number; scrollY?: number; width?: number; height?: number; zoom?: { value: number } }
+type Hand = { selectedElementIds?: Record<string, boolean>; selectedElementsAreBeingDragged?: boolean; isResizing?: boolean; isRotating?: boolean; editingTextElement?: unknown; newElement?: unknown; resizingElement?: unknown; snapLines?: readonly unknown[]; scrollX?: number; scrollY?: number; width?: number; height?: number; zoom?: { value: number }; cursorButton?: 'up' | 'down' }
 /** 지운 표시가 빠진 배열이면 되돌려 넣음 (저장 · 합치기가 지운 것을 알아야 함) */
 const withDead = (next: readonly PEl[], all: readonly PEl[]) => { const has = new Set(next.map(e => e.id)); const dead = all.filter(e => e.isDeleted && !has.has(e.id)); return dead.length ? [...next, ...dead] : next }
 type SaveState = '불러오는 중' | '저장됨' | '고치는 중' | '저장 중' | '저장 실패' | '사진 빼고 저장됨' | '읽기 전용'
@@ -624,7 +624,8 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
     // 고른 것이 프레임 하나면 색 고르기 칸을 보여 줌 (2026-11-29 대표 '슬라이드 내부 와 스트로크 색상을 바꿀수있게')
     const ids = Object.keys(app?.selectedElementIds ?? {}).filter(k => app?.selectedElementIds?.[k])
     const fid = frameOfSelection(elements as FEl[], ids)
-    if (fid !== selFrameRef.current) { selFrameRef.current = fid; setSelFrame(fid) }
+    // 누르고 있는 동안에는 그 줄을 넣고 빼지 않음 — 줄이 생기며 판이 밀려 끌던 슬라이드가 손에서 어긋났음 (손을 떼면 바뀜)
+    if (fid !== selFrameRef.current && app?.cursorButton !== 'down') { selFrameRef.current = fid; setSelFrame(fid) }
     const picked = ids.length ? editable(elements as PEl[], ids) : []
     const pb = boxOf(picked)
     const key = pb ? `${picked.map(e => e.id).join()}|${Math.round(pb.x)},${Math.round(pb.y)},${Math.round(pb.width)},${Math.round(pb.height)}|${fontSizeOf(elements as PEl[], ids) ?? ''}` : ''
