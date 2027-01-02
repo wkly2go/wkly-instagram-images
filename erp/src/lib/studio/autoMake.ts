@@ -489,10 +489,14 @@ const shot = (day: string, folders: Folder[], need: number, used: string[]) => {
   const from = new Date(Date.parse(`${day}T00:00:00Z`) - 21 * 86400_000).toISOString()
   return folders.filter(f => /팝업 아이템\/.*\/영상\/?$/.test(f.path.normalize('NFC')) && !/인터뷰|작업조각|편집본/.test(f.path.normalize('NFC')) && f.files >= need && f.newest >= from && !used.includes(f.path)).sort((a, b) => b.newest.localeCompare(a.newest))
 }
-/** 게시하는 날에도 열려 있는 팝업을 먼저, 그다음 새로 찍은 것 */
-export const pickFolder = (line: 'curation' | 'tips' | 'spot', day: string, folders: Folder[], used: string[], popups: Popup[] = []): Folder | null => {
+/** 그 자리에 쓸 팝업을 미리 정해 둔 것(app_settings auto_reels). 시각을 비우면 그날의 모든 자리 */
+export interface Pin { day: string; hm?: string; line: string; place: string }
+export const pinOf = (pins: Pin[], line: string, day: string, hm: string): Pin | null => pins.find(p => p.line === line && p.day === day && (!p.hm || p.hm === hm)) ?? null
+/** 게시하는 날에도 열려 있는 팝업을 먼저, 그다음 새로 찍은 것. 정해 둔 자리(pin)는 그 팝업만 쓰고, 다른 자리는 정해 둔 팝업(held)을 쓰지 않는다 */
+export const pickFolder = (line: 'curation' | 'tips' | 'spot', day: string, folders: Folder[], used: string[], popups: Popup[] = [], pin: Pin | null = null, held: Pin[] = []): Folder | null => {
   const open = (f: Folder) => { const p = samePopup(f.path, popups); return Number(!!p && p.start <= day && p.end >= day) }
-  return shot(day, folders, line === 'curation' ? 10 : 5, used).filter(f => !MEAL.test(f.path.normalize('NFC'))).sort((a, b) => open(b) - open(a))[0] ?? null
+  const mine = (f: Folder) => pin ? sameName(folderName(f.path), pin.place) : !held.some(p => p.line === line && sameName(folderName(f.path), p.place))
+  return shot(day, folders, line === 'curation' ? 10 : 5, used).filter(f => !MEAL.test(f.path.normalize('NFC')) && mine(f)).sort((a, b) => open(b) - open(a))[0] ?? null
 }
 /** 같은 팝업이라도 고르는 까닭 · 따라 할 순서 · 사진 자리는 다른 이야기라, 같은 시리즈가 쓴 폴더만 뺀다. 시리즈가 없던 때의 릴스는 CURATION 으로 봄 */
 export const usedFolders = (line: string, jobs: { source_folder: string; look: { series?: string } | null }[]): string[] => jobs.filter(j => (j.look?.series ?? 'curation') === line).map(j => j.source_folder)
@@ -524,8 +528,9 @@ export function walk<T extends { at: [number, number] }>(list: T[]): T[] {
   return best
 }
 const bare = (s: string) => s.normalize('NFC').toLowerCase().replace(/팝업(스토어)?|pop-?up|[^0-9a-z가-힣]/g, '')
+const sameName = (a: string, b: string) => { const n = bare(a), t = bare(b); return n.length > 1 && t.length > 1 && (t.includes(n) || n.includes(t)) }
 /** 촬영 폴더와 이름이 같은 홈페이지 팝업 */
-export const samePopup = (path: string, popups: Popup[]): Popup | null => { const n = bare(folderName(path)); return n.length < 2 ? null : popups.find(p => { const t = bare(popupName(p.title)); return t.length > 1 && (t.includes(n) || n.includes(t)) }) ?? null }
+export const samePopup = (path: string, popups: Popup[]): Popup | null => popups.find(p => sameName(folderName(path), popupName(p.title))) ?? null
 export interface RouteJob { title: string; source_folder: string; template: 'cuts'; target_seconds: 45; review_script: false; look: { series: 'route'; folders: string[]; ad?: true } & Pace; instructions: string }
 /** ROUTE 는 금요일 21시에 올리고(2026-12-31 대표 '루트 배포일정은 금요일 9시로 고정 저장해'), 지난 금요일 0시부터 올리기 전날까지 찍은 것으로 만든다: 금요일 촬영은 저녁에 끝나 그날 만들고 확인할 시간이 모자람 */
 const midnight = (day: string, ago = 0) => new Date(Date.parse(`${day}T00:00:00+09:00`) - ago * 86400_000).toISOString()
