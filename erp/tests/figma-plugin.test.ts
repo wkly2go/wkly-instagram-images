@@ -214,3 +214,30 @@ test('보드에서 그린 화살표: 화살촉은 한쪽 끝에만 · 다시 읽
   const got = readFrame(n('1:2')).els.find(e => e.id === v.id)!
   assert.equal(got.kind, 'arrow'); assert.deepEqual(got.points, [[0, 0], [300, 100]])
 })
+// ── 충돌: 차이를 보고 고르기 · 되돌리기 (2027-01-02) ──
+/** 이어지기 전에 보드에서 고쳐 둔 것이 있는 채로 이어짐 */
+const held = async (edits: (b: ReturnType<typeof table>) => void) => {
+  const b = table(); await b.start(); b.s.again(); b.setFree(false); edits(b)
+  ;(b.s as any).reset(); b.setFree(true); b.s.again(); await wait(700)
+  return b
+}
+test('한 바퀴: 차이를 보고 고른 것만 피그마 내용으로, 되돌려도 피그마로 저절로 가지 않음', async () => {
+  const b = await held(t => { t.edit(t.id('1:6'), { text: '보드 글' }); t.edit(t.id('1:5'), { backgroundColor: '#00aa00' }) })
+  assert.equal(b.s.status.waiting, 2); assert.deepEqual(b.f.log, [])
+  const items = b.s.differences()!
+  assert.deepEqual(items.map(i => i.rows.map(r => r.what)).flat().sort(), ['글', '색'])
+  b.s.pull(items, new Set([b.id('1:6')])); await wait(300)
+  assert.equal(b.get('1:6').text, '아래 글'); assert.equal(b.get('1:5').backgroundColor, '#00aa00'); assert.equal(b.s.status.waiting, 1)
+  assert.equal(b.s.unpull(), 1); await wait(700)
+  assert.equal(b.get('1:6').text, '보드 글'); assert.equal(b.n('1:6').characters, '아래 글'); assert.equal(b.s.status.waiting, 2); assert.deepEqual(b.f.log, [])
+  assert.equal(b.s.unpull(), 0)
+  // 되돌린 뒤 눌러 보내면 그때 나감
+  b.s.push(); await wait(400); assert.equal(b.n('1:6').characters, '보드 글')
+})
+test('한 바퀴: 차이를 본 뒤 또 고친 것은 덮지 않음', async () => {
+  const b = await held(t => t.edit(t.id('1:6'), { text: '보드 글' }))
+  const items = b.s.differences()!; assert.equal(items.length, 1)
+  b.setFree(false); b.edit(b.id('1:6'), { text: '또 고침' })
+  b.s.pull(items, new Set(items.map(i => i.id))); await wait(100)
+  assert.equal(b.get('1:6').text, '또 고침')
+})

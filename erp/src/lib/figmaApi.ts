@@ -60,7 +60,7 @@ export interface FigmaApi {
   figmaLive(url: string, since: string | null): Promise<(FigmaOutline & { role: string }) | null>
   /** 피그마 주소로 프레임 안 요소 (한 번에 3개) */
   /** have = 보드에 이미 있는 그림의 노드 id(안전한 꼴) — 그 그림은 다시 받지 않음 */
-  figmaContentByUrl(url: string, nodeIds: string[], have?: string[]): Promise<FigmaContent>
+  figmaContentByUrl(url: string, nodeIds: string[], have?: string[], /** 그 그림들의 내용 표 — 피그마에서 달라진 그림은 다시 받음 */ sigs?: Record<string, string>): Promise<FigmaContent>
   /** 파일마다 마지막으로 바뀐 시각 (화이트보드 ↔ 피그마 연결 · 한 번에 6개 · 2026-12-19) */
   figmaProbe(keys: string[]): Promise<Record<string, string | null>>
   figmaExportBlob(path: string): Promise<Blob>
@@ -125,7 +125,7 @@ export function createSupabaseFigmaApi(sb: SupabaseClient): FigmaApi {
       const r = await call<FigmaOutline & { ok: boolean; busy?: boolean; role?: string }>('outline', { url, live: true, since })
       return r.busy ? null : { key: r.key, kind: r.kind, title: r.title, frames: r.frames ?? [], node: r.node ?? null, modified: r.modified ?? null, role: r.role ?? '' }
     },
-    async figmaContentByUrl(url, nodeIds, have) { const r = await call<FigmaContent & { ok: boolean }>('content', { url, node_ids: nodeIds, ...(have?.length ? { have } : {}) }); return { frames: r.frames ?? [], images: r.images ?? {}, skipped: r.skipped ?? 0 } },
+    async figmaContentByUrl(url, nodeIds, have, sigs) { const r = await call<FigmaContent & { ok: boolean }>('content', { url, node_ids: nodeIds, ...(have?.length ? { have, sigs: sigs ?? {} } : {}) }); return { frames: r.frames ?? [], images: r.images ?? {}, skipped: r.skipped ?? 0 } },
     async figmaProbe(keys) {
       if (!keys.length) return {}
       const r = await call<{ touched?: Record<string, string | null>; retry_after?: number }>('probe', { keys })
@@ -166,12 +166,13 @@ export function createDemoFigmaApi(): FigmaApi {
         ;(g.__WKLY_FIGMA_LIVE ??= []).push(Date.now())
         return { key: f.file_key, kind: f.kind, title: f.title, frames: m && since && Date.parse(m) <= Date.parse(since) + 1000 ? [] : f.frames, node: null, modified: m, role: 'editor' }
       },
-      async figmaContentByUrl(_u, ids, have) {
+      async figmaContentByUrl(_u, ids, have, sigs) {
         const lim = (fx as { limit?: { retry: number; low: boolean } }).limit
         if (lim) throw new FigmaLimitError(lim.low ? '피그마가 이 파일 읽기를 막았습니다 — [시험] 보기 좌석 한도' : '피그마 요청 한도에 걸렸습니다. [시험]', lim.retry, lim.low)
         const log = ((globalThis as { __WKLY_FIGMA_CALLS?: { ids: string[]; have: number }[] }).__WKLY_FIGMA_CALLS ??= [])
         log.push({ ids, have: have?.length ?? 0 })
-        const keep = new Set(have ?? [])
+        const now = Object.fromEntries(fx.content.frames.flatMap(f => f.els).map(e => [e.id.replace(/[^0-9a-z]/gi, '_'), e.sig]))
+        const keep = new Set((have ?? []).filter(k => !now[k] || now[k] === sigs?.[k]))
         const images = Object.fromEntries(Object.entries(fx.content.images).filter(([k]) => !keep.has(k.replace(/[^0-9a-z]/gi, '_'))))
         return { ...fx.content, images, frames: fx.content.frames.filter(f => !ids.length || ids.includes(f.id)) }
       },

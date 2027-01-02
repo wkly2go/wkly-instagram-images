@@ -52,13 +52,14 @@ export function useFigmaBridge(o: {
     for (const v of sessions.current.values()) v.s.touched()
   }, [])
   const live = useCallback((stamp: string) => !!sessions.current.get(stamp)?.s.status.live, [])
+  const session = useCallback((stamp: string) => sessions.current.get(stamp)?.s, [])
   const act = useCallback((stamp: string, what: 'push' | 'pull' | 'again') => sessions.current.get(stamp)?.s[what](), [])
   const turn = useCallback((stamp: string, on: boolean) => {
     // 먼저 통로를 닫음 — 연결을 끊으며 지우는 것이 피그마로 가지 않게
     if (!on) { const v = sessions.current.get(stamp); if (v) { v.s.close(); sessions.current.delete(stamp); setStatus(p => { const q = { ...p }; delete q[stamp]; return q }) } }
     cur.current.save(ls => ls.map(l => { if (l.stamp !== stamp) return l; const { bridge: _, ...rest } = l; return on ? { ...rest, bridge: { code: newBridgeCode(), at: new Date().toISOString() } } : rest }))
   }, [])
-  return { status, notice, live, act, turn }
+  return { status, notice, live, act, turn, session }
 }
 
 /** 플러그인 묶음(.zip) — 서버 주소와 공개 키를 받을 때 넣음 (저장소에 적지 않음) */

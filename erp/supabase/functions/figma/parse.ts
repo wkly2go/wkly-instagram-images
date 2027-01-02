@@ -133,6 +133,8 @@ export interface FlatEl {
   font?: string; weight?: number
   name?: string; frame?: string
   points?: [number, number][]
+  /** 그림의 내용 표 (rasterSigs · 서버가 붙임) */
+  sig?: string
   /** 사진 칠 (그림은 JPG 로 받음) */
   photo?: boolean
 }
@@ -242,11 +244,35 @@ export function refusalMessage(body: string): string {
 /** 보드 요소 id 에 쓰는 노드 id 꼴 (화면 figmaToBoard.ts safe 와 같아야 함) */
 export const safeNodeId = (s: string) => s.replace(/[^0-9a-z]/gi, '_')
 
+/** 그림으로 받는 노드의 내용 표: 사진 · 칠 · 선 · 크기 · 안의 것이 바뀌면 달라지고, 자리만 옮기면 그대로.
+ *  점을 끌어 벡터 모양만 바꾼 것은 여기서 안 보임(윤곽선을 받지 않음) — 그것은 '지금 맞추기'가 모두 다시 받음 */
+export function rasterSigs(root: FNode, ids: ReadonlySet<string>): Map<string, string> {
+  const out = new Map<string, string>()
+  const look = (n: FNode, ox: number, oy: number): unknown => {
+    const m = n as FNode & Record<string, unknown>, b = n.absoluteBoundingBox ?? {}, r = (v?: number) => Math.round(v ?? 0)
+    return [n.type, n.visible === false ? 0 : 1, n.opacity ?? 1, r((b.x ?? 0) - ox), r((b.y ?? 0) - oy), r(b.width), r(b.height), n.fills, n.strokes, n.strokeWeight, n.cornerRadius, m.rectangleCornerRadii, m.effects, m.rotation, m.booleanOperation, m.componentId, (n.children ?? []).map(c => look(c as FNode, ox, oy))]
+  }
+  const walk = (n: FNode) => {
+    if (n.id && ids.has(n.id)) {
+      const b = n.absoluteBoundingBox ?? {}, s = JSON.stringify(look(n, b.x ?? 0, b.y ?? 0))
+      let h = 2166136261, k = 5381
+      for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h = Math.imul(h ^ c, 16777619) >>> 0; k = ((k << 5) + k + c) >>> 0 }
+      out.set(n.id, h.toString(36) + k.toString(36))
+      return
+    }
+    for (const c of n.children ?? []) walk(c as FNode)
+  }
+  walk(root)
+  return out
+}
+
 /** 실시간 맞추기: 보드에 이미 있는 그림(have = 안전한 꼴 id)은 다시 받지 않음 */
-export function rastersToFetch<T extends { id: string }>(rasters: T[], have: unknown): { want: T[]; kept: number } {
+export function rastersToFetch<T extends { id: string; sig?: string }>(rasters: T[], have: unknown, sigs?: unknown): { want: T[]; kept: number } {
   const set = new Set(Array.isArray(have) ? have.filter((x): x is string => typeof x === 'string').slice(0, 400) : [])
   if (!set.size) return { want: rasters, kept: 0 }
-  const want = rasters.filter(r => !set.has(safeNodeId(r.id)))
+  // 보드가 받을 때의 내용 표(sigs)를 함께 보냈으면, 지금 표와 다른 그림은 다시 (사진을 바꿔도 번호는 그대로라 전에는 저절로 안 바뀌었음 · 2027-01-02)
+  const was = sigs && typeof sigs === 'object' ? sigs as Record<string, unknown> : null
+  const want = rasters.filter(r => { const k = safeNodeId(r.id); return !set.has(k) || (!!was && !!r.sig && was[k] !== r.sig) })
   return { want, kept: rasters.length - want.length }
 }
 
