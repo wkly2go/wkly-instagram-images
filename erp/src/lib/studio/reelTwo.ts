@@ -53,16 +53,17 @@ function cardTime(card: ReelCard | undefined, times: [string, number][], at: num
 }
 export function timelineTwo(plan: ReelPlan): Timing {
   const last = plan.blocks.length - 1, look = plan.look ?? {}, blocks: BlockTime[] = [], sounds: [number, string][] = [], extra: [number, string][] = []
+  const logo = plan.corner ? 0 : LOGO // corner: 로고만 나오는 화면 없이 질문에서 바로 소개로 (2027-01-02)
   let at = 0, turn = 0
   plan.blocks.forEach((b, i) => {
     const { seconds, words } = wordTimes(b, 6.5), lead = i ? 0 : LEAD, said = round(seconds * FPS), put = { ...look, ...b.put }
     const turns = words.slice(1).filter((_, n) => /[.!?…]$/.test(words[n][0])).map(w => w[1])
     const wants = b.shots.map(s => Math.max(0.5, s.seconds || 2)), size = lead + said + (i === last ? TAIL : REST)
     const frames = b.hold ? held(size, wants) : split(size, wants, turns.length ? lead + round(turns[0] * FPS) : 0), stop = at + frames.reduce((a, f) => a + f, 0)
-    if (!i) frames[frames.length - 1] += LOGO
+    if (!i) frames[frames.length - 1] += logo
     const cuts: CutTime[] = cutsOf(plan, b, frames, at, turn)
     turn += cuts.length
-    const end = stop + (i ? 0 : LOGO), times = words.map(([w, t]): [string, number] => [w, at + lead + round(t * FPS)]), rows = put.sub?.off || !times.length ? [] : captions(b.say)
+    const end = stop + (i ? 0 : logo), times = words.map(([w, t]): [string, number] => [w, at + lead + round(t * FPS)]), rows = put.sub?.off || !times.length ? [] : captions(b.say)
     const says = rows.map((row, n): Line => {
       const lines = row.map(l => l.map(j => times[j][0]).join(' ').replace(/[.,]$/, ''))
       return { s: lines.join('\n'), at: n ? Math.max(at, times[row[0][0]][1] - 1) : at, end: n + 1 < rows.length ? times[rows[n + 1][0][0]][1] - 1 : Math.min(stop, at + lead + said + 4) }
@@ -71,7 +72,7 @@ export function timelineTwo(plan: ReelPlan): Timing {
     if (plan.series && card?.card.kind === 'steps') { card.marks = [at, ...card.marks!.slice(1)]; card.first = at } // 첫 단계는 장면과 함께 나온다
     const note = b.label && !plan.series && !card && !put.note?.off ? { at: at + 3, end: stop } : null
     for (const c of cuts) if (c.shot.sound) extra.push([c.at, c.shot.sound])
-    if (ask != null) sounds.push([stop + 2, 'chime'])
+    if (ask != null && end > stop) sounds.push([stop + 2, 'chime'])
     if (!b.quiet) {
       if (ask != null && ask < stop) sounds.push([ask, 'title'])
       if (card && !plan.series && ['number', 'turn', 'when', 'steps'].includes(card.card.kind)) sounds.push([Math.max(0, at - 3), 'label'])

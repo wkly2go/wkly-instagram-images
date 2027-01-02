@@ -375,6 +375,10 @@ test("CURATION 은 모두 같은 구성 (2026-12-27 대표 '구성은 항상 동
   assert.deepEqual(cards(r, '2027-01-02', { 3: { card: { kind: 'when' } } }), Array(7).fill(''), '끝난 팝업은 달력만 빼고 장면은 둔다')
   // 장면과 질문, 인트로(로고 40프레임), 본문, 아웃트로(노란 화면 30프레임): 모든 시리즈가 질문 릴스와 같다 (2026-12-27 대표 '하이브와 같이 인트로와 아웃트로가 필요해 꼭 넣어')
   const whole = cleanTwo(fillPlan(given(4), r, '시험 성수', '2026-12-27', 'curation').plan, clips, 'curation')!, ends = (series?: string) => { const t = timelineTwo({ ...whole, series } as never), [open] = t.blocks, last = t.blocks[t.blocks.length - 1]; return [open.end - open.stop!, open.ask != null && open.ask < open.stop!, t.total - last.end, t.sounds.filter(([, k]) => k === 'chime' || k === 'finish').length] }
+  // 2027-01-02 대표가 '로고를 장면 위에 작게'를 고름: 새 릴스는 로고만 나오는 화면이 없고, 그 표시(corner)가 없는 예전 릴스는 그대로
+  for (const series of ['curation', 'route', 'tips', 'spot', undefined]) assert.deepEqual(ends(series), [0, true, 30, 1])
+  assert.equal(toRender(whole as never, clips as never, []).corner, 1)
+  delete (whole as { corner?: number }).corner
   for (const series of ['curation', 'route', 'tips', 'spot', undefined]) assert.deepEqual(ends(series), [40, true, 30, 2])
   // 달력은 쉬는 요일을 여는 날로 칠하지 않는다 (월=0)
   const rest = (s?: string) => [...shut(s)].sort()
