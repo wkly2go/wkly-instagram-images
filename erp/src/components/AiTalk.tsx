@@ -1,0 +1,171 @@
+// 함께 만들기 — 두 AI 가 맡은 일을 이어받아 한 결과물을 만든다 (2027-01-02 대표 '서로 검증하는 구조가 아니고 각자 잘하는 콜라보형태' · '자동으로 대화할 수 있는 구조 … 중간 검증 단계만 보고')
+// 관리자만. 한 번 시작하면 정해 둔 구간까지 스스로 이어 가고, 구간이 끝날 때마다 보고를 남긴다. 글만 주고받고 저장 · 게시 · 발송으로 잇지 않는다
+import { useEffect, useRef, useState } from 'react'
+import { ask } from './Ask'
+import { Button, Empty, SectionHead } from './ui'
+import { useAction, useApp, useAsync } from '../lib/app'
+import { privateIn } from '../lib/aiTeam'
+import { fitNote, GOAL_MAX, GOAL_MIN, marksOf, ORDER, seatsFor, STAGE_MAX, stageRows, stalled, STEPS, TALK_NAMES, talkProgress, TRACKS, type AiTalk as Talk, type Fit, type Talker, type TalkGate, type TalkMark, type Track } from '../lib/aiTalk'
+import { dateTimeLabel } from '../lib/date'
+import { StudioMeter } from './StudioMeter'
+import './AiTalk.css'
+
+export function AiTalk() {
+  const { api } = useApp()
+  const { busy, run } = useAction()
+  const gates = useAsync(() => api.aiTalkGates(), [api], [] as TalkGate[])
+  const fit = useAsync(() => api.aiTalkFit(), [api], [] as Fit)
+  const talks = useAsync(() => api.listAiTalks(), [api], [] as Talk[])
+  const marks = useAsync(() => api.aiTalkMarks(), [api], [] as TalkMark[])
+  const [track, setTrack] = useState<Track>('wkly')
+  const [text, setText] = useState('')
+  const [picked, setPicked] = useState<Talker[]>(['claude', 'openai'])
+  const [lead, setLead] = useState<Talker>('claude')
+  const [stages, setStages] = useState(1)
+  const [open, setOpen] = useState<string | null>(null)
+  const shown = talks.data.find(t => t.id === open) ?? talks.data[0]
+  const live = talks.data.find(t => !t.done_at)
+  const reload = talks.reload
+  useEffect(() => {
+    if (!live) return
+    const t = window.setInterval(reload, 2500)
+    return () => window.clearInterval(t)
+  }, [live, reload])
+  // 서버가 '이어 가기'로 넘기면 열어 둔 화면이 남은 차례를 잇는다 (예약 · 트리거는 없다). 한 번에 한 번만 부른다
+  const next = useRef<string | null>(null)
+  const carry = live?.status === '이어 가기' ? live.id : null
+  useEffect(() => {
+    if (!carry || next.current === carry) return
+    next.current = carry
+    void api.nextAiTalk(carry).catch(() => {}).finally(() => { window.setTimeout(() => { next.current = null; reload() }, 4000) })
+  }, [carry, api, reload])
+  const ended = talks.data.filter(t => t.done_at).length
+  const again = gates.reload
+  useEffect(() => { if (ended) again() }, [ended, again])
+
+  const openGate = (p: Talker) => gates.data.some(g => g.provider === p && !g.why)
+  const who = picked.filter(openGate)
+  const first = who.includes(lead) ? lead : who[0]
+  const seats = who.length === 2 ? seatsFor(who, first, fit.data) : []
+  const secret = text ? privateIn(text) : null
+  const ready = who.length === 2 && picked.length === 2 && !live && !secret && text.trim().length >= GOAL_MIN
+  const pick = (p: Talker) => setPicked(picked.includes(p) ? picked.filter(x => x !== p) : [...picked, p].slice(-2))
+  const go = () => run(async () => {
+    if (!ready) return
+    const id = await api.startAiTalk({ goal: text.trim(), track, providers: who, lead: first, stages })
+    setText(''); setOpen(id); reload()
+  })
+  const stop = (t: Talk) => run(async () => { await api.stopAiTalk(t.id); reload() }, '멈췄습니다.')
+  const drop = async (t: Talk) => { if (await ask('이 작업과 대화를 지울까요? 차례마다 남긴 평가는 그대로 둡니다.')) await run(async () => { await api.removeAiTalk(t.id); setOpen(null); reload() }, '지웠습니다.') }
+  const mark = async (t: Talk, seq: number, good: boolean | null) => { await api.markAiTalk(t.id, seq, good).catch(() => {}); marks.reload(); fit.reload() }
+
+  return (
+    <div className="atk">
+      <div className="atk-left">
+        <section className="section" aria-label="함께 만들기">
+          <SectionHead title="함께 만들기" right={<button type="button" className="link" onClick={() => again()}>참여 상태 새로고침</button>} />
+          <p className="atk-sub">두 AI가 서로 검토하지 않고, 맡은 일을 이어받아 한 결과물을 만듭니다. 시작하면 정해 둔 구간까지 스스로 이어 가고, 구간이 끝날 때마다 보고를 남깁니다.</p>
+          <form className="atk-form" onSubmit={e => { e.preventDefault(); void go() }}>
+            <div className="seg" role="group" aria-label="어느 일인지">
+              {(Object.keys(TRACKS) as Track[]).map(k => <button key={k} type="button" className={track === k ? 'active' : ''} aria-pressed={track === k} onClick={() => setTrack(k)}>{TRACKS[k].title}</button>)}
+            </div>
+            <p className="atk-sub">결과물: {TRACKS[track].goal}</p>
+            <textarea rows={5} maxLength={GOAL_MAX} value={text} aria-label="맡길 과제" placeholder="무엇을 만들지 적습니다. 사람 이름, 연락처, 금액은 적지 않습니다" onChange={e => setText(e.target.value)} />
+            <button type="button" className="link atk-example" onClick={() => setText(TRACKS[track].example)}>예시 과제 넣기</button>
+
+            <h3 className="atk-h">함께 만들 두 곳</h3>
+            <ul className="atk-gates">
+              {gates.data.map(g => (
+                <li key={g.provider}>
+                  <label><input type="checkbox" checked={picked.includes(g.provider)} disabled={!!g.why} onChange={() => pick(g.provider)} /> <b>{TALK_NAMES[g.provider]}</b></label>
+                  <span className="atk-route">{g.route}</span>
+                  <span className={g.why ? 'atk-warn' : 'atk-ok'}>{g.why ?? '참여 가능'}</span>
+                </li>
+              ))}
+            </ul>
+            {gates.error && <p className="atk-warn">{gates.error}</p>}
+
+            <div className="atk-row">
+              <span className="atk-lbl">구간</span>
+              <div className="seg" role="group" aria-label="구간 수">
+                {Array.from({ length: STAGE_MAX }, (_, i) => i + 1).map(n => <button key={n} type="button" className={stages === n ? 'active' : ''} aria-pressed={stages === n} onClick={() => setStages(n)}>{n}구간</button>)}
+              </div>
+              <span className="atk-sub">모두 {stages * ORDER.length}번 묻고 {stages}번 보고합니다.</span>
+            </div>
+            {who.length === 2 && <div className="atk-row">
+              <span className="atk-lbl">먼저 시작</span>
+              <div className="seg" role="group" aria-label="먼저 시작할 곳">
+                {who.map(p => <button key={p} type="button" className={first === p ? 'active' : ''} aria-pressed={first === p} onClick={() => setLead(p)}>{TALK_NAMES[p]}</button>)}
+              </div>
+            </div>}
+            {seats.length > 0 && <ol className="atk-seats" aria-label="맡을 차례">
+              {ORDER.map((s, i) => <li key={s}><span>{STEPS[s].label}</span><b>{TALK_NAMES[seats[i]]}</b></li>)}
+            </ol>}
+
+            {secret && <p className="atk-warn" role="alert">{secret}이(가) 들어 있어 보낼 수 없습니다. 민감한 내용을 지워 주세요.</p>}
+            <div className="atk-go">
+              <span className="atk-sub">{live ? '앞에 맡긴 것이 끝난 뒤에 시작할 수 있습니다.' : who.length === 2 && picked.length === 2 ? '이 화면을 열어 두면 끝까지 이어 갑니다. 멈출 까닭이 생기면 그 자리에서 멈추고 알립니다.' : '참여할 수 있는 두 곳을 골라 주세요.'}</span>
+              <Button type="submit" kind="primary" disabled={busy || !ready}>{live ? '만드는 중' : '함께 만들기 시작'}</Button>
+            </div>
+          </form>
+        </section>
+
+        <section className="section" aria-label="누가 무엇을 잘했는지">
+          <SectionHead title="누가 무엇을 잘했는지" />
+          <p className="atk-sub">차례마다 남긴 평가로 다음부터 그 일을 더 잘한 쪽이 맡습니다. 둘 다 세 번 넘게 평가받아야 가립니다.</p>
+          <ul className="atk-fit">{fitNote(fit.data, who.length === 2 ? who : ['claude', 'openai']).map(x => <li key={x}>{x}</li>)}</ul>
+        </section>
+        <StudioMeter revision={ended} onSaved={again} />
+
+        {talks.data.length > 1 && <section className="section" aria-label="지난 작업">
+          <SectionHead title="지난 작업" count={talks.data.length} />
+          <ul className="atk-past">
+            {talks.data.map(t => <li key={t.id}><button type="button" className={t.id === shown?.id ? 'on' : ''} aria-current={t.id === shown?.id || undefined} onClick={() => setOpen(t.id)}><span>{t.goal}</span><small>{t.status} · {dateTimeLabel(t.created_at)}</small></button></li>)}
+          </ul>
+        </section>}
+      </div>
+
+      <section className="section atk-right" aria-label="진행과 보고">
+        <SectionHead title="진행과 보고" right={shown && (shown.done_at ? <button type="button" className="link" onClick={() => void drop(shown)}>지우기</button> : <Button kind="outline" size="sm" disabled={busy} onClick={() => void stop(shown)}>멈추기</Button>)} />
+        {talks.error ? <p className="atk-warn">{talks.error}</p> : !shown ? <Empty>아직 맡긴 것이 없습니다.</Empty> : <Progress t={shown} marks={marksOf(marks.data, shown.id)} onMark={mark} />}
+      </section>
+    </div>
+  )
+}
+
+function Progress({ t, marks, onMark }: { t: Talk; marks: Record<number, boolean>; onMark: (t: Talk, seq: number, good: boolean | null) => void }) {
+  return (
+    <div className="atk-talk" aria-live="polite">
+      <p className="atk-q">{t.goal}</p>
+      <p className="atk-sub">{TRACKS[t.track].title} · {t.stages}구간 · {dateTimeLabel(t.created_at)}</p>
+      {!t.done_at && <p className="atk-going" role="status">{talkProgress(t)}</p>}
+      {stalled(t) && <p className="atk-warn" role="alert">서버에서 소식이 끊겼습니다. '멈추기'를 누르고, 아래 크레딧 사용 기록을 확인한 뒤 새로 시작해 주세요. 저절로 다시 부르지 않습니다.</p>}
+      {t.error && <p className="atk-warn" role="alert">{t.error}</p>}
+      {t.status === '멈춤' && t.turns.length > 0 && <p className="atk-sub">여기까지 만든 것은 아래에 남아 있습니다. 이어서 하려면 같은 과제로 새로 시작해 주세요.</p>}
+      {stageRows(t).map(r => (
+        <div className="atk-stage" key={r.stage}>
+          <h3>{r.stage}구간{r.report ? ' 보고' : ''}</h3>
+          {r.report && <div className="atk-report">
+            <p>{r.report.result}</p>
+            <List title="만든 것" items={r.report.made} />
+            <List title="다음에 이어 갈 일" items={r.report.next} />
+            <List title="사람이 확인할 것" items={r.report.check} />
+            <p className="atk-sub">묶은 곳: {TALK_NAMES[r.report.by]}. AI가 쓴 글이니 중요한 일은 확인하고 쓰세요.</p>
+          </div>}
+          {r.turns.map(x => (
+            <details key={x.seq} open={!r.report}>
+              <summary><b>{STEPS[x.step].label}</b> <small>{TALK_NAMES[x.provider]}</small></summary>
+              <p>{x.step === 'wrap' && r.report ? '위 보고로 묶었습니다.' : x.text}</p>
+              <div className="atk-mark" role="group" aria-label={`${STEPS[x.step].label} 평가`}>
+                <button type="button" className={`chip${marks[x.seq] === true ? ' active' : ''}`} aria-pressed={marks[x.seq] === true} onClick={() => onMark(t, x.seq, marks[x.seq] === true ? null : true)}>도움 됨</button>
+                <button type="button" className={`chip${marks[x.seq] === false ? ' active' : ''}`} aria-pressed={marks[x.seq] === false} onClick={() => onMark(t, x.seq, marks[x.seq] === false ? null : false)}>아쉬움</button>
+              </div>
+            </details>
+          ))}
+          {r.waiting.map(w => <p className="atk-wait" key={w.step}><b>{STEPS[w.step].label}</b> <small>{TALK_NAMES[w.provider]} · 차례를 기다립니다</small></p>)}
+        </div>
+      ))}
+    </div>
+  )
+}
+const List = ({ title, items }: { title: string; items: string[] }) => items.length > 0 && <div className="atk-list"><h4>{title}</h4><ul>{items.map(x => <li key={x}>{x}</li>)}</ul></div>
