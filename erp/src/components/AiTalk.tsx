@@ -1,3 +1,4 @@
+import { FreePartners } from './FreePartners'
 // 함께 만들기 — 두 AI 가 맡은 일을 이어받아 한 결과물을 만든다 (2027-01-02 대표 '서로 검증하는 구조가 아니고 각자 잘하는 콜라보형태' · '자동으로 대화할 수 있는 구조 … 중간 검증 단계만 보고')
 // 관리자만. 한 번 시작하면 정해 둔 구간까지 스스로 이어 가고, 구간이 끝날 때마다 보고를 남긴다. 글만 주고받고 저장 · 게시 · 발송으로 잇지 않는다
 import { useEffect, useRef, useState } from 'react'
@@ -67,7 +68,7 @@ export function AiTalk() {
   const seats = who.length === 2 ? seatsFor(who, first, fit.data) : []
   const secret = text ? sealed(text) : null
   const ready = who.length === 2 && picked.length === 2 && !live && !secret && text.trim().length >= GOAL_MIN
-  const pick = (p: Talker) => setPicked(picked.includes(p) ? picked.filter(x => x !== p) : [...picked, p].slice(-2))
+  const pick = (p: Talker) => setPicked(who.includes(p) ? who.filter(x => x !== p) : [...who, p].slice(-2))
   const go = () => run(async () => {
     if (!ready) return
     const id = await api.startAiTalk({ goal: text.trim(), track, providers: who, lead: first, stages })
@@ -95,12 +96,14 @@ export function AiTalk() {
             <ul className="atk-gates">
               {gates.data.map(g => (
                 <li key={g.provider}>
-                  <label><input type="checkbox" checked={picked.includes(g.provider)} disabled={!!g.why} onChange={() => pick(g.provider)} /> <b>{TALK_NAMES[g.provider]}</b></label>
+                  <label><input type="checkbox" checked={!g.why && picked.includes(g.provider)} disabled={!!g.why} onChange={() => pick(g.provider)} /> <b>{TALK_NAMES[g.provider]}</b></label>
                   <span className="atk-route">{g.route}</span>
                   <span className={g.why ? 'atk-warn' : 'atk-ok'}>{g.why ?? '참여 가능'}</span>
                 </li>
               ))}
             </ul>
+            {gates.data.some(g => g.provider === 'claude' && g.why === '참여가 꺼져 있습니다.') &&
+              <button type="button" disabled={busy || !!live} onClick={() => void run(async () => { await api.setAiMember('claude', { use: true }); again() }, 'Claude 참여를 켰습니다. 지급 크레딧 확인이 필요합니다.')}>Claude 지급분으로 참여 켜기</button>}
             {gates.error && <p className="atk-warn">{gates.error}</p>}
 
             <div className="atk-row">
@@ -133,6 +136,7 @@ export function AiTalk() {
           <p className="atk-sub">차례마다 남긴 평가로 다음부터 그 일을 더 잘한 쪽이 맡습니다. 둘 다 세 번 넘게 평가받아야 가립니다.</p>
           <ul className="atk-fit">{fitNote(fit.data, who.length === 2 ? who : ['claude', 'openai']).map(x => <li key={x}>{x}</li>)}</ul>
         </section>
+        <FreePartners source={text} limit={GOAL_MAX} disabled={busy || !!live} onApply={setText} onRefresh={again} />
         <StudioMeter revision={ended} onSaved={again} />
 
         {talks.data.length > 1 && <section className="section" aria-label="지난 작업">

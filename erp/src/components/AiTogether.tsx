@@ -1,3 +1,4 @@
+import { FreePartners } from './FreePartners'
 // 함께 묻기 — 여러 회사 AI 가 각자 답하고 서로 검토한 뒤 한 답으로 (2027-01-01 대표 '구글, 켓지피티, 클로드,메타, 그록의 api 연결하고, 모든 ai들이 협업할 수 있는 구조를 만들어')
 // 관리자만. 사람이 누를 때만 묻고, 글만 주고받는다. 열쇠 등록은 외부 연결(/connect) 한 곳에서
 import { useEffect, useState } from 'react'
@@ -16,7 +17,7 @@ export function AiTogether() {
   const { busy, run } = useAction()
   const members = useAsync(() => api.aiMembers(), [api], [] as AiMember[])
   const asks = useAsync(() => api.listAiAsks(), [api], [] as AiAsk[])
-  const [off, setOff] = useState<Provider[]>([])
+  const [off, setOff] = useState<Provider[]>(['meta'])
   const [kind, setKind] = useState<Kind>('opinion')
   const [text, setText] = useState('')
   const [open, setOpen] = useState<string | null>(null)
@@ -69,6 +70,7 @@ export function AiTogether() {
           </form>
         </section>
 
+        <FreePartners source={text} limit={QUESTION_MAX} disabled={busy || going} onApply={setText} onRefresh={again} />
         <section className="section" aria-label="협업 참여 상태">
           <SectionHead title="협업 참여 상태" right={<Link to="/review?s=pair">콘텐츠 제작소 ›</Link>} />
           {members.data.filter(m => m.provider === 'openai' || m.provider === 'meta').map(m =>

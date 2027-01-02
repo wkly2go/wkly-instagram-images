@@ -1,3 +1,4 @@
+import { FreePartners } from './FreePartners'
 import { useRef, useState } from 'react'
 import { studioText, type Statement, type Task, type ResponseText, type Provider } from '../lib/studioEditor'
 import type { Review } from '../lib/contentReview'
@@ -59,7 +60,7 @@ export default function StudioPair({reviews}:{reviews:Review[]}) {
  </article>
  return <div className="pair-studio"><div className="pair-wrap">
    <div className="pair-row"><h2>AI 협업</h2><button type="button" disabled={busy} onClick={()=>load('')}>새 작업</button></div>
-   <p className="pair-hint">관리자 시범 운영 · 직접 입력한 초안, 공개 게시물 또는 가상 예제를 사용합니다. ChatGPT는 인트라넷과 지급 크레딧 한도를 공유합니다. 두 번째 AI는 교차 검토를 누를 때만 호출되며 유료 전환은 차단됩니다. 자동 저장·발행되지 않습니다.</p>
+   <p className="pair-hint">관리자 시범 운영 · 직접 입력한 초안, 공개 게시물 또는 가상 예제를 사용합니다. ChatGPT는 인트라넷과 지급 크레딧 한도를 공유합니다. 교차 검토를 눌러야 두 번째 AI에 전송합니다. 무료 여부를 확인할 수 없으면 중단하세요. 자동 저장·발행되지 않습니다.</p>
    <div className="pair-grid">
     <div className="pair-col">
       <div className="pair-row"><b>자료 준비</b><div className="pair-actions"><button type="button" disabled={busy||manual} onClick={()=>load('manual')}>초안 직접 입력</button><button type="button" disabled={busy} onClick={()=>load('example')}>가상 예제 불러오기</button></div></div>
@@ -84,6 +85,7 @@ export default function StudioPair({reviews}:{reviews:Review[]}) {
       <p role="status" className={note&&!note.includes('마쳤습니다')?'pair-warn':'pair-hint'}>{note}</p>
     </div>
    </div>
+   <FreePartners source={stale ? '' : choice || draft?.after || before} limit={3000} disabled={busy || stale} onApply={v=>{setItem('manual');setBefore(v);reset()}} />
    <div className="pair-grid">{output(draft,provider,true)}{output(review,other,false)}</div>
    {(draft||review)&&<div className="pair-col"><label>선택한 최종 문구<textarea value={choice} placeholder="초안 또는 수정안을 선택하고 필요하면 편집하세요." rows={4} onChange={e=>setChoice(e.target.value)}/></label>
     <div className="pair-row"><small>이 화면을 나가면 작업 내용이 사라집니다.</small>
