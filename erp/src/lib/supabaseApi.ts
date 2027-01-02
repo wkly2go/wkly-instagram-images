@@ -11,7 +11,7 @@ import { getCompany } from './company'
 import { createSupabaseSalesStrategyApi } from './salesStrategyApi'
 import type { FolderCount } from '../../supabase/functions/drive-upload/projectFolders.ts'
 import { createSupabaseDesignApi } from './designApi'
-import { ESTIMATE_SHARE_COLS, newShareToken, shareTokenHash, snapshotLeaks, type EstimateShare } from './estimateShare'
+import type { EstimateShare } from './estimateShare'
 import { createSupabaseIlwiApi } from './ilwiApi'
 import { createSupabaseGovApi } from './govApi'
 import { createSupabaseAcctApi } from './acctApi'
@@ -1922,11 +1922,13 @@ export function createSupabaseApi(url: string, key: string): Api {
     // 견적 고객 확인 링크 (lib/estimateShare.ts): 토큰은 여기서 만들어 한 번만 돌려주고 DB 에는 sha256 만 넣는다
     async listEstimateShares(estimateIds) {
       if (!estimateIds.length) return []
+      const { ESTIMATE_SHARE_COLS } = await import('./estimateShare')
       const { data, error } = await sb.from('estimate_shares').select(ESTIMATE_SHARE_COLS).in('estimate_id', estimateIds).order('created_at', { ascending: false }).limit(200)
       if (error) throw new ApiError(error.message)
       return (data ?? []) as unknown as EstimateShare[]
     },
     async createEstimateShare(estimateId, snapshot) {
+      const { ESTIMATE_SHARE_COLS, newShareToken, shareTokenHash, snapshotLeaks } = await import('./estimateShare')
       const leaks = snapshotLeaks(snapshot)
       if (leaks.length) throw new ApiError(`고객용 사본에 넣을 수 없는 칸이 있습니다: ${leaks.join(', ')}`)
       const token = newShareToken()

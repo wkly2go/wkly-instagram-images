@@ -8,7 +8,7 @@ import { menuColor } from '../lib/menuColors'
 import { FOLD_EVENT, FOLD_GROUP, readFoldedCache, splitFolded, writeFoldedCache } from '../lib/menuFold'
 import { startPcBridge } from '../lib/pcBridge'
 import { RefreshCw, Smartphone } from 'lucide-react'
-import { BadgeCheck, CalendarClock, UserCog, Camera, Images, Video, FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Plug, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
+import { BadgeCheck, CalendarClock, Camera, Images, Video, FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Plug, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
 import { accessSource, isDesktopApp } from '../lib/desktop'
 import { useAttendance } from '../lib/attendance'
 const AssignTaskModal = lazy(() => import('./AssignTask').then(m => ({ default: m.AssignTaskModal })))
@@ -120,7 +120,7 @@ const ICONS: Record<TabKey, LucideIcon> = {
   agents: Bot,
   review: BadgeCheck,
   ledger: Landmark,
-  hr: UserCog,
+  hr: Users,
   interviewQuestions: FileQuestion,
   gov: HandCoins,
   connect: Plug,
