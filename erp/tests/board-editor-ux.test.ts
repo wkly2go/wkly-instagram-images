@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { refit } from '../src/lib/boardPages.ts'
 import { previewTime, readWithFallback, stalePreviews, withCount } from '../src/lib/board.ts'
 
 const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8')
@@ -59,4 +60,23 @@ test('편집기: 단추를 누른 뒤 초점을 판으로 · 미리보기는 내
   assert.match(props, /stack\(els, s, axis, g, undefined, true\)/)
   const css = src('pages/Board.css')
   assert.match(css, /\.bpp-field input \{ min-width: 4ch; \}/)
+})
+
+test('긴 제목을 고칠 때 글 칸의 폭을 자르지 않음 (잘리면 배율만큼 왼쪽으로 밀림)', () => {
+  // 화면 전체 규칙이 textarea 를 100% 로 자르므로, 글 칸에서는 풀어 두어야 함
+  assert.match(src('pages/Board.css'), /textarea\.excalidraw-wysiwyg \{ max-width: none !important; min-width: 0 !important; \}/)
+})
+
+test('연 뒤 옆 칸이 열려 폭이 달라지면 다시 맞추고, 사람이 움직였거나 고르는 중이면 그대로 둠', () => {
+  const a = { width: 1200, height: 760, zoom: 1, scrollX: 10, scrollY: 20 }
+  assert.equal(refit(a, { ...a }), 'keep')
+  assert.equal(refit(a, { ...a, width: 860 }), 'fit')
+  assert.equal(refit(a, { ...a, height: 400 }), 'keep')   // 휴대폰 자판이 올라온 것
+  assert.equal(refit(a, { ...a, width: 860, scrollX: 90 }), 'stop')
+  assert.equal(refit(a, { ...a, width: 860, zoom: 0.5 }), 'stop')
+  assert.equal(refit(a, { ...a, width: 860, busy: true }), 'stop')
+})
+
+test('슬라이드가 없을 때 안내가 칸 맨 아래로 밀리지 않음', () => {
+  assert.match(src('pages/Board.css'), /\.slide-list:empty \{ display: none; \}/)
 })
