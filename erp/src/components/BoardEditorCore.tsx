@@ -5,7 +5,7 @@
 //  - 2026-11-27 외부 협업: 이 파일은 로그인 화면(useApp)에 기대지 않음 — 팀원은 BoardEditor.tsx 가, 외부인은 GuestBoards.tsx 가 api · 나 · 알림을 넘겨 줌
 //  - PNG 내려받기. 이 화면을 열면 채팅 칸 · 오른쪽 일정 칸을 숨겨 넓게 씀
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { CaptureUpdateAction, Excalidraw, MainMenu, exportToBlob, exportToSvg, restoreElements } from '@excalidraw/excalidraw'
+import { CaptureUpdateAction, Excalidraw, MainMenu, exportToBlob, exportToSvg, getFreeDrawSvgPath, restoreElements } from '@excalidraw/excalidraw'
 import '@excalidraw/excalidraw/index.css'
 import { convertToExcalidrawElements } from '@excalidraw/excalidraw'
 import { ArrowLeft, FilePen, Palette as PaletteIcon, LibraryBig, Frame, History, MessageCircle, LayoutPanelTop, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, FileDown, FileUp, Figma, FolderUp, Link2, Map as MapIcon, Mic, SquarePlus, Wrench, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Presentation, Upload, Users, X, NotebookPen } from 'lucide-react'
@@ -1370,6 +1370,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
       hasFile: f => !!(ex.current?.getFiles() as Record<string, unknown> | undefined)?.[f],
       addFiles: f => ex.current?.addFiles(f as never),
       convert: (sk, boxes) => placeTexts(frameEls(sk, { regenerateIds: false }) as never, boxes) as never as LEl[],
+      outline: e => { try { return getFreeDrawSvgPath(e as never) } catch { return null } },
       apply: els => ex.current?.updateScene({ elements: els as never, captureUpdate: UNDO.skip }),
       picture: e => boardPicture(e as never, (ex.current?.getFiles() as unknown as Record<string, { dataURL?: string }> | undefined)?.[e.fileId ?? '']?.dataURL),
     },

@@ -9,7 +9,7 @@ const STAMP_MS = 15_000
 /** 지금 손으로 하고 있는 일이 없음 */
 export interface BridgeApp { selectedElementIds?: Record<string, boolean>; selectedElementsAreBeingDragged?: boolean; isResizing?: boolean; isRotating?: boolean; editingTextElement?: unknown; newElement?: unknown; resizingElement?: unknown }
 const idle = (a: BridgeApp | undefined) => !a || !(a.selectedElementsAreBeingDragged || a.isResizing || a.isRotating || a.editingTextElement || a.newElement || a.resizingElement)
-export interface BridgeBoard { elements(): readonly LEl[]; app(): BridgeApp | undefined; hasFile(id: string): boolean; addFiles: BridgeHost['addFiles']; convert: BridgeHost['convert']; apply: BridgeHost['apply']; picture: NonNullable<BridgeHost['picture']> }
+export interface BridgeBoard { elements(): readonly LEl[]; app(): BridgeApp | undefined; hasFile(id: string): boolean; addFiles: BridgeHost['addFiles']; convert: BridgeHost['convert']; outline: NonNullable<BridgeHost['outline']>; apply: BridgeHost['apply']; picture: NonNullable<BridgeHost['picture']> }
 
 export function useFigmaBridge(o: {
   on: boolean; open: (() => Promise<OpenBridge>) | undefined; links: FigmaLink[]; board: BridgeBoard; ready: () => Promise<unknown>
@@ -46,7 +46,7 @@ export function useFigmaBridge(o: {
         const host: BridgeHost = {
           me, link: () => cur.current.links.find(l => l.stamp === stamp),
           elements: () => cur.current.board.elements(), hasFile: f => cur.current.board.hasFile(f), addFiles: f => cur.current.board.addFiles(f),
-          convert: (s, b) => cur.current.board.convert(s, b), apply: e => cur.current.board.apply(e), picture: e => cur.current.board.picture(e), free: () => idle(cur.current.board.app()),
+          convert: (s, b) => cur.current.board.convert(s, b), outline: e => cur.current.board.outline(e), apply: e => cur.current.board.apply(e), picture: e => cur.current.board.picture(e), free: () => idle(cur.current.board.app()),
           frames: nodes => cur.current.save(ls => ls.map(l => (l.stamp === stamp ? { ...l, nodes } : l))),
           say: t => cur.current.say(t), focus: () => document.hasFocus(),
           applied: () => applied(stamp),
