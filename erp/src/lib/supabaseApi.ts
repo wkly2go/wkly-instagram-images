@@ -19,6 +19,7 @@ import { createSupabaseContentReviewApi } from './contentReviewApi'
 import { createSupabaseContentPerfApi } from './contentPerfApi'
 import { createSupabaseAdPlanApi } from './adPlan'
 import { createSupabaseAbTestApi } from './abTestApi'
+import { createSupabaseLabApi } from './studio/labApi'
 import type { ContentPlansApi } from './contentPlansApi'
 import type { AdBatchApi } from './studio/adBatchApi'
 import type { AutoWeekApi } from './studio/autoWeekApi'
@@ -302,6 +303,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseContentPerfApi(sb),
     ...createSupabaseAdPlanApi(sb),
     ...createSupabaseAbTestApi(sb),
+    ...createSupabaseLabApi(sb),
     ...lazyApi<MailSendApi>(() => import('./mailApi').then(m => m.createSupabaseMailApi(sb)), MAIL_NAMES),
     ...lazyApi<FollowApi>(() => import('./followApi').then(m => m.createSupabaseFollowApi(sb)), FOLLOW_NAMES),
     ...lazyApi<WaitingApi>(() => import('./waitingApi').then(m => m.createSupabaseWaitingApi(sb)), WAIT_NAMES),

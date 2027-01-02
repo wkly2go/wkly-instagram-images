@@ -10,6 +10,7 @@ import { useRouter } from '../../lib/router'
 import { filmNotes } from '../../lib/studio/weekTodo'
 import type { VideoPlan } from '../../lib/videoEdits'
 import { FacesCheck } from './FacesCheck'
+import { LabNote } from './LabNote'
 import { LegalResult } from './LegalResult'
 import { filesOf, type Review } from '../../lib/contentReview'
 import { bodyFor, busyPost, lastPosts, publishProblem, publishTo, slotText, SERVICE_NAME, type Channel, type PublishLinks, type ReelPost, type Service } from '../../lib/reelPublish'
@@ -101,6 +102,7 @@ function Form({ item, left, onClose, onSent }: { item: Review; left: Service[]; 
       <label className="rp-field"><span>게시 글</span><textarea className="input" rows={9} maxLength={5000} value={caption} onChange={e => setCaption(e.target.value)} /></label>
       {use.includes('youtube') && <label className="rp-field"><span>유튜브 제목</span><input className="input" maxLength={100} value={title} onChange={e => setTitle(e.target.value)} /></label>}
       {notes.length > 0 && <ul className="rp-note" aria-label="올리기 전에 볼 것">{notes.map(n => <li key={n}>{n}</li>)}</ul>}
+      {!photos && faces.data && <LabNote plan={faces.data.plan} caption={caption} />}
       {faces.error && <p className="rp-bad" role="alert">{faces.error} <Button kind="outline" size="sm" onClick={faces.reload}>다시 확인</Button></p>}
       {faces.data?.open && <FacesCheck checked={seen} disabled={busy} onChange={setSeen} />}
       {waits && <LegalResult target={`review:${item.id}`} stamp={`${item.version}`} onReady={setLegal} />}

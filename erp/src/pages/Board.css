@@ -181,7 +181,8 @@ html[data-board-full] .app-page .topbar { display: none !important; }
 .slide-list li:hover .slide-item-acts, .slide-list li:focus-within .slide-item-acts { display: flex; }
 .slide-item-acts button { width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border: 1px solid var(--fx-stroke); border-radius: 4px; background: var(--nm-face); color: var(--tx-body); cursor: pointer; }
 .slide-item-acts button:disabled { opacity: .35; cursor: default; }
-.slide-empty { padding: 12px; }
+.slide-list:empty { display: none; }   /* 빈 목록이 자리를 차지해 안내가 칸 맨 아래로 밀리던 것 (2027-01-02) */
+.slide-empty { padding: 12px; margin: 0; }
 .board-slidesbtn.on { border-color: var(--fx-stroke-strong); background: var(--v9-accent-tint); }
 
 .slide-insert { position: absolute; z-index: 30; top: 56px; left: 50%; transform: translateX(-50%); width: min(760px, calc(100% - 24px)); max-height: calc(100% - 72px); display: flex; flex-direction: column; background: var(--nm-face); border: 1px solid var(--fx-stroke-strong); border-radius: 8px; box-shadow: var(--fx-card, 0 8px 24px rgba(0,0,0,.12)); font-size: var(--fs-body); color: var(--tx-body); }
@@ -334,6 +335,8 @@ html[data-board-full] .app-page .topbar { display: none !important; }
 .board-recbtn.on { border-color: var(--fx-stroke-strong); background: var(--v9-accent-tint); }
 
 /* ── 2026-12-21 글 고치는 칸 단순하게 (대표 '박스를 간단하게 만들어' — 공통 입력 칸 테 · 둥근 모서리 · 초점 테가 겹쳐 세 겹으로 보이던 것) ── */
+/* 글 칸은 줄이기 전 크기로 놓고 배율로 줄임 → 화면 전체 규칙(paper.css 의 textarea max-width: 100%)이 폭을 자르면 긴 제목이 왼쪽으로 밀려 잘림 (2027-01-02) */
+:is(#_, .board-page) .excalidraw textarea.excalidraw-wysiwyg { max-width: none !important; min-width: 0 !important; }
 :is(#_, .board-page) .excalidraw textarea.excalidraw-wysiwyg,
 :is(#_, .board-page) .excalidraw textarea.excalidraw-wysiwyg:focus,
 :is(#_, .board-page) .excalidraw textarea.excalidraw-wysiwyg:focus-visible { border: 0 !important; outline: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: transparent !important; }

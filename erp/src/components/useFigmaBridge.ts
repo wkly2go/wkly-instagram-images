@@ -4,6 +4,8 @@ import { BridgeSession, type BridgeHost, type BridgeStatus, type OpenBridge } fr
 import { newBridgeCode } from '../lib/figmaBridge'
 import type { FigmaLink, LEl } from '../lib/figmaLink'
 
+/** 주고받은 시각은 이 간격으로만 저장함 (고칠 때마다 저장하지 않게 · 처음 것은 바로, 잇따른 것은 모아서 마지막 시각) */
+const STAMP_MS = 15_000
 /** 지금 손으로 하고 있는 일이 없음 */
 export interface BridgeApp { selectedElementIds?: Record<string, boolean>; selectedElementsAreBeingDragged?: boolean; isResizing?: boolean; isRotating?: boolean; editingTextElement?: unknown; newElement?: unknown; resizingElement?: unknown }
 const idle = (a: BridgeApp | undefined) => !a || !(a.selectedElementsAreBeingDragged || a.isResizing || a.isRotating || a.editingTextElement || a.newElement || a.resizingElement)
@@ -17,6 +19,16 @@ export function useFigmaBridge(o: {
   const cur = useRef(o)
   cur.current = o
   const sessions = useRef(new Map<string, { code: string; s: BridgeSession }>())
+  const stamps = useRef(new Map<string, { at: string; timer: number }>())
+  /** '마지막 적용' — 여럿이 보는 연결에 함께 적음 */
+  const applied = useCallback((stamp: string) => {
+    const put = (at: string) => cur.current.save(ls => ls.map(l => (l.stamp === stamp ? { ...l, applied_at: at } : l)))
+    const at = new Date().toISOString(), was = stamps.current.get(stamp)
+    if (was) { was.at = at; return }
+    const mine = { at, timer: window.setTimeout(() => { stamps.current.delete(stamp); if (mine.at !== at) put(mine.at) }, STAMP_MS) }
+    stamps.current.set(stamp, mine)
+    put(at)
+  }, [])
   const last = useRef<{ els: unknown; free: boolean }>({ els: null, free: true })
   const pairs = o.on && o.open ? o.links.filter(l => l.bridge).map(l => `${l.stamp} ${l.bridge!.code}`).join('\n') : ''
   useEffect(() => {
@@ -35,14 +47,15 @@ export function useFigmaBridge(o: {
           convert: (s, b) => cur.current.board.convert(s, b), apply: e => cur.current.board.apply(e), free: () => idle(cur.current.board.app()),
           frames: nodes => cur.current.save(ls => ls.map(l => (l.stamp === stamp ? { ...l, nodes } : l))),
           say: t => cur.current.say(t), focus: () => document.hasFocus(),
+          applied: () => applied(stamp),
           changed: () => { const s = sessions.current.get(stamp)?.s; if (s) setStatus(p => ({ ...p, [stamp]: s.status })) },
         }
         sessions.current.set(stamp, { code, s: new BridgeSession(host, on => open(code, me, on)) })
       }
     }, () => cur.current.say('양방향 연결을 켜지 못했습니다. 화면을 새로고침해 주세요.'))
     return () => { alive = false }
-  }, [pairs])
-  useEffect(() => { const all = sessions.current; return () => { for (const v of all.values()) v.s.close(); all.clear() } }, [])
+  }, [pairs, applied])
+  useEffect(() => { const all = sessions.current, t = stamps.current; return () => { for (const v of t.values()) window.clearTimeout(v.timer); t.clear(); for (const v of all.values()) v.s.close(); all.clear() } }, [])
   /** 편집기가 바뀔 때마다 부름 (바뀐 것이 없으면 바로 지나감) */
   const notice = useCallback((els: unknown, app: BridgeApp | undefined) => {
     if (!sessions.current.size) return

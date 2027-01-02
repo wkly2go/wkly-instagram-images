@@ -38,16 +38,17 @@ const LetterFrame = lazy(() => import('../components/studio/LetterFrame').then(m
 const LetterPost = lazy(() => import('../components/studio/LetterFrame').then(m => ({ default: m.LetterPost })))
 const PopupPost = lazy(() => import('../components/studio/PopupPost').then(m => ({ default: m.PopupPost })))
 const AdsWork = lazy(() => import('../components/studio/AdsWork'))
+const LabDesk = lazy(() => import('../components/studio/LabDesk'))
 
 const TONE: Record<ReviewStatus, Tone> = { '검수 대기': 'yellow', '수정 요청': 'red', 승인: 'green', 게시함: 'gray', 내림: 'gray' }
 /** 배포 단계의 탭 이름 (DB 값은 그대로) */
 const TAB_NAME: Record<(typeof REVIEW_TABS)[number], string> = { '검수 대기': '확인할 것', '수정 요청': '수정 요청', 승인: '승인', 게시함: '배포완료' }
 const ACCEPT = 'image/jpeg,image/png,image/webp,video/mp4'
 const StudioPair = lazy(() => import('../components/StudioPair'))
-type Step = 'pair' | 'news' | 'board' | 'make' | 'post' | 'ads' | 'research'
+type Step = 'pair' | 'news' | 'board' | 'make' | 'post' | 'lab' | 'ads' | 'research'
 const STEPS: { key: Step; label: string; tabs: (typeof REVIEW_TABS)[number][] }[] = [
   { key: 'board', label: '대시보드', tabs: [] }, { key: 'pair', label: 'AI 협업', tabs: [] }, { key: 'news', label: '취재·기사', tabs: [] }, { key: 'make', label: '제작', tabs: [] },
-  { key: 'post', label: '배포', tabs: ['검수 대기', '수정 요청', '승인', '게시함'] }, { key: 'ads', label: '광고', tabs: [] }, { key: 'research', label: '리서치', tabs: [] },
+  { key: 'post', label: '배포', tabs: ['검수 대기', '수정 요청', '승인', '게시함'] }, { key: 'lab', label: '분석실', tabs: [] }, { key: 'ads', label: '광고', tabs: [] }, { key: 'research', label: '리서치', tabs: [] },
 ]
 
 export default function Review() {
@@ -114,7 +115,7 @@ export default function Review() {
         {!trash && <ViewTabs label="단계" active={step} onPick={k => { setUpload(null); setTab(null); navigate(`/review?s=${k}`) }} items={STEPS.filter(s => s.key !== 'pair' || me.role === 'admin').map(s => ({ key: s.key, label: s.label, count: s.key === 'post' ? list.filter(r => r.status === '검수 대기' || r.status === '수정 요청').length || undefined : undefined }))} />}
         </div>}
         {!trash && step === 'post' && <ViewTabs<string> label="배포 상태" active={talk ? 'comments' : tab} onPick={pickTab} items={tabItems} />}
-        {trash ? <StudioTrash /> : step === 'pair' && me.role === 'admin' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioPair reviews={list} /></Suspense> : step === 'news' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><NewsDesk reviews={list} roles={roles} /></Suspense> : talk ? <Suspense fallback={<Empty>불러오는 중</Empty>}><CommentDesk roles={roles} /></Suspense> : step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} onUpload={() => { navigate('/review?s=post'); setUpload({ files: [], of: null }) }} /></Suspense> : step === 'board' || step === 'ads' || step === 'research' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><AdsWork key={step} stage={step} boost={<ContentAds reviews={list} />} /></Suspense> : <div className="rv-cols">
+        {trash ? <StudioTrash /> : step === 'pair' && me.role === 'admin' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioPair reviews={list} /></Suspense> : step === 'news' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><NewsDesk reviews={list} roles={roles} /></Suspense> : talk ? <Suspense fallback={<Empty>불러오는 중</Empty>}><CommentDesk roles={roles} /></Suspense> : step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} onUpload={() => { navigate('/review?s=post'); setUpload({ files: [], of: null }) }} /></Suspense> : step === 'lab' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><LabDesk roles={roles} /></Suspense> : step === 'board' || step === 'ads' || step === 'research' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><AdsWork key={step} stage={step} boost={<ContentAds reviews={list} />} /></Suspense> : <div className="rv-cols">
           <section className="rv-list" aria-label="배포 목록">
             {error ? <p className="rv-sub">{error} <button type="button" className="btn btn-outline btn-sm" onClick={reload}>다시 불러오기</button></p>
               : shown.length ? (
