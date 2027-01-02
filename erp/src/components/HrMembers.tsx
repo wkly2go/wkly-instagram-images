@@ -65,233 +65,90 @@ export function HrMembers() {
           활성 {active.length} · AI 팀원 {active.filter(p => p.is_agent).length}
         </span>
       </div>
-      <div className="table-wrap">
-        <table className="table">
-          <thead>
-            <tr>
-              <th>이름</th>
-              <th>이메일</th>
-              <th>부서</th>
-              <th>직함</th>
-              <th className="adm-opt">사원번호</th>
-              <th className="adm-opt">직급</th>
-              <th>입사일</th>
-              <th className="adm-opt">연락처</th>
-              <th className="num">남은 연차</th>
-              <th>권한</th>
-              <th>구분</th>
-              <th>상태</th>
-              <th>비밀번호</th>
-              <th>삭제</th>
-            </tr>
-          </thead>
-          <tbody>
-            {/* 사람 팀원은 입사일 순 (입사일 없으면 맨 아래 · 대표 지시 2026-11-06) · 사람 팀원과 AI 팀원을 나눠서 (대표 지시 2026-11-06 "AI 팀원끼리 구분해줘") */}
-            {([['사람 팀원', profiles.filter(x => !x.is_agent).sort((a, b) => (hrOf(a.id).joined_on ?? '9999').localeCompare(hrOf(b.id).joined_on ?? '9999') || a.name.localeCompare(b.name))], ['AI 팀원', profiles.filter(x => x.is_agent)]] as const).flatMap(([label, group]) => [
-              <tr key={`grp-${label}`} className="grp-row">
-                <td colSpan={14}>
-                  {label === 'AI 팀원' ? '🤖 ' : ''}
-                  <b>{label}</b> <span className="t-cap">{group.filter(x => x.active).length}명</span>
-                </td>
-              </tr>,
-              ...group.map(p => {
-              const self = p.id === me.id
+      <div className="mem">
+        <div className="mem-row mem-head" aria-hidden="true">
+          <span>이름 · 이메일</span><span>부서</span><span>직함</span><span className="opt">사원번호</span><span>입사일</span><span className="opt">연락처</span><span className="n">남은 연차</span><span>권한</span><span>상태</span><span />
+        </div>
+        {/* 사람 팀원은 입사일 순 (입사일 없으면 맨 아래 · 대표 지시 2026-11-06) · 사람 팀원과 AI 팀원을 나눠서 (대표 지시 2026-11-06 "AI 팀원끼리 구분해줘") */}
+        {([['사람 팀원', profiles.filter(x => !x.is_agent).sort((a, b) => (hrOf(a.id).joined_on ?? '9999').localeCompare(hrOf(b.id).joined_on ?? '9999') || a.name.localeCompare(b.name))], ['AI 팀원', profiles.filter(x => x.is_agent)]] as const).map(([label, group]) => (
+          <Fragment key={label}>
+            <div className="mem-grp"><b>{label}</b> {group.filter(x => x.active).length}명</div>
+            {group.map(p => {
+              const self = p.id === me.id, h = hrOf(p.id), intern = !!p.title?.includes('인턴') && p.role !== 'admin' && !p.is_agent
+              const b = !p.is_agent && h.joined_on ? leaveBalance(h.joined_on, todayK, hrData.leaves.filter(l => l.profile_id === p.id), Number(h.leave_adjust ?? 0)) : null
+              const enter = (e: React.KeyboardEvent) => e.key === 'Enter' && !e.nativeEvent.isComposing && (e.target as HTMLInputElement).blur()
+              const cell = (k: 'employee_no' | 'phone', label: string, ph: string) => (
+                <input key={`${k}-${h[k] ?? ''}`} className="input" defaultValue={h[k] ?? ''} placeholder={ph} disabled={busy} aria-label={`${p.name} ${label}`} onKeyDown={enter}
+                  onBlur={e => { const v = e.target.value.trim() || null; if (v !== (h[k] ?? null)) void saveHr(p.id, { [k]: v }, `${p.name} 님 ${label}을(를) 저장했습니다.`) }} />
+              )
               return (
                 <Fragment key={p.id}>
-                <tr className={p.active ? '' : 'muted'}>
-                  <td className="nowrap">
-                    <span className="row" style={{ gap: 6 }}>
+                  <div className={`mem-row ${p.active || intern ? '' : 'off'}`}>
+                    <span className="who">
                       {renaming === p.id ? (
-                        <input
-                          className="input"
-                          style={{ width: 120, padding: '2px 6px' }}
-                          autoFocus
-                          defaultValue={p.name}
-                          maxLength={40}
-                          aria-label={`${p.name} 새 이름`}
-                          onKeyDown={e => {
-                            if (e.key === 'Enter' && !e.nativeEvent.isComposing) (e.target as HTMLInputElement).blur()
-                            if (e.key === 'Escape') setRenaming(null)
-                          }}
-                          onBlur={e => {
-                            const v = e.target.value.trim()
-                            setRenaming(null)
-                            if (v && v !== p.name) run(() => api.updateProfile(p.id, { name: v }), `이름을 '${v}'(으)로 바꿨습니다.`)
-                          }}
-                        />
+                        <input className="input" autoFocus defaultValue={p.name} maxLength={40} aria-label={`${p.name} 새 이름`}
+                          onKeyDown={e => { enter(e); if (e.key === 'Escape') setRenaming(null) }}
+                          onBlur={e => { const v = e.target.value.trim(); setRenaming(null); if (v && v !== p.name) void run(() => api.updateProfile(p.id, { name: v }), `이름을 '${v}'(으)로 바꿨습니다.`) }} />
                       ) : (
-                        <>
-                          <PersonName id={p.id} />
-                          <button type="button" className="icon-btn sm" onClick={() => setRenaming(p.id)} disabled={busy} aria-label={`${p.name} 이름 바꾸기`} title="이름 바꾸기">
-                            <Pencil size={12} />
-                          </button>
-                          {!p.is_agent && (
-                            <button type="button" className={`hr-toggle ${openHr === p.id ? 'on' : ''}`} onClick={() => setOpenHr(openHr === p.id ? null : p.id)} aria-expanded={openHr === p.id} title="인사 정보 전체 보기 · 고치기">
-                              인사 {openHr === p.id ? '▲' : '▼'}
-                            </button>
-                          )}
-                        </>
+                        <span className="nm"><PersonName id={p.id} /><button type="button" className="icon-btn sm" onClick={() => setRenaming(p.id)} disabled={busy} aria-label={`${p.name} 이름 바꾸기`} title="이름 바꾸기"><Pencil size={12} /></button></span>
+                      )}
+                      <span className="em" title={p.email ?? undefined}>{p.email ?? '–'}</span>
+                    </span>
+                    <label className="f"><i>부서</i>
+                      <select className="select" value={deptOf(p.id)?.id ?? ''} disabled={busy || !depts.length} aria-label={`${p.name} 부서`} title={depts.length ? '부서 선택' : '프로젝트 › 조직 현황에서 부서를 먼저 만들어 주세요'}
+                        onChange={e => run(() => moveTo(p.id, e.target.value), e.target.value ? `${p.name} 님을 ${depts.find(d => d.id === e.target.value)?.name ?? ''} 부서로 옮겼습니다.` : `${p.name} 님을 부서에서 뺐습니다.`)}>
+                        <option value="">미지정</option>
+                        {depts.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                      </select>
+                    </label>
+                    <label className={`f ${p.is_agent ? 'wide' : ''}`}><i>직함</i>
+                      <input key={`t-${p.title ?? ''}`} className="input" defaultValue={p.title ?? ''} placeholder="–" disabled={busy} aria-label={`${p.name} 직함`} onKeyDown={enter}
+                        onBlur={e => { const v = e.target.value.trim() || null; if (v !== (p.title ?? null)) void run(() => api.updateProfile(p.id, { title: v }), `${p.name} 님 직함을 저장했습니다.`) }} />
+                    </label>
+                    {p.is_agent ? <span className="ai">인사 정보 없음</span> : (
+                      <>
+                        <label className="f opt"><i>사원번호</i>{cell('employee_no', '사원번호', '–')}</label>
+                        <label className="f"><i>입사일</i>
+                          <input key={`j-${h.joined_on ?? ''}`} className="input" type="date" defaultValue={h.joined_on ?? ''} disabled={busy} aria-label={`${p.name} 입사일`}
+                            onBlur={e => { const v = e.target.value || null; if (v !== (h.joined_on ?? null)) void saveHr(p.id, { joined_on: v }, `${p.name} 님 입사일을 저장했습니다.`) }} />
+                        </label>
+                        <label className="f opt"><i>연락처</i>{cell('phone', '연락처', '010-')}</label>
+                        <span className={`f n ${b && b.remaining < 0 ? 'red' : ''}`} title={b ? `${b.rule} · 사용 ${b.used}일 · 대기 ${b.pending}일` : '입사일을 넣으면 계산'}><i>남은 연차</i>{b ? `${b.remaining}일` : '–'}</span>
+                      </>
+                    )}
+                    <label className="f"><i>권한</i>
+                      <select className="select" value={p.role} disabled={busy || self} onChange={e => update(p, { role: e.target.value as Profile['role'] }, '권한을 바꿨습니다.')} aria-label={`${p.name} 권한`}><option value="member">멤버</option><option value="admin">관리자</option></select>
+                    </label>
+                    <span className="f"><i>상태</i>
+                      {/* 인턴 계정은 늘 비활성 — 승인 · 멈추기는 인턴 탭에서 (2027-01-02) */}
+                      {intern ? <a className="badge paper" href="/hr?tab=intern" title="승인한 프로젝트만 봅니다. 프로젝트 승인과 이용 멈추기는 인턴 탭에서">인턴</a> : (
+                        <button type="button" className={`badge ${p.active ? 'acid' : 'paper'}`} disabled={busy || self} title={self ? '본인은 바꿀 수 없어요' : '눌러서 활성/비활성'}
+                          onClick={async () => (await ask(p.active ? `${p.name} 님을 비활성화할까요? 로그인해도 데이터를 볼 수 없게 됩니다.` : `${p.name} 님을 다시 활성화할까요?`)) && update(p, { active: !p.active }, p.active ? '비활성화했습니다.' : '활성화했습니다.')}>{p.active ? '활성' : '비활성'}</button>
                       )}
                     </span>
-                  </td>
-                  <td className="nowrap">{p.email ?? '–'}</td>
-                  <td>
-                    <select
-                      className="select"
-                      style={{ padding: '2px 6px', fontSize: 'var(--fs-cap)', width: 110 }}
-                      value={deptOf(p.id)?.id ?? ''}
-                      disabled={busy || !depts.length}
-                      onChange={e => run(() => moveTo(p.id, e.target.value), e.target.value ? `${p.name} 님을 ${depts.find(d => d.id === e.target.value)?.name ?? ''} 부서로 옮겼습니다.` : `${p.name} 님을 부서에서 뺐습니다.`)}
-                      aria-label={`${p.name} 부서`}
-                      title={depts.length ? '부서 선택' : '프로젝트 › 조직 현황에서 부서를 먼저 만들어 주세요'}
-                    >
-                      <option value="">미지정</option>
-                      {depts.map(d => (
-                        <option key={d.id} value={d.id}>
-                          {d.name}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    <input
-                      key={`t-${p.title ?? ''}`}
-                      className="input mem-in"
-                      style={{ width: 96 }}
-                      defaultValue={p.title ?? ''}
-                      placeholder="–"
-                      disabled={busy}
-                      aria-label={`${p.name} 직함`}
-                      onKeyDown={e => e.key === 'Enter' && !e.nativeEvent.isComposing && (e.target as HTMLInputElement).blur()}
-                      onBlur={e => {
-                        const v = e.target.value.trim() || null
-                        if (v !== (p.title ?? null)) void run(() => api.updateProfile(p.id, { title: v }), `${p.name} 님 직함을 저장했습니다.`)
-                      }}
-                    />
-                  </td>
-                  {p.is_agent ? (
-                    <>
-                      <td colSpan={2} className="t-cap adm-opt">AI 팀원 · 인사 정보 없음</td>
-                      <td className="t-cap">–</td>
-                      <td className="t-cap adm-opt">–</td>
-                      <td className="num t-cap">–</td>
-                    </>
-                  ) : (
-                    (() => {
-                      const h = hrOf(p.id)
-                      const b = h.joined_on ? leaveBalance(h.joined_on, todayK, hrData.leaves.filter(l => l.profile_id === p.id), Number(h.leave_adjust ?? 0)) : null
-                      const cell = (k: 'employee_no' | 'rank' | 'phone', w: number, ph: string, label: string, list?: string) => (
-                        <input
-                          key={`${k}-${h[k] ?? ''}`}
-                          className="input mem-in"
-                          style={{ width: w }}
-                          defaultValue={h[k] ?? ''}
-                          placeholder={ph}
-                          list={list}
-                          disabled={busy}
-                          aria-label={`${p.name} ${label}`}
-                          onKeyDown={e => e.key === 'Enter' && !e.nativeEvent.isComposing && (e.target as HTMLInputElement).blur()}
-                          onBlur={e => {
-                            const v = e.target.value.trim() || null
-                            if (v !== (h[k] ?? null)) void saveHr(p.id, { [k]: v }, `${p.name} 님 ${label}을(를) 저장했습니다.`)
-                          }}
-                        />
-                      )
-                      return (
-                        <>
-                          <td className="adm-opt">{cell('employee_no', 96, '–', '사원번호')}</td>
-                          <td className="adm-opt">{cell('rank', 70, '–', '직급', 'mem-ranks')}</td>
-                          <td>
-                            <input
-                              key={`j-${h.joined_on ?? ''}`}
-                              className="input mem-in"
-                              type="date"
-                              style={{ width: 128 }}
-                              defaultValue={h.joined_on ?? ''}
-                              disabled={busy}
-                              aria-label={`${p.name} 입사일`}
-                              onBlur={e => {
-                                const v = e.target.value || null
-                                if (v !== (h.joined_on ?? null)) void saveHr(p.id, { joined_on: v }, `${p.name} 님 입사일을 저장했습니다.`)
-                              }}
-                            />
-                          </td>
-                          <td className="adm-opt">{cell('phone', 116, '010-', '연락처')}</td>
-                          <td className={`num ${b && b.remaining < 0 ? 'red' : ''}`} title={b ? `${b.rule} · 사용 ${b.used}일 · 대기 ${b.pending}일` : '입사일을 넣으면 계산'}>
-                            {b ? `${b.remaining}일` : '–'}
-                          </td>
-                        </>
-                      )
-                    })()
+                    <span className="act"><Button kind="outline" size="sm" aria-expanded={openHr === p.id} onClick={() => setOpenHr(openHr === p.id ? null : p.id)}>{openHr === p.id ? '닫기' : '더 보기'}</Button></span>
+                  </div>
+                  {openHr === p.id && (
+                    <div className="mem-more">
+                      {!p.is_agent && <HrForm initial={h} onDone={() => { setOpenHr(null); reloadHr() }} />}
+                      <div className="row wrap mem-acct">
+                        <b>계정</b>
+                        {!p.is_agent && <Button kind="outline" size="sm" disabled={busy} onClick={() => setResetFor(p)}>비밀번호 재설정</Button>}
+                        {!self && <Button kind="outline" size="sm" disabled={busy} onClick={() => update(p, { is_agent: !p.is_agent }, p.is_agent ? '사람 팀원으로 바꿨습니다.' : 'AI 팀원으로 표시했습니다.')}>{p.is_agent ? '사람 팀원으로 바꾸기' : 'AI 팀원으로 바꾸기'}</Button>}
+                        {!self && (
+                          <button type="button" className="btn btn-ghost btn-sm del-btn" disabled={busy || p.role === 'admin'} title={p.role === 'admin' ? '관리자는 먼저 멤버로 바꾼 뒤 삭제할 수 있습니다' : '계정 삭제'}
+                            onClick={async () =>
+                              (await ask(`${p.name} 님 계정을 삭제할까요?\n\n로그인할 수 없게 되고 되돌릴 수 없습니다. 업무 기록·결제 등은 남고 작성자는 '알 수 없음'으로 표시됩니다.\n잠시 쉬는 경우에는 '활성'을 눌러 비활성화하세요.`)) &&
+                              run(() => api.deleteMember(p.id), `${p.name} 님 계정을 삭제했습니다.`)}>계정 삭제</button>
+                        )}
+                      </div>
+                    </div>
                   )}
-                  <td>
-                    <select className="select" style={{ padding: '2px 6px', fontSize: 'var(--fs-cap)', width: 84 }} value={p.role} disabled={busy || self} onChange={e => update(p, { role: e.target.value as Profile['role'] }, '권한을 바꿨습니다.')} aria-label={`${p.name} 권한`}>
-                      <option value="member">멤버</option>
-                      <option value="admin">관리자</option>
-                    </select>
-                  </td>
-                  <td>
-                    <button type="button" className={`badge ${p.is_agent ? 'blue' : 'outline'}`} style={{ cursor: 'pointer' }} disabled={busy || self} onClick={() => update(p, { is_agent: !p.is_agent }, p.is_agent ? '사람 팀원으로 바꿨습니다.' : 'AI 팀원으로 표시했습니다.')} title="눌러서 사람/AI 바꾸기">
-                      {p.is_agent ? 'AI' : '사람'}
-                    </button>
-                  </td>
-                  <td>
-                    {/* 인턴 계정은 늘 비활성 — 승인 · 멈추기는 인턴 탭에서 (2027-01-02) */}
-                    {p.title?.includes('인턴') && p.role !== 'admin' && !p.is_agent ? <a className="badge paper" href="/hr?tab=intern" title="승인한 프로젝트만 봅니다. 프로젝트 승인과 이용 멈추기는 인턴 탭에서">인턴 · 승인 보기</a> : (
-                    <button
-                      type="button"
-                      className={`badge ${p.active ? 'acid' : 'paper'}`}
-                      style={{ cursor: self ? 'default' : 'pointer' }}
-                      disabled={busy || self}
-                      onClick={async () => (await ask(p.active ? `${p.name} 님을 비활성화할까요? 로그인해도 데이터를 볼 수 없게 됩니다.` : `${p.name} 님을 다시 활성화할까요?`)) && update(p, { active: !p.active }, p.active ? '비활성화했습니다.' : '활성화했습니다.')}
-                      title={self ? '본인은 바꿀 수 없어요' : '눌러서 활성/비활성'}
-                    >
-                      {p.active ? '활성' : '비활성'}
-                    </button>
-                    )}
-                  </td>
-                  <td>
-                    {!p.is_agent && (
-                      <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => setResetFor(p)}>
-                        재설정
-                      </button>
-                    )}
-                  </td>
-                  <td>
-                    {!self && (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm del-btn"
-                        disabled={busy || p.role === 'admin'}
-                        title={p.role === 'admin' ? '관리자는 먼저 멤버로 바꾼 뒤 삭제할 수 있습니다' : '계정 삭제'}
-                        onClick={async () =>
-                          (await ask(`${p.name} 님 계정을 삭제할까요?\n\n로그인할 수 없게 되고 되돌릴 수 없습니다. 업무 기록·결제 등은 남고 작성자는 '알 수 없음'으로 표시됩니다.\n잠시 쉬는 경우에는 '활성'을 눌러 비활성화하세요.`)) &&
-                          run(() => api.deleteMember(p.id), `${p.name} 님 계정을 삭제했습니다.`)
-                        }
-                      >
-                        삭제
-                      </button>
-                    )}
-                  </td>
-                </tr>
-                {openHr === p.id && (
-                  <tr className="mem-detail">
-                    <td colSpan={14}>
-                      <HrForm initial={hrOf(p.id)} onDone={() => { setOpenHr(null); reloadHr() }} />
-                    </td>
-                  </tr>
-                )}
                 </Fragment>
               )
-            }),
-            ])}
-          </tbody>
-        </table>
-        <datalist id="mem-ranks">
-          {['인턴', '사원', '주임', '선임', '대리', '과장', '차장', '부장', '실장', '이사', '대표'].map(r => (
-            <option key={r} value={r} />
-          ))}
-        </datalist>
+            })}
+          </Fragment>
+        ))}
       </div>
       <div className="row wrap">
         <input className="input" style={{ flex: '1 1 90px' }} placeholder="이름" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} aria-label="새 팀원 이름" />
