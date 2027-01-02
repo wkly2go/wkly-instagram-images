@@ -204,7 +204,7 @@ export function readLinks(v: unknown): FigmaLink[] {
       claim: r.claim && typeof r.claim === 'object' && typeof (r.claim as Record<string, unknown>).by === 'string' && typeof (r.claim as Record<string, unknown>).at === 'string'
         ? { by: String((r.claim as Record<string, unknown>).by).slice(0, 60), at: String((r.claim as Record<string, unknown>).at).slice(0, 40) } : null,
       ...(/^[0-9a-f]{64}$/.test(String((r.bridge as Record<string, unknown> | null)?.code ?? ''))
-        ? { bridge: { code: String((r.bridge as Record<string, unknown>).code), at: String((r.bridge as Record<string, unknown>).at ?? '').slice(0, 40) } } : {}),
+        ? { bridge: { code: String((r.bridge as Record<string, unknown>).code), at: String((r.bridge as Record<string, unknown>).at ?? '').slice(0, 40), ...((r.bridge as Record<string, unknown>).off === true ? { off: true } : {}) } } : {}),
     })
     if (out.length >= LINK_MAX) break
   }
@@ -218,6 +218,7 @@ export interface LEl {
   version: number; versionNonce?: number; isDeleted?: boolean; frameId?: string | null
   text?: string; fontSize?: number; strokeColor?: string; backgroundColor?: string; fileId?: string | null; name?: string | null
   points?: readonly (readonly [number, number])[]; customData?: Record<string, unknown> | null; updated?: number; textAlign?: string
+  roundness?: unknown
 }
 const r0 = (n: number | undefined) => Math.round(Number(n) || 0)
 
@@ -247,15 +248,25 @@ const ANCHOR_GAP = 1.5
 export function anchorMoved(e: LEl, frame?: { x: number } | null): boolean {
   return e.type === 'text' && typeof e.customData?.fga === 'number' && Math.abs(textAnchor(e, frame) - e.customData.fga) > ANCHOR_GAP
 }
+/** 사각형의 모서리 반경 (값이 없는 둥근 모서리는 편집기의 기본: 짧은 변의 1/4, 32까지) · 사각형이 아니면 null */
+export function radiusOf(e: LEl): number | null {
+  if (e.type !== 'rectangle') return null
+  const r = e.roundness as { value?: number } | null | undefined
+  return !r ? 0 : Math.round(r.value ?? Math.min(32, Math.min(Number(e.width) || 0, Number(e.height) || 0) * 0.25))
+}
+/** 사람이 모서리를 바꾼 사각형인가 — 지문에 넣으면 이미 놓인 것이 모두 '고친 것'이 되므로 글의 자리(fga)처럼 따로 적음 (표시가 없는 예전 요소는 모름 → 아니오 · 2027-01-02) */
+export function roundMoved(e: LEl): boolean { return typeof e.customData?.fgr === 'number' && radiusOf(e) !== null && radiusOf(e) !== e.customData.fgr }
+/** 지문 말고 따로 보는 것이 달라졌나: 글의 가로 자리 · 사각형의 모서리 */
+export const besideMoved = (e: LEl, frame?: { x: number } | null) => anchorMoved(e, frame) || roundMoved(e)
 /** 사람이 보드에서 고쳤거나 지운 것인가 — 맞추기가 건드리지 않는 것 (프레임은 지운 것만 · planSync 와 figmaDiff 가 같이 씀) */
 export function handled(e: LEl, home: { x: number; y: number } | null | undefined, fresh: boolean): boolean {
   if (e.isDeleted) return fresh && !e.customData?.fgGone
-  return e.type !== 'frame' && typeof e.customData?.fg === 'string' && (fingerprint(e, home) !== e.customData.fg || anchorMoved(e, home))
+  return e.type !== 'frame' && typeof e.customData?.fg === 'string' && (fingerprint(e, home) !== e.customData.fg || besideMoved(e, home))
 }
 /** 받아 온 요소에 지문을 붙임 (맞춘 뒤 사람이 고쳤는지 알아보려고) */
 export function stampIncoming<T extends LEl>(incoming: readonly T[]): T[] {
   const frames = new Map(incoming.filter(e => e.type === 'frame').map(e => [e.id, e]))
-  return incoming.map(e => ({ ...e, customData: { ...(e.customData ?? {}), fg: fingerprint(e, e.frameId ? frames.get(e.frameId) : null), ...(e.type === 'text' ? { fga: textAnchor(e, e.frameId ? frames.get(e.frameId) : null) } : {}) } }))
+  return incoming.map(e => ({ ...e, customData: { ...(e.customData ?? {}), fg: fingerprint(e, e.frameId ? frames.get(e.frameId) : null), ...(e.type === 'text' ? { fga: textAnchor(e, e.frameId ? frames.get(e.frameId) : null) } : {}), ...(radiusOf(e) === null ? {} : { fgr: radiusOf(e) }) } }))
 }
 /** 보드에서 프레임을 옮겨 두었으면 새로 받은 그 프레임과 안의 것도 같은 자리로 */
 export function followMovedFrames<T extends LEl>(current: readonly LEl[], incoming: readonly T[]): T[] {
@@ -294,9 +305,14 @@ export function planSync<T extends LEl>(current: readonly T[], incoming: readonl
     // 보드에서 그린 것은 요소 id 와 표시를 이어 감 · 양방향에서는 보드의 묶음(그룹)도
     const held = e as unknown as { groupIds?: readonly string[] }
     const fresh = got && { ...got, ...(lid === e.id ? {} : { id: e.id, customData: { ...(got.customData ?? {}), fgAs: e.customData?.fgAs } }), ...(o.keepDead && held.groupIds?.length ? { groupIds: held.groupIds } : {}) }
+    // 같은 그림이면 보드에서 자른 자리 · 꾸민 모양은 그대로
+    if (fresh && got?.type === 'image' && e.type === 'image' && got.fileId === e.fileId) {
+      for (const k of ['crop', 'scale', 'roundness'] as const) if (k in e) (fresh as Record<string, unknown>)[k] = (e as Record<string, unknown>)[k]
+      if (e.customData?.photo) (fresh as LEl).customData = { ...(fresh.customData ?? {}), photo: e.customData.photo }
+    }
     const was = typeof e.customData?.fg === 'string' ? (e.customData.fg as string) : null
     const home = e.frameId ? curFrames.get(e.frameId) : null
-    const mine = !e.isDeleted && was !== null && (fingerprint(e, home) !== was || anchorMoved(e, home))
+    const mine = !e.isDeleted && was !== null && (fingerprint(e, home) !== was || besideMoved(e, home))
     // 보드에서 지운 것(지움 표시가 남아 있는 동안 · 프레임도)은 사람이 고친 것으로 봄
     const edited = handled(e, home, !!fresh)
     if (edited && !o.overwrite && !o.accept?.has(e.id)) { stats.kept++; out.push(e); continue }
@@ -309,9 +325,15 @@ export function planSync<T extends LEl>(current: readonly T[], incoming: readonl
     const next = fresh.customData?.fg as string | undefined
     const moved = e.type === 'frame' && (r0(e.x) !== r0(fresh.x) || r0(e.y) !== r0(fresh.y))
     const slid = typeof e.customData?.fga === 'number' && typeof fresh.customData?.fga === 'number' && Math.abs(e.customData.fga - fresh.customData.fga) > ANCHOR_GAP
+      || typeof e.customData?.fgr === 'number' && typeof fresh.customData?.fgr === 'number' && e.customData.fgr !== fresh.customData.fgr
     if (!e.isDeleted && !mine && was !== null && was === next && !moved && !slid) {
       // 가로 기준 자리 표시가 없는 예전 글: 내용은 그대로 두고 표시만 붙임
       if (e.type === 'text' && typeof e.customData?.fga !== 'number' && typeof fresh.customData?.fga === 'number') out.push({ ...fresh, version: e.version + 1, versionNonce: nonce(), updated: now })
+      // 모서리 표시가 없는 예전 사각형: 보드에서 값을 정한 적이 있으면 그것을 두고(고친 것으로 봄), 아니면 피그마의 모서리로
+      else if (typeof fresh.customData?.fgr === 'number' && typeof e.customData?.fgr !== 'number') {
+        const own = typeof (e.roundness as { value?: number } | null | undefined)?.value === 'number' && radiusOf(e) !== fresh.customData.fgr
+        out.push({ ...e, ...(own ? {} : { roundness: fresh.roundness }), customData: { ...(e.customData ?? {}), fgr: fresh.customData.fgr }, version: e.version + 1, versionNonce: nonce(), updated: now })
+      }
       // 그림의 내용 표(fgs)만 달라짐: 모양은 그대로 두고 표만 새로
       else if (typeof fresh.customData?.fgs === 'string' && fresh.customData.fgs !== e.customData?.fgs) out.push({ ...e, customData: { ...(e.customData ?? {}), fgs: fresh.customData.fgs }, version: e.version + 1, versionNonce: nonce(), updated: now })
       else out.push(e)
@@ -355,15 +377,16 @@ export function keptImages(all: readonly LEl[], stamp: string, has: (fileId: str
   const out = new Map<string, string>()
   for (const e of all) {
     if (out.size >= 400) break
-    if (e.type !== 'image' || !e.fileId || !e.id.startsWith(prefix) || !has(e.fileId)) continue
-    out.set(e.id.slice(prefix.length), e.fileId)
+    const lid = linkId(e)
+    if (e.type !== 'image' || !e.fileId || !lid.startsWith(prefix) || !has(e.fileId)) continue
+    out.set(lid.slice(prefix.length), e.fileId)
   }
   return out
 }
 /** 보드에 있는 그림마다 받을 때의 내용 표 — 서버가 지금 피그마의 표와 견줘, 달라진 그림만 다시 보냄 (표가 없는 예전 그림은 한 번 다시 받음) */
 export function keptSigs(all: readonly LEl[], stamp: string): Record<string, string> {
   const prefix = linkPrefix(stamp), out: Record<string, string> = {}
-  for (const e of all) if (e.type === 'image' && e.id.startsWith(prefix) && typeof e.customData?.fgs === 'string') out[e.id.slice(prefix.length)] = e.customData.fgs
+  for (const e of all) if (e.type === 'image' && linkId(e).startsWith(prefix) && typeof e.customData?.fgs === 'string') out[linkId(e).slice(prefix.length)] = e.customData.fgs
   return out
 }
 /** 지금 실시간으로 살피는 연결이 있나 (단추의 '실시간' 표시) */

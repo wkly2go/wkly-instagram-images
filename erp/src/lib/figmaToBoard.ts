@@ -55,7 +55,7 @@ export function figmaToSkeleton(c: FigmaContent, at: { x: number; y: number }, s
         ...base, type: e.kind === 'rect' ? 'rectangle' : 'ellipse', width: e.w, height: e.h,
         backgroundColor: e.fill ?? 'transparent', fillStyle: 'solid',
         strokeColor: e.stroke ?? 'transparent', strokeWidth: e.strokeWidth ?? 1, roughness: 0,
-        roundness: e.kind === 'rect' && (e.radius ?? 0) > 0 ? { type: 3 } : null,
+        roundness: e.kind === 'rect' && (e.radius ?? 0) > 0 ? { type: 3, value: e.radius } : null,
       }
     } else if (e.kind === 'text') {
       el = { ...base, type: 'text', text: e.text ?? '', fontSize: e.fontSize ?? 16, fontFamily: figmaFontId(e.font, e.weight), textAlign: e.align ?? 'left', strokeColor: e.color ?? '#141414', ...(e.lineHeight ? { lineHeight: e.lineHeight } : {}) }

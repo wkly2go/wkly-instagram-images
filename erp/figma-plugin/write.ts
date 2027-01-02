@@ -89,7 +89,16 @@ function write(n: N, text: string) {
   if (end > a + one) n.deleteCharacters(a + one + mid.length, end + mid.length)
   n.deleteCharacters(a, a + one)
 }
-async function change(figma: N, n: N, frame: N, op: OpFields) {
+/** 보드에서 온 사진: 표 → 피그마 그림 번호 */
+export type Pics = ReadonlyMap<string, string>
+function photo(n: N, hash: string) {
+  const ps: any[] = Array.isArray(n.fills) ? n.fills : []
+  const i = ps.findIndex(p => p.type === 'IMAGE' && p.visible !== false)
+  // 사진이 든 칸만 바꿈 (아이콘 · 로고 묶음을 사진으로 덮지 않게)
+  if (i < 0) throw new No('kind')
+  n.fills = ps.map((p, k) => (k === i ? { type: 'IMAGE', scaleMode: 'FILL', imageHash: hash, opacity: p.opacity ?? 1 } : p))
+}
+async function change(figma: N, n: N, frame: N, op: OpFields, pics: Pics) {
   if (n.type === 'TEXT') {
     if (op.text !== undefined || op.size !== undefined) await fonts(figma, n)
     if (op.text !== undefined) { if (!op.text.trim()) throw new No('kind'); write(n, op.text) }
@@ -99,6 +108,8 @@ async function change(figma: N, n: N, frame: N, op: OpFields) {
   } else {
     if (op.fill !== undefined) { if (!('fills' in n)) throw new No('kind'); n.fills = paint(n.fills, op.fill) }
     if (op.stroke !== undefined) { if (!('strokes' in n)) throw new No('kind'); n.strokes = paint(n.strokes, op.stroke); if (op.stroke && !n.strokeWeight) n.strokeWeight = 1 }
+    if (op.rad !== undefined) { if (!('cornerRadius' in n)) throw new No('kind'); n.cornerRadius = Math.max(0, op.rad) }
+    if (op.pic !== undefined) { const h = pics.get(op.pic); if (!h) throw new No('pic'); photo(n, h) }
     size(n, frame, op)
   }
   place(n, frame, op)
@@ -110,24 +121,30 @@ async function fontFor(figma: N, frame: N) {
   for (const f of tries) if (f) { try { await figma.loadFontAsync(f); return f } catch { /* 다음 글꼴 */ } }
   throw new No('font')
 }
-async function create(figma: N, frame: N, m: NewNode, el: string): Promise<N> {
+async function create(figma: N, frame: N, m: NewNode, el: string, pics: Pics): Promise<N> {
   // 답이 늦어 같은 일을 다시 받았으면 앞서 만든 것을 씀 (두 번 만들지 않게)
   const was = frame.findOne((c: N) => marked(c, 'el') === el && c.visible !== false)
   if (was) return was
   if (chain(frame, frame).some(turned)) throw new No('turn')
+  const hash = m.kind === 'image' ? pics.get(m.pic || '') : null
+  if (m.kind === 'image' && !hash) throw new No('pic')
   const font = m.kind === 'text' ? await fontFor(figma, frame) : null
-  const n: N = m.kind === 'text' ? figma.createText() : m.kind === 'ellipse' ? figma.createEllipse() : m.kind === 'rect' ? figma.createRectangle() : m.kind === 'arrow' ? figma.createVector() : figma.createLine()
+  const n: N = m.kind === 'text' ? figma.createText() : m.kind === 'ellipse' ? figma.createEllipse() : m.kind === 'rect' || m.kind === 'image' ? figma.createRectangle() : m.kind === 'arrow' ? figma.createVector() : figma.createLine()
   try {
     if (font) { n.fontName = font; n.characters = m.text || ' '; n.fontSize = Math.max(1, m.size || 20); n.fills = [solid(m.fill || '#141414')]; n.textAlignHorizontal = m.align === 'center' ? 'CENTER' : m.align === 'right' ? 'RIGHT' : 'LEFT' }
     frame.appendChild(n)
     if (frame.layoutMode && frame.layoutMode !== 'NONE') n.layoutPositioning = 'ABSOLUTE'
-    if (m.kind === 'rect' || m.kind === 'ellipse') {
+    if (m.kind === 'image') {
+      n.resize(Math.max(1, m.w || 1), Math.max(1, m.h || 1))
+      n.fills = [{ type: 'IMAGE', scaleMode: 'FILL', imageHash: hash }]
+      n.name = '보드 사진'
+    } else if (m.kind === 'rect' || m.kind === 'ellipse') {
       n.resize(Math.max(1, m.w || 1), Math.max(1, m.h || 1))
       n.fills = m.fill ? [solid(m.fill)] : []
       n.strokes = m.stroke ? [solid(m.stroke)] : []
       n.strokeWeight = m.sw || 1
       if (m.dashed) n.dashPattern = [8, 6]
-      if (m.round && m.kind === 'rect') n.cornerRadius = Math.round(Math.min(16, Math.min(m.w || 1, m.h || 1) / 4))
+      if (m.round && m.kind === 'rect') n.cornerRadius = m.rad ?? Math.round(Math.min(16, Math.min(m.w || 1, m.h || 1) / 4))
     } else if (m.kind !== 'text') {
       const w = m.w || 0, h = m.h || 0
       // 화살표: 선(LINE)에 화살촉을 달면 양쪽 끝에 붙어서, 끝점 하나에만 단 벡터로. 다시 읽을 때는 이름으로 알아봄 (parse.ts)
@@ -164,7 +181,7 @@ function show(n: N): void {
 }
 
 /** 한 묶음을 넣음 → 무엇이 무엇이 됐는지와 못 한 것 · 손댄 프레임 */
-export async function applyOps(figma: N, ops: BridgeOp[], frames: ReadonlySet<string>): Promise<{ ack: Omit<BridgeAck, 'b'>; touched: Set<string> }> {
+export async function applyOps(figma: N, ops: BridgeOp[], frames: ReadonlySet<string>, pics: Pics = new Map()): Promise<{ ack: Omit<BridgeAck, 'b'>; touched: Set<string> }> {
   const ack: Omit<BridgeAck, 'b'> = { map: {}, no: [] }, touched = new Set<string>()
   const jobs: { op: BridgeOp; n: N; frame: N; deep: number }[] = []
   for (const op of ops) {
@@ -180,11 +197,11 @@ export async function applyOps(figma: N, ops: BridgeOp[], frames: ReadonlySet<st
   jobs.sort((a, b) => (a.op.t === 'hide' && b.op.t === 'hide' ? b.deep - a.deep : a.deep - b.deep))
   for (const { op, n, frame } of jobs) {
     try {
-      if (op.t === 'new') { ack.map[op.el] = (await create(figma, frame, op.make, op.el)).id; continue }
+      if (op.t === 'new') { ack.map[op.el] = (await create(figma, frame, op.make, op.el, pics)).id; continue }
       const bg = op.id.endsWith(':bg')
       if (!n || n.removed) {
         if (op.t !== 'show' || !op.make) throw new No('gone')
-        ack.map[op.el] = (await create(figma, frame, op.make, op.el)).id; continue
+        ack.map[op.el] = (await create(figma, frame, op.make, op.el, pics)).id; continue
       }
       if (bg) {
         // 프레임 바탕: 색만 (지우면 흰색)
@@ -197,8 +214,8 @@ export async function applyOps(figma: N, ops: BridgeOp[], frames: ReadonlySet<st
       if (n.id === frame.id) throw new No('kind')
       if (chain(n, frame).some(p => p.locked)) throw new No('lock')
       if (op.t === 'hide') hide(n)
-      else if (op.t === 'show') { show(n); await change(figma, n, frame, op.set) }
-      else await change(figma, n, frame, op)
+      else if (op.t === 'show') { show(n); await change(figma, n, frame, op.set, pics) }
+      else await change(figma, n, frame, op, pics)
     } catch (e) {
       const m = String((e as Error)?.message ?? e)
       ack.no.push({ el: op.el, why: e instanceof No ? e.why : /font/i.test(m) ? 'font' : /permission|read-?only|edit access/i.test(m) ? 'perm' : 'kind' })
