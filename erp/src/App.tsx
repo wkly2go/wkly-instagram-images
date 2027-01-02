@@ -268,6 +268,12 @@ export default function App() {
     }
   }, [userId])
 
+  // 어느 PC 에서나 같은 화면: 계정의 화면 설정을 받아 맞춤 · 달라진 것이 있으면 한 번 다시 그림 (lib/sameEnv.ts)
+  const [env, setEnv] = useState(0)
+  useEffect(() => {
+    if (userId) import('./lib/sameEnv').then(m => m.startSameEnv(userId, api.prefs)).then(n => { if (n) setEnv(1) }, () => undefined)
+  }, [userId])
+
   const openQuick = useCallback(async (kind: 'window' | 'pin' = 'window') => {
     // 빠른 창은 항상 맨 위 (대표 지시 2026-10-23): PC 프로그램은 프로그램이 맨 위로 고정,
     // 웹 브라우저는 맨 위에 떠 있는 작은 창(크롬 · 엣지 '항상 위' 창)으로
@@ -306,7 +312,7 @@ export default function App() {
           </Suspense>
         </ErrorBoundary>
       ) : (
-        <ShellFrame>
+        <ShellFrame key={env}>
           <ErrorBoundary key={path} area={TABS.find(t => t.path === path)?.label}>
             <Suspense fallback={<div className="t-cap" style={{ padding: 24 }}>불러오는 중…</div>}>
               <Page />

@@ -985,6 +985,11 @@ export function createDemoApi(): Api {
       if (fn !== 'desk' && fn !== 'list') persist()
       return clone(r ?? null) as T
     },
+    async prefs(put) {
+      const k = `wkly-demo-prefs:${requireMe()}`, all = { ...JSON.parse(localStorage.getItem(k) ?? '{}'), ...put } as Record<string, string>
+      if (put) localStorage.setItem(k, JSON.stringify(all))
+      return all
+    },
     async signOut() {
       me = null
       try {
