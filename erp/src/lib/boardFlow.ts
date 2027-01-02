@@ -152,7 +152,7 @@ export function reflow<T extends PEl>(els: readonly T[], moved: ReadonlySet<stri
 }
 
 /** 잇는 화살표가 옮긴 도형을 따라가게 (편집기는 손으로 끌 때만 따라 옮겨 줌) */
-function wires<T extends PEl>(was: readonly T[], next: readonly T[], now: number): readonly T[] {
+export function wires<T extends PEl>(was: readonly T[], next: readonly T[], now: number): readonly T[] {
   if (next === was) return next
   const old = new Map(was.map(e => [e.id, e])), d = new Map<string, { x: number; y: number }>()
   for (const e of next) { const o = old.get(e.id); if (o && !isWire(e) && !e.containerId && (o.x !== e.x || o.y !== e.y)) d.set(e.id, { x: e.x - o.x, y: e.y - o.y }) }

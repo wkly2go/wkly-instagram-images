@@ -8,6 +8,7 @@
 //  blocks[].top: 그 장면의 위쪽 제목 두 줄 (2026-12-25 대표 '고정하지말고 카피문구를 다양하게'). 없으면 첫 제목(title · place)이 이어진다
 //  bar: 위쪽 제목의 바탕 'light'(흰 · 노란 바탕에 검은 글씨 · 색은 two.py BARS 와 reelTwo.ts LIGHT). 없는 예전 지시서는 검정 바탕 그대로 (2026-12-25 대표 '검정바탕말고 다른 방법을 사용해')
 //  hook: 첫 3초 규칙으로 쓴 지시서 (2026-12-25 · 서버 reel.ts HOOK_SWAPS). 첫 컷이 2.5초이고 첫 답 뒤에 로고가 나오며 큰 물음표가 없다. 없는 지시서는 예전 그대로
+//  corner: 로고만 나오는 화면(40프레임) 없이 로고를 장면 위에 작게만 둔다 (2027-01-02 대표가 카드에서 고름). cleanTwo 가 새 지시서에 늘 붙이고, 없는 지시서는 예전 그대로
 //  series: 'curation' · 'route' · 'tips' · 'spot' 이면 확정한 시리즈 모양 (2026-12-26 대표 '전체 확정' · reel/series.py). 없는 지시서는 예전 그대로. blocks[].here 노란 '여기 서세요' 자리 · card steps 는 한 단계씩도 되고 from 이 첫 번호
 //  form 'two' 의 덧붙는 칸: blocks[].about 이름 옆 설명 · source 출처 · card 움직이는 그림 / cover.style · more · covers 고를 수 있는 커버들 (reel/hooks.py)
 
@@ -227,7 +228,7 @@ export function toRender(plan, clips, voices, { cover_frame, keep } = {}) {
   return {
     place: plan.place, title: plan.title, look: plan.look ?? {}, clips: clips.map(c => c.file),
     voice: plan.blocks.map((_, i) => voices?.[i] ?? null), voice_ready: false, outro: !!plan.outro,
-    ...(plan.form === 'two' ? { form: 'two', series: plan.series, hook: plan.hook, bar: plan.bar, cover_frame, keep } : {}),
+    ...(plan.form === 'two' ? { form: 'two', series: plan.series, hook: plan.hook, corner: plan.corner, bar: plan.bar, cover_frame, keep } : {}),
     blocks: plan.blocks.map(b => ({ ...b, shots: b.shots.map(s => ({ ...s, clip: s.clip - 1 })) })),
   }
 }
@@ -461,5 +462,5 @@ export function cleanTwo(raw, clips, kind) {
   if (hook && blocks[0].shots.length > 1) { lead.seconds = Math.min(2.5, clips[lead.clip - 1].duration); lead.start = Number(Math.min(lead.start, clips[lead.clip - 1].duration - lead.seconds).toFixed(2)) }
   const { photos, covers } = cleanCovers(raw.cover, clips, blocks[0].shots[0], title, series)
   if (!covers.length) return null
-  return { form: 'two', ...(series ? { series } : {}), ...(hook ? { hook } : {}), bar: 'light', by: 'claude', title, place, note: line(raw.note, 300), voice: raw.voice !== false, cover: covers[0], covers, cover_photos: photos, sources: (Array.isArray(raw.sources) ? raw.sources : []).slice(0, 4), partner: raw.partner ?? null, outro: true, blocks }
+  return { form: 'two', ...(series ? { series } : {}), ...(hook ? { hook } : {}), corner: 1, bar: 'light', by: 'claude', title, place, note: line(raw.note, 300), voice: raw.voice !== false, cover: covers[0], covers, cover_photos: photos, sources: (Array.isArray(raw.sources) ? raw.sources : []).slice(0, 4), partner: raw.partner ?? null, outro: true, blocks }
 }

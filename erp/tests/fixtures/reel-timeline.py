@@ -102,6 +102,11 @@ def series():
     ])
 
 
+def cornered(p):
+    """로고만 나오는 화면 없이 (corner)"""
+    return dict(p, corner=1)
+
+
 def trace(plan, voices):
     raw = copy.deepcopy(plan)
     for b in raw['blocks']:
@@ -130,6 +135,7 @@ none = [None] * 5
 said = [voice(s, i) for i, s in enumerate((6.2, 4.9, 3.1, 6.4, 5.3))]
 cases = dict(base=trace(copy.deepcopy(BASE), none), voiced=trace(copy.deepcopy(BASE), said), edited=trace(edited(), none), both=trace(edited(), said),
              two=trace(two(False), [None] * 10), two_voiced=trace(two(True), [voice(s, 20 + i) for i, s in enumerate((4.1, 5.8, 5.2, 3.0, 5.4, 3.6, 5.6, 2.9, 5.1, 4.4))]),
-             two_hook=trace(hooked(), [None] * 10), series=trace(series(), none), series_voiced=trace(series(), [voice(s, 40 + i) for i, s in enumerate((3.9, 2.8, 3.3, 4.6, 2.2))]))
+             two_hook=trace(hooked(), [None] * 10), series=trace(series(), none), series_voiced=trace(series(), [voice(s, 40 + i) for i, s in enumerate((3.9, 2.8, 3.3, 4.6, 2.2))]),
+             series_corner=trace(cornered(series()), none), hook_corner=trace(cornered(hooked()), [None] * 10))
 Path(__file__).with_suffix('.json').write_text(json.dumps(cases, ensure_ascii=False, separators=(',', ':')))
 print({k: v['total'] for k, v in cases.items()})
