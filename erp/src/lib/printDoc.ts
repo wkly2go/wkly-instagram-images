@@ -107,12 +107,14 @@ export async function printBlobNow(blob: Blob, name = ''): Promise<'sent' | 'dia
 }
 
 /** 인쇄 창 열기 — 숨긴 틀에 문서를 넣고 그 틀만 인쇄 (화면은 그대로) */
-export function printText(title: string, text: string, by = 'WKLY DESK') {
-  const meta = metaLine(by)
+export const printText = (title: string, text: string, by = 'WKLY DESK') => printHtml(printDocHtml(title, text, metaLine(by)))
+
+/** 다 만든 HTML 한 벌을 인쇄 (인사 서류) */
+export function printHtml(html: string) {
   const frame = document.createElement('iframe')
   frame.setAttribute('aria-hidden', 'true')
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'
-  frame.srcdoc = printDocHtml(title, text, meta)
+  frame.srcdoc = html
   frame.onload = () => {
     const w = frame.contentWindow
     if (!w) return

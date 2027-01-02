@@ -4,6 +4,7 @@ import { addDays, todayKey } from '../lib/date'
 import { HR_COMPANIES, HR_DOC_KINDS, type HrDoc, type HrDocInput } from '../lib/hrDesk'
 import { ask } from './Ask'
 import { HrBackupCard } from './HrBackup'
+import { HrForms } from './HrForms'
 import { Badge, Button, Empty, Field } from './ui'
 import './HrDesk.css'
 
@@ -36,6 +37,7 @@ export function HrDocs() {
   return (
     <div className="hrd">
       {ending.length > 0 && <div className="hrd-note">45일 안에 끝나는 계약 {ending.length}건: {ending.map(d => `${d.person || d.title} ${dot(d.ends_on!)}`).join(' · ')}</div>}
+      <HrForms />
       <section className="hrd-card">
         <div className="hrd-top">
           <h3>인사 서류</h3><span className="hrd-sub">{data.length}건 · 관리자만 열람</span>
@@ -54,8 +56,6 @@ export function HrDocs() {
             <div className="wide"><Button disabled={busy || !files.length || !v.company} onClick={() => void save()}>{files.length > 1 ? `${files.length}건 넣기` : '넣기'}</Button></div>
           </div>
         )}
-      </section>
-      <section className="hrd-card">
         <div className="hrd-top">
           <input className="input" style={{ width: 200 }} value={q} onChange={e => setQ(e.target.value)} placeholder="이름이나 제목 찾기" aria-label="서류 찾기" />
           <select className="select" style={{ width: 150 }} value={kind} onChange={e => setKind(e.target.value)} aria-label="종류"><option value="">모든 종류</option>{HR_DOC_KINDS.map(c => <option key={c}>{c}</option>)}</select>

@@ -3845,16 +3845,6 @@ html[data-theme="dark"] .bigcal .day.m-day.picked .n { color: #13261a; }
 .my-tiles > div { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; background: var(--white); border: 1px solid var(--line); min-width: 0; }
 .my-tiles b { font-size: var(--fs-sub); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 640px) { .my-tiles { grid-template-columns: 1fr; } }
-/* 관리 › 팀원 관리: 인사 정보 바로 고치기 (2026-11-06) */
-.mem-in { padding: 2px 6px !important; height: 28px; font-size: var(--fs-cap) !important; border-color: transparent !important; background: transparent !important; }
-.mem-in:hover, .mem-in:focus { border-color: var(--line) !important; background: var(--white) !important; }
-.hr-toggle { border: 1px solid var(--line); background: var(--white); color: var(--blue); font: 700 11px/1 var(--font); padding: 4px 6px; cursor: pointer; white-space: nowrap; }
-.hr-toggle.on, .hr-toggle:hover { background: color-mix(in srgb, var(--blue) 8%, var(--white)); }
-.table tr.mem-detail > td { background: var(--nm-face, #f7f7f7); padding: 12px 16px; border-bottom: 2px solid var(--line); }
-.table tr.mem-detail > td > .col { position: sticky; left: 16px; max-width: 980px; }
-.table tr.mem-detail .form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; }
-.table tr.mem-detail .form-grid .full { grid-column: 1 / -1; }
-.table tr.mem-detail .textarea { min-height: 56px; }
 /* 개인정보 관리: 촘촘하게 (대표 지시 2026-11-06 "공간을 촘촘하게 사용해") */
 .my-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 16px 24px; align-items: start; }
 @media (max-width: 1100px) { .my-cols { grid-template-columns: 1fr; } }

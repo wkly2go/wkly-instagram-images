@@ -1,2 +1,21 @@
-/* 관리 › 팀원 표: 표가 놓인 칸이 좁으면 사원번호 · 직급 · 연락처 칸을 접음 ('인사 ▼'에서 보고 고침) — 옆으로 밀지 않음 (2026-12-11) */
-@container (max-width: 1190px) { .table .adm-opt { display: none; } }
+/* 인사관리 › 팀원 (2027-01-02 대표 '여백관리해서 사용성 높여'): 이메일은 이름 아래로, 칸은 값이 다 보이는 폭으로. 자주 안 쓰는 것은 '더 보기'에 */
+.mem { container-type: inline-size; min-width: 0; font-size: var(--fs-body); }
+.mem-row { display: grid; grid-template-columns: minmax(150px, 1.4fr) minmax(128px, 1.1fr) minmax(72px, .6fr) minmax(112px, .8fr) 138px minmax(128px, .9fr) 64px 88px 62px 76px; gap: 0 8px; align-items: center; padding: 7px 8px; border-bottom: 1px solid var(--v8-line); min-width: 0; }
+.mem-row .input, .mem-row .select { width: 100%; min-width: 0; height: 32px; padding: 2px 8px; }
+.mem-row .f { min-width: 0; } .mem-row .f > i { display: none; }
+.mem-head { color: var(--tx-sub); padding-block: 4px; white-space: nowrap; } .mem-row .n { text-align: right; white-space: nowrap; }
+.mem-grp { padding: 6px 8px; background: var(--paper); color: var(--tx-sub); } .mem-grp b { color: var(--ink); font-size: var(--fs-sub); }
+.mem-row.off { opacity: .6; } .mem-row .who { display: grid; min-width: 0; } .mem-row .nm { display: flex; align-items: center; gap: 4px; white-space: nowrap; font-weight: 600; }
+.mem-row .em { color: var(--tx-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mem-row .wide { grid-column: span 2; } .mem-row .ai { grid-column: span 3; color: var(--tx-sub); white-space: nowrap; } .mem-row .act { text-align: right; } .mem-row .btn, .mem-row .badge { white-space: nowrap; } .mem-row button.badge:not(:disabled) { cursor: pointer; }
+.mem-more { padding: 12px; background: var(--nm-face); border-bottom: 1px solid var(--fx-stroke-strong); display: grid; gap: 10px; }
+.mem-more .form-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 10px; } .mem-more .form-grid .full { grid-column: span 2; } .mem-more .textarea { min-height: 60px; }
+.mem-acct { gap: 6px; padding-top: 10px; border-top: 1px solid var(--v8-line); align-items: center; }
+@container (max-width: 1080px) {
+  .mem-row { grid-template-columns: minmax(150px, 1.3fr) minmax(128px, 1.1fr) minmax(70px, .6fr) 134px 60px 84px 58px 74px; } .mem-row .opt { display: none; } .mem-row .ai { grid-column: span 1; visibility: hidden; }
+}
+@container (max-width: 800px) {
+  .mem-head { display: none; } .mem-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 12px 4px; align-items: end; }
+  .mem-row .who { order: -2; } .mem-row .act { order: -1; align-self: start; } .mem-row .f > i { display: block; font-style: normal; color: var(--tx-sub); } .mem-row .n { text-align: left; } .mem-row .ai { grid-column: 1 / -1; visibility: visible; } .mem-row .wide { grid-column: auto; }
+  .mem-more .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mem-more .form-grid .full { grid-column: 1 / -1; }
+}
