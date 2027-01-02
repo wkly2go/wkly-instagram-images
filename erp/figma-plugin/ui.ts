@@ -1,12 +1,12 @@
 // 더위클리 보드 연결 — 플러그인 창 (통신 담당: 보드와 같은 방송 방에 들어가 말을 나름)
 import { RealtimeClient } from '@supabase/realtime-js'
-import { bridgeTopic, gatherer, packets, PLUGIN_V, readPair, type FromBoard, type FromPlugin } from '../src/lib/figmaBridge.ts'
+import { bridgeTopic, gatherer, packets, pickLead, PLUGIN_V, readPair, type FromBoard, type FromPlugin } from '../src/lib/figmaBridge.ts'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const URL_ = '__WKLY_SB_URL__', KEY = '__WKLY_SB_KEY__'
 const me = Math.random().toString(36).slice(2, 12)
 const $ = (id: string) => document.getElementById(id)!
 const up = (m: unknown) => parent.postMessage({ pluginMessage: m }, '*')
-const boards = new Map<string, { at: number; focus: boolean }>()
+const boards = new Map<string, { at: number; focus: boolean; v: number }>()
 let lead: string | null = null, who = '피그마', fileKey: string | null = null, room: { send(to: string | null, m: FromPlugin): void; close(): void } | null = null, joined = false
 /** 창 높이 = 보이는 내용의 높이. 문서 높이를 재면 창 높이가 도로 들어가 인사할 때마다 조금씩 길어짐 (2027-01-02) */
 let tall = 0
@@ -19,7 +19,7 @@ function fit() {
 function draw(err = '') {
   const on = !!room
   $('join').hidden = on; $('on').hidden = !on
-  $('state').textContent = !joined ? '보드와 연결하는 중입니다.' : lead ? '위클리 보드와 연결됨' : '보드를 기다리는 중입니다. 인트라넷에서 그 보드를 열어 주세요.'
+  $('state').textContent = !joined ? '보드와 연결하는 중입니다.' : lead ? '위클리 보드와 연결됨' : boards.size ? '열려 있는 보드 화면이 예전 것입니다. 인트라넷에서 그 보드를 새로고침해 주세요.' : '보드를 기다리는 중입니다. 인트라넷에서 그 보드를 열어 주세요.'
   $('state').className = lead ? 'ok' : ''
   $('err').textContent = err; $('err').hidden = !err
   fit()
@@ -27,8 +27,7 @@ function draw(err = '') {
 const hi = () => {
   const now = Date.now()
   for (const [id, b] of boards) if (now - b.at > 40_000) boards.delete(id)
-  if (lead && !boards.has(lead)) lead = null
-  if (!lead) lead = [...boards.keys()][0] ?? null
+  lead = pickLead(boards, lead)
   room?.send(null, { t: 'hi', name: who, lead, v: PLUGIN_V }); draw($('err').textContent || '')
 }
 /** 지금 이어진 번호 — 끊어도 칸에 남겨 두어 '연결하기'만 누르면 되게 (앞에 - 를 붙여 적은 것은 끊어 둔 것) */
@@ -47,12 +46,11 @@ function enter(code: string, keep: boolean) {
     if (!g) return
     const m = g.msg as FromBoard
     if (m.t === 'here') {
-      const fresh = !boards.has(g.from)
-      boards.set(g.from, { at: Date.now(), focus: m.focus })
-      // 지금 보고 있는 보드 화면이 있으면 그 화면과 주고받음
-      const swap = lead !== g.from && (!lead || (m.focus && !boards.get(lead)?.focus))
-      if (swap) lead = g.from
-      if (swap || (fresh && !lead)) { room?.send(null, { t: 'hi', name: who, lead, v: PLUGIN_V }); draw() }
+      const fresh = !boards.has(g.from), was = lead
+      boards.set(g.from, { at: Date.now(), focus: m.focus, v: Number(m.v) || 1 })
+      // 지금 보고 있는 보드 화면이 있으면 그 화면과 주고받음 (예전 화면은 빼고)
+      lead = pickLead(boards, lead, g.from)
+      if (lead !== was || (fresh && !lead)) { room?.send(null, { t: 'hi', name: who, lead, v: PLUGIN_V }); draw() }
       return
     }
     if (m.t === 'bye') { boards.delete(g.from); if (lead === g.from) { lead = null; hi() } return }

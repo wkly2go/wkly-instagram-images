@@ -22,6 +22,8 @@ function paint(list: any, hex: string | null): any[] {
 }
 const abs = (n: N) => { const b = n.absoluteBoundingBox; if (!b) throw new No('kind'); return { x: Math.round(b.x), y: Math.round(b.y), w: Math.max(1, Math.round(b.width)), h: Math.max(1, Math.round(b.height)) } }
 const turned = (n: N) => 'rotation' in n && Math.abs(n.rotation) > 0.01
+/** 바깥 상자가 뒤집혀 있는지 */
+const mirrored = (n: N) => { const d = (m: number[][]) => m[0][0] * m[1][1] - m[0][1] * m[1][0]; return d(n.absoluteTransform) * d(n.relativeTransform) < 0 }
 function chain(n: N, frame: N): N[] { const up: N[] = []; for (let p = n; p; p = p.parent) { up.push(p); if (p === frame || p.id === frame.id) return up } throw new No('gone') }
 const inAuto = (n: N) => n.parent && n.parent.layoutMode && n.parent.layoutMode !== 'NONE' && n.layoutPositioning !== 'ABSOLUTE'
 
@@ -32,18 +34,23 @@ function place(n: N, frame: N, op: OpFields) {
   if (op.ax !== undefined) dx = Math.round(f.x + op.ax - (op.align === 'center' ? b.x + b.w / 2 : op.align === 'right' ? b.x + b.w : b.x))
   if (!dx && !dy) return
   if (n.id.indexOf(';') >= 0) throw new No('part')
-  if (up.slice(1).some(turned)) throw new No('turn')
   if (inAuto(n)) throw new No('auto')
-  n.x += dx; n.y += dy
+  if (!up.slice(1).some(turned)) { n.x += dx; n.y += dy; return }
+  // 돌려 놓은 상자 안의 것: 캔버스에서 그만큼 움직이게 상자의 각도를 되돌려 셈
+  if (turned(frame) || mirrored(n)) throw new No('turn')
+  const [x, y] = worldOf(n, 0, 0)
+  pinTo(n, frame, 0, 0, x - f.x + dx, y - f.y + dy)
 }
 function size(n: N, frame: N, op: OpFields) {
   if (op.w === undefined && op.h === undefined) return
   const b = abs(n), w = op.w ?? b.w, h = op.h ?? b.h
   if (w === b.w && h === b.h) return
   if (n.id.indexOf(';') >= 0) throw new No('part')
-  if (chain(n, frame).some(turned)) throw new No('turn')
+  // 돌려 놓은 상자 안에서 바로 서 있는 것은 그대로 크기를 바꿀 수 있음
+  const up = chain(n, frame), skew = up.some(turned)
+  if (skew && (turned(frame) || mirrored(n) || turnOf(n).flip || turnOf(n).deg)) throw new No('turn')
   if (inAuto(n) || (n.layoutMode && n.layoutMode !== 'NONE' && (n.primaryAxisSizingMode === 'AUTO' || n.counterAxisSizingMode === 'AUTO'))) throw new No('auto')
-  sizeTo(n, b, w, h)
+  sizeTo(n, skew ? { w: n.width, h: n.height } : b, w, h)
 }
 function sizeTo(n: N, b: { w: number; h: number }, w: number, h: number) {
   if (n.type === 'LINE') { if (b.h > 2 || h > 2) throw new No('turn'); n.resize(Math.max(1, w), 0); return }
@@ -77,15 +84,20 @@ function free(n: N, frame: N) {
 }
 function pin(n: N, frame: N, op: OpFields) {
   if (op.deg === undefined || op.px === undefined || op.py === undefined) return
+  const form = formOf(n), d = form?.draw, wide = op.w !== undefined && op.h !== undefined && (Math.abs(op.w - n.width) > 0.6 || Math.abs(op.h - n.height) > 0.6)
+  const spot = (): [number, number] => [d ? d.l * n.width / d.w : op.align === 'center' ? n.width / 2 : op.align === 'right' ? n.width : 0, d ? d.t * n.height / d.h : 0]
+  // 이미 그 모습이면(글만 고친 것) 자리를 못 바꾸는 곳이라도 할 일이 없음
+  const t = turnOf(n), f = abs(frame), [x, y] = worldOf(n, ...spot())
+  if (!wide && !t.flip && Math.abs(t.deg - op.deg) < 0.06 && Math.abs(f.x + op.px - x) < 0.06 && Math.abs(f.y + op.py - y) < 0.06) return
+  if (op.soft && (n.id.indexOf(';') >= 0 || inAuto(n))) return
   free(n, frame)
-  const form = formOf(n)
-  if (op.w !== undefined && op.h !== undefined && (Math.abs(op.w - n.width) > 0.6 || Math.abs(op.h - n.height) > 0.6)) {
+  if (wide) {
     if (n.layoutMode && n.layoutMode !== 'NONE' && (n.primaryAxisSizingMode === 'AUTO' || n.counterAxisSizingMode === 'AUTO')) throw new No('auto')
-    sizeTo(n, { w: n.width, h: n.height }, op.w, op.h)
+    sizeTo(n, { w: n.width, h: n.height }, op.w!, op.h!)
   }
   turnTo(n, op.deg)
-  const d = form?.draw
-  pinTo(n, frame, d ? d.l * n.width / d.w : op.align === 'center' ? n.width / 2 : op.align === 'right' ? n.width : 0, d ? d.t * n.height / d.h : 0, op.px, op.py)
+  const [lx, ly] = spot()
+  pinTo(n, frame, lx, ly, op.px, op.py)
 }
 /** 편집기가 꺾은 선을 둥글게 잇는 것과 같은 곡선 (점마다 앞뒤 점을 잇는 방향의 1/6) */
 function network(net: Net): any {
@@ -164,9 +176,11 @@ async function restack(figma: N, n: N, frame: N, z: { over: string | null; under
   chain(n, frame)
   const box = n.parent, kids = () => box.children as N[], was = kids().indexOf(n)
   const near = async (id: string | null) => (id ? (id.endsWith(':bg') ? frame : await figma.getNodeByIdAsync(id)) : null)
-  const over = await near(z.over), under = await near(z.under)
+  // 슬라이드의 바탕 아래로 보낸 것 = 맨 아래로 (바탕은 프레임 자신의 색이라 그 아래가 없음)
+  const low = !!z.under && z.under.endsWith(':bg')
+  const over = low ? frame : await near(z.over), under = low ? null : await near(z.under)
   const spots = () => { const m = new Map<string, number>(), go = (p: N) => { m.set(p.id, m.size); for (const c of p.children || []) go(c) }; go(frame); return m }
-  const right = () => { const m = spots(), i = m.get(n.id)!; return (!over || (m.get(over.id) ?? -1) < i) && (!under || (m.get(under.id) ?? 1e9) > i) }
+  const right = () => { if (low) return box.id === frame.id && kids()[0].id === n.id; const m = spots(), i = m.get(n.id)!; return (!over || (m.get(over.id) ?? -1) < i) && (!under || (m.get(under.id) ?? 1e9) > i) }
   if (right()) return
   if (inAuto(n) || (box.layoutMode && box.layoutMode !== 'NONE' && n.layoutPositioning !== 'ABSOLUTE')) throw new No('auto')
   const inBox = (p: N) => { for (; p && p.id !== frame.id; p = p.parent) if (p.parent && p.parent.id === box.id) return p; return null }

@@ -33,14 +33,14 @@ function TwoWay({ l, s, onBridge, onPush, onCompare, onPlugin }: { l: FigmaLink;
       <div className="board-flink-top"><b>양방향</b>{s?.live ? <span className="board-flink-live">{s.who || '피그마'}의 피그마와 이어짐</span> : <span className="board-figma-meta">플러그인을 기다리는 중</span>}</div>
       {s?.live ? <>
         <span>{s.lead ? '보드와 피그마가 서로 바로 따라 바뀝니다. 같은 것을 함께 고치면 나중에 고친 것이 남습니다.' : '다른 화면이 피그마와 주고받고 있습니다. 여기서 고친 것은 저장될 때 함께 들어갑니다.'} 보드에서 지운 것은 피그마에서 숨김으로 바뀝니다.</span>
-        <span>프레임의 자리 · 크기 · 이름은 피그마에서 보드로만 옵니다. 오가지 않는 것: 돌린 사진, 사진의 둥근 모서리, 글 기울임, 그림자와 그라데이션. 피그마에서 그린 벡터는 보드에 그림으로 보입니다.</span>
+        <span>프레임의 자리 · 크기 · 이름은 피그마에서 보드로만 옵니다. 오가지 않는 것: 돌린 사진, 사진의 둥근 모서리, 글 기울임, 손글씨 · Nunito · 코드 글꼴, 그림자와 그라데이션. 피그마에서 그린 벡터는 보드에 그림으로 보입니다.</span>
         {s.waiting > 0 && <div className="board-flink-acts">
           <span>아직 피그마에 보내지 않은 것 {s.waiting}개</span>
           <button type="button" className="btn btn-primary btn-sm" onClick={onPush}>피그마로 보내기</button>
           <button type="button" className="btn btn-outline btn-sm" onClick={onCompare} title="무엇이 다른지 보고, 고른 것만 피그마 내용으로 바꿈">차이 보고 고르기</button>
         </div>}
-        {s.only > 0 && <span>보드에만 있는 것 {s.only}개 ({s.old ? '지금 플러그인으로는 피그마로 가지 않습니다' : '돌린 사진과 그림은 피그마로 가지 않습니다'})</span>}
-        {s.old && <div className="board-flink-acts" role="status"><span>피그마에서 쓰는 플러그인이 예전 것이라 투명도 · 회전 · 앞뒤 순서 · 손그림 · 마름모 · 꺾은 선 · 선 굵기와 점선 · 글 굵기와 줄 간격은 가지 않습니다. 새로 받아 압축을 풀고, 피그마에서 다시 가져와 주세요. 번호는 그대로 씁니다.</span>{getPlugin}</div>}
+        {s.only > 0 && <span>보드에만 있는 것 {s.only}개 ({s.old ? '지금 플러그인으로는 피그마로 가지 않습니다' : '돌린 사진과 그림, 다른 슬라이드로 옮긴 것은 피그마로 가지 않습니다'})</span>}
+        {s.old && <div className="board-flink-acts" role="status"><span>피그마에서 쓰는 플러그인이 예전 것이라 자리 · 크기 · 색 · 글 말고는 피그마로 가지 않습니다. 새로 받아 압축을 풀고, 피그마에서 다시 가져와 주세요. 번호는 그대로 씁니다.</span>{getPlugin}</div>}
       </> : <ol className="board-flink-steps">
         <li><span>플러그인을 받아 압축을 풉니다. 컴퓨터마다 처음 한 번만 합니다.</span>{getPlugin}</li>
         <li><span>피그마 데스크톱 앱에서 이 파일을 열고, 메뉴의 플러그인 › 개발 › ‘매니페스트에서 플러그인 가져오기’로 푼 폴더의 manifest.json 을 고릅니다.</span></li>

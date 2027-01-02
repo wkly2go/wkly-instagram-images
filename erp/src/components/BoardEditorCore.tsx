@@ -15,9 +15,10 @@ import type { BoardApi, BoardLive, BoardPeer, ProjectBoard } from '../lib/boardA
 import { collaboratorsOf, type CursorPeer, type CursorRoom } from '../lib/boardCursors'
 import { imagesToPdf } from '../lib/imagePdf'
 import { FigmaWatch, PACE, type LinkSeen } from '../lib/figmaWatch'
-import { applyDiff, compareNote, diffLink, stillSame, undoDiff, type CompareNext, type DiffItem } from '../lib/figmaDiff'
+import { applyDiff, chainUndo, compareNote, diffLink, stillSame, undoDiff, type CompareNext, type DiffItem } from '../lib/figmaDiff'
 import { figmaToSkeleton, mergeContents, placeTexts, type BoardFile, type FigmaContent } from '../lib/figmaToBoard'
-import { claimedByOther, followMovedFrames, holdLabel, holdUntil, imageTag, keptImages, laterOf, limitOf, linkNodes, linkPrefix, linkStamp, keptSigs, liveCount, needsSync, onHold, safeNode, planSync, readLinks, stampIncoming, syncSummary, LINK_MAX, type FigmaLink, type LEl } from '../lib/figmaLink'
+import { ownFont } from '../lib/figmaLook'
+import { claimedByOther, followMovedFrames, linkId, holdLabel, holdUntil, imageTag, keptImages, laterOf, limitOf, linkNodes, linkPrefix, linkStamp, keptSigs, liveCount, needsSync, onHold, safeNode, planSync, readLinks, stampIncoming, syncSummary, LINK_MAX, type FigmaLink, type LEl } from '../lib/figmaLink'
 import { isHidden, layerGroups, moveLayer, moveLayerTo, renameLayer, replacedTexts, setHidden, setLocked, textHits, type YEl } from '../lib/boardLayers'
 import { BoardLayers } from './BoardLayers'
 import { BoardFigmaLinks, type LinkOutline } from './BoardFigmaLinks'
@@ -191,6 +192,8 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
   const [linkSeen, setLinkSeen] = useState<Record<string, LinkSeen>>({})
   const [linkUndo, setLinkUndo] = useState<string | null>(null)
   const undoLink = useRef<(() => number) | null>(null)
+  /** 같은 비교 창에서 이어서 덮는 중인지 — 그러면 되돌리기가 앞에 덮은 것까지 */
+  const undoMore = useRef(false)
   const watch = useRef<FigmaWatch | null>(null)
   const compared = useRef<Compared | null>(null)
   const syncing = useRef(false)
@@ -1391,7 +1394,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
   }
   const markSeen = (stamp: string, p: LinkSeen) => setLinkSeen(v => ({ ...v, [stamp]: { ...v[stamp], ...p } }))
   /** 연결 하나의 피그마 내용을 받아 보드 요소로 (보드는 아직 바꾸지 않음) · 못 받으면 오류를 던짐 */
-  const readLink = async (link: FigmaLink, o: { lean?: boolean; outline?: LinkOutline; touched?: string | null }) => {
+  const readLink = async (link: FigmaLink, o: { lean?: boolean; /** 보드에만 있는 글꼴을 쓰는 글은 글꼴을 그대로 둠 */ own?: boolean; outline?: LinkOutline; touched?: string | null }) => {
     const x = ex.current!, sync = figmaSync!
     // 실시간(조용한) 맞추기: 고른 프레임만 이은 연결은 구조를 다시 묻지 않음(요청 한 번 아낌) · 보드에 이미 있는 그림은 달라진 것만 다시 받음
     const all0 = x.getSceneElementsIncludingDeleted() as never as LEl[]
@@ -1422,6 +1425,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
     const all = x.getSceneElementsIncludingDeleted() as never as LEl[]
     const minX = Math.min(...flat.map(e => e.x)), minY = Math.min(...flat.map(e => e.y))
     const prefix = linkPrefix(link.stamp)
+    const texts = new Map(o.own ? all.filter(e => e.type === 'text').map(e => [linkId(e), e] as const) : [])
     let { ox, oy } = link
     // 처음 놓을 때는 보드 오른쪽 빈 곳에 · 그다음부터는 같은 자리(보드 = 피그마 + ox, oy)
     if (!all.some(e => e.id.startsWith(prefix) && !e.isDeleted)) {
@@ -1429,7 +1433,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
       ox = (alive.length ? Math.max(...alive.map(e => e.x + e.width)) + 160 : 0) - minX
       oy = (alive.length ? Math.min(...alive.map(e => e.y)) : 0) - minY
     }
-    const sk = figmaToSkeleton(c, { x: minX + ox, y: minY + oy }, link.stamp, { fileTag: imageTag, ...(kept.size ? { keepFile: (nid: string) => kept.get(safeNode(nid)), keepSig: (nid: string) => sigs[safeNode(nid)] } : {}) })
+    const sk = figmaToSkeleton(c, { x: minX + ox, y: minY + oy }, link.stamp, { fileTag: imageTag, ...(o.own ? { keepFont: (nid: string) => ownFont(texts.get(prefix + safeNode(nid))) } : {}), ...(kept.size ? { keepFile: (nid: string) => kept.get(safeNode(nid)), keepSig: (nid: string) => sigs[safeNode(nid)] } : {}) })
     const conv = placeTexts(frameEls(sk.skeleton, { regenerateIds: false }) as never, sk.textBoxes) as never as LEl[]
     return { out, pickd, c, conv, ox, oy, touched, files: sk.files }
   }
@@ -1439,7 +1443,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
     if (!x || !figmaSync || readOnly || syncing.current) return null
     syncing.current = true; setLinkBusy(o.busy ?? link.stamp)
     try {
-      const got = await readLink(link, { lean: !!o.quiet, outline: o.outline, touched: o.touched })
+      const got = await readLink(link, { lean: !!o.quiet, own: !o.fresh, outline: o.outline, touched: o.touched })
       if (got.files.length) x.addFiles(got.files as never)
       const all = x.getSceneElementsIncludingDeleted() as never as LEl[]
       const plan = planSync(all, stampIncoming(followMovedFrames(all, got.conv)), link.stamp, { overwrite: o.fresh })
@@ -1498,7 +1502,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
     closeCompare()
     try { const d = await readDiff(l); keepCompare(d); return d.items } catch (e) { if (!limitOf(e)) toast(e instanceof Error ? e.message : '피그마를 읽지 못했습니다.'); return null }
   }
-  const closeCompare = () => { compared.current = null; if (watch.current) watch.current.picking = null }
+  const closeCompare = () => { compared.current = null; undoMore.current = false; if (watch.current) watch.current.picking = null }
   /** 고른 것만 피그마 내용으로 → 창에 이어서 보일 것 (다 됐으면 null). 고르는 사이 피그마가 바뀌었으면 다시 읽고, 본 차이가 그대로인 것만 바꿈 */
   const applyCompare = async (l0: FigmaLink, picked: ReadonlySet<string>): Promise<CompareNext | null> => {
     const x = ex.current, d = compared.current
@@ -1519,7 +1523,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
     if (use.size && now.two) {
       const s = bridge.session(d.stamp)
       if (!s) return failed(new Error('피그마와 이어져 있지 않습니다.'))
-      s.pull(now.items, use); done = use.size; undo = () => s.unpull()
+      if (s.pull(now.items, use)) { done = use.size; undo = () => s.unpull() }
     } else if (use.size) {
       if (now.files?.length) x.addFiles(now.files as never)
       const all = x.getSceneElementsIncludingDeleted() as never as LEl[]
@@ -1532,7 +1536,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
       markSeen(d.stamp, { kept: now.items.length - done })
       undo = () => { markSeen(d.stamp, { kept: now.items.length }); const b = undoDiff(x.getSceneElementsIncludingDeleted() as never as LEl[], r.undo); if (b.done) x.updateScene({ elements: b.elements as never, captureUpdate: UNDO.step }); return b.done }
     }
-    if (done) { undoLink.current = undo; setLinkUndo(d.stamp) }
+    if (done && undo) { undoLink.current = chainUndo(undo, undoMore.current ? undoLink.current : null); undoMore.current = true; setLinkUndo(d.stamp) }
     const t = compareNote(picked, use, now.items, done)
     if (!t.again.size && done === use.size) { closeCompare(); toast(t.note); return t.gone ? { items: [], keep: new Set(), again: new Set(), note: t.note } : null }
     // 덮은 것을 뺀 나머지는 이 창에서 이어서 고름

@@ -3,7 +3,7 @@
 //  - 목록을 본 뒤 보드에서 또 고친 것은 덮지 않음(version 비교) · 덮은 것은 '되돌리기'로 그대로 돌아옴.
 // 순수 함수 (시험 tests/figma-objects.test.ts)
 import { handled, linkId, linkPrefix, planSync, radiusOf, settled, textAnchor, type LEl } from './figmaLink.ts'
-import { lookAt, valueOf, type LookKey } from './figmaLook.ts'
+import { lookAt, lookMoves, valueOf, type LookKey } from './figmaLook.ts'
 import { allRestacks, putBack } from './figmaOrder.ts'
 
 export interface DiffRow { what: string; board: string; figma: string }
@@ -22,20 +22,24 @@ const cut = (s: string, n = 60) => { const t = s.replace(/\s+/g, ' ').trim(); re
 const color = (c: string | undefined) => (!c || c === 'transparent' ? '없음' : c)
 const n0 = (v: number | undefined) => Math.round(Number(v) || 0)
 
+const FONTS: Record<number, string> = { 2: '보통', 9: '굵게', 7: 'G마켓 산스', 1: '손글씨', 5: '손글씨', 6: 'Nunito', 3: '코드', 8: '코드' }
+const n1 = (v: number | undefined) => Math.round((Number(v) || 0) * 10) / 10
 const LOOKS: [string, LookKey, (v: number | string) => string][] = [
-  ['투명도', 'o', v => `${v}%`], ['각도', 'a', v => `${Math.round(Number(v))}도`], ['선 굵기', 'sw', v => `${v}`], ['선 모양', 'ds', v => ['실선', '점선', '점'][Number(v)] ?? ''],
-  ['글꼴', 'ff', v => (v === 9 ? '굵게' : v === 7 ? 'G마켓 산스' : '보통')], ['줄 간격', 'lh', v => `${Math.round(Number(v) * 100)}%`],
+  ['투명도', 'o', v => `${v}%`], ['각도', 'a', v => `${Math.round(Number(v) * 10) / 10}도`], ['선 굵기', 'sw', v => `${v}`], ['선 모양', 'ds', v => ['실선', '점선', '점'][Number(v)] ?? ''],
+  ['글꼴', 'ff', v => FONTS[Number(v)] ?? '다른 글꼴'], ['줄 간격', 'lh', v => `${Math.round(Number(v) * 100)}%`],
 ]
 function rowsOf(e: LEl, home: LEl | null, f: LEl, fhome: LEl | null): DiffRow[] {
   const out: DiffRow[] = []
   const add = (what: string, a: string, b: string) => { if (a !== b) out.push({ what, board: a, figma: b }) }
   const at = (v: LEl, h: LEl | null) => [v.type === 'text' ? Math.round(textAnchor(v, h)) : n0(v.x - (h?.x ?? 0)), n0(v.y - (h?.y ?? 0))]
-  if (e.type === 'text') { add('글', cut(e.text ?? ''), cut(f.text ?? '')); if (!out.length && e.text !== f.text) out.push({ what: '글', board: '뒤쪽 글이 다름', figma: '뒤쪽 글이 다름' }); add('글자 크기', `${n0(e.fontSize)}`, `${n0(f.fontSize)}`); add('글자 색', color(e.strokeColor), color(f.strokeColor)) }
+  if (e.type === 'text') { add('글', cut(e.text ?? ''), cut(f.text ?? '')); if (!out.length && e.text !== f.text) out.push({ what: '글', board: '뒤쪽 글이 다름', figma: '뒤쪽 글이 다름' }); add('글자 크기', `${n1(e.fontSize)}`, `${n1(f.fontSize)}`); add('글자 색', color(e.strokeColor), color(f.strokeColor)) }
   else if (e.type === 'image') { if (e.fileId !== f.fileId) out.push({ what: '그림', board: '보드의 그림', figma: '피그마의 그림' }) }
   else { add('색', color(e.backgroundColor), color(f.backgroundColor)); add('선 색', color(e.strokeColor), color(f.strokeColor)); if (typeof e.customData?.fgr === 'number') add('모서리', `${radiusOf(e)}`, `${radiusOf(f)}`) }
   for (const [what, k, show] of LOOKS) {
     const was = lookAt(e)?.[k] ?? (k === 'sw' ? lookAt(e)?.swc : undefined)
     if (was !== undefined && lookAt(f)?.[k === 'sw' && lookAt(f)?.sw === undefined ? 'swc' : k] !== undefined) add(what, show(valueOf(e, k)), show(valueOf(f, k)))
+    // 피그마의 줄 간격이 '자동'이면 값이 오지 않음
+    else if (k === 'lh' && lookMoves(e).includes('lh')) add(what, show(valueOf(e, k)), '자동')
   }
   const [ax, ay] = at(e, home), [bx, by] = at(f, fhome)
   // 글은 가로 기준 자리가 글 폭을 재며 1 ~ 2 흔들림
@@ -45,9 +49,9 @@ function rowsOf(e: LEl, home: LEl | null, f: LEl, fhome: LEl | null): DiffRow[] 
   return out
 }
 /** 보드에서 고쳤거나 지워서 저절로 맞추기가 남겨 둔 것들 (incoming = 피그마의 지금 · stampIncoming 을 거친 것) */
-export function diffLink(current: readonly LEl[], incoming: readonly LEl[], stamp: string, only?: (e: LEl) => boolean): DiffItem[] {
+export function diffLink(current: readonly LEl[], incoming: readonly LEl[], stamp: string, only?: (e: LEl) => boolean, held?: { has(id: string): boolean }): DiffItem[] {
   const prefix = linkPrefix(stamp), inc = new Map(incoming.map(e => [e.id, e])), byId = new Map(current.map(e => [e.id, e]))
-  const stacks = allRestacks(current, prefix), nameOf = (id: string | null) => { const e = id ? byId.get(id) : null; return e ? `${KIND[e.type ?? ''] ?? '도형'}${e.type === 'text' ? ` ‘${cut(e.text ?? '', 14)}’` : ''}` : null }
+  const stacks = allRestacks(current, prefix, undefined, held), nameOf = (id: string | null) => { const e = id ? byId.get(id) : null; return e ? `${KIND[e.type ?? ''] ?? '도형'}${e.type === 'text' ? ` ‘${cut(e.text ?? '', 14)}’` : ''}` : null }
   const out: DiffItem[] = []
   for (const e of current) {
     const lid = linkId(e)
@@ -60,7 +64,7 @@ export function diffLink(current: readonly LEl[], incoming: readonly LEl[], stam
     if (!f) { out.push({ ...base, how: '없어짐', rows: [] }); continue }
     if (e.isDeleted) { out.push({ ...base, how: '지움', rows: [] }); continue }
     const rows = rowsOf(e, home, f, f.frameId ? inc.get(f.frameId) ?? null : null)
-    if (z) rows.push({ what: '겹침 순서', board: z.over ? `${nameOf(z.over)} 바로 위` : '맨 아래', figma: '피그마의 순서' })
+    if (z) rows.push({ what: '겹침 순서', board: z.over && !linkId(byId.get(z.over)!).endsWith('_bg') ? `${nameOf(z.over)} 바로 위` : '맨 아래', figma: '피그마의 순서' })
     if (rows.length) out.push({ ...base, how: '고침', rows })
   }
   return out
@@ -98,6 +102,8 @@ export function applyDiff(current: readonly LEl[], incoming: readonly LEl[], sta
   for (const e of plan.elements) if (ids.has(e.id)) now.set(e.id, e.version)
   return { elements: plan.elements, done: ok.length, skipped: want.length - ok.length, undo: { was: current.filter(e => ids.has(e.id)), now, z: new Set([...allRestacks(current, linkPrefix(stamp)).keys()].filter(id => ids.has(id))), order: current.map(e => e.id) } }
 }
+/** 한 창에서 두 번에 나눠 덮은 것: 나중 것부터 차례로 모두 되돌림 → 되돌린 수 */
+export const chainUndo = (last: () => number, before: (() => number) | null): (() => number) => () => { const n = last(); return n + (before?.() ?? 0) }
 /** 덮은 것을 되돌림 — 그 뒤 보드에서 또 고친 것은 두고, 판은 올려서 다른 화면에도 되돌린 모습이 남게 */
 export function undoDiff(current: readonly LEl[], u: Undo): { elements: LEl[]; done: number; skipped: number } {
   const was = new Map(u.was.map(e => [e.id, e]))

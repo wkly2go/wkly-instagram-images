@@ -50,11 +50,19 @@ export function sameValue(k: LookKey, a: number | string | undefined, b: number 
   const d = Math.abs(a - b)
   return (k === 'a' ? Math.min(d, Math.abs(360 - d)) : d) <= (SLACK[k] ?? 0)
 }
-/** 사람이 보드에서 바꾼 값들 (표시와 다른 것 · 처음부터 달랐던 것은 뺌) */
+/** 보드에만 있는 글꼴(손글씨 · Nunito · 코드)과 그 글꼴의 기본 줄 간격. 피그마로 보낼 수 없어 고친 것으로 세지 않고, 피그마에서 그 글이 바뀌어도 글꼴은 보드의 것을 둠 */
+const OWN_FONTS: Record<number, number> = { 1: 1.25, 3: 1.2, 5: 1.25, 6: 1.35, 8: 1.25 }
+export function ownFont(e: LEl | null | undefined): { fontFamily: number; lineHeight?: number } | null {
+  const f = e?.type === 'text' ? Number((e as YEl).fontFamily) : 0, lh = OWN_FONTS[f]
+  if (!lh) return null
+  return { fontFamily: f, ...(sameValue('lh', lh, valueOf(e as YEl, 'lh')) ? { lineHeight: lh } : {}) }
+}
+/** 사람이 보드에서 바꾼 값들 (표시와 다른 것 · 처음부터 달랐던 것 · 보드에만 있는 글꼴은 뺌) */
 export function lookMoves(e: LEl): LookKey[] {
   const was = lookAt(e)
   if (!was) return []
-  return LOOK_KEYS.filter(k => was[k] !== undefined && !sameValue(k, valueOf(e, k), was[k]) && !(was.x?.[k] !== undefined && sameValue(k, valueOf(e, k), was.x[k])))
+  const own = ownFont(e)
+  return LOOK_KEYS.filter(k => !(own && (k === 'ff' || (k === 'lh' && own.lineHeight))) && was[k] !== undefined && !sameValue(k, valueOf(e, k), was[k]) && !(was.x?.[k] !== undefined && sameValue(k, valueOf(e, k), was.x[k])))
 }
 /** 피그마의 값이 바뀌었나 (양쪽에 다 적힌 것만 견줌) */
 export function lookShifted(was: Look | null, now: Look | null): boolean {

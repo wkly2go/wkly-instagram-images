@@ -77,7 +77,7 @@ test('건드리지 않는 것: 잠금 · 자동 배치 · 컴포넌트 안 · �
   const move = { t: 'set', el: 'e', id: '1:5', frame: '1:2', x: 400 }
   card.locked = true; assert.equal(await why(move), 'lock'); card.locked = false
   card.layoutMode = 'VERTICAL'; assert.equal(await why(move), 'auto'); assert.equal(await why({ ...move, x: undefined, w: 30 }), 'auto'); card.layoutMode = 'NONE'
-  card.rotation = 10; assert.equal(await why(move), 'turn'); card.rotation = 0
+  n('1:2').rotation = 10; assert.equal(await why(move), 'turn'); n('1:2').rotation = 0
   n('1:4').st = n('1:4').st.map((s: any) => ({ ...s, fontName: { family: '없는글꼴', style: 'Regular' } })); assert.equal(await why({ t: 'set', el: 'e', id: '1:4', frame: '1:2', text: '새 글' }), 'font')
   assert.equal(await why({ t: 'set', el: 'e', id: '1:11', frame: '1:10', text: '새 글' }), 'gone')
   // 다른 프레임의 것이라고 속여도 안 됨

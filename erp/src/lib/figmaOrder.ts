@@ -1,6 +1,7 @@
 // 피그마와 보드의 겹침 순서(앞 · 뒤) 맞추기 (2027-01-02)
 //  - 요소마다 마지막으로 맞춘 때의 차례(customData.fgz)를 적어 둠. 값 자체가 아니라 앞뒤 관계만 보므로, 사이에 하나가 들어와도 나머지의 표시는 바뀌지 않음(사이 값을 씀)
 //  - 피그마에서 차례가 바뀐 것만 보드에서 옮기고, 보드에서 바꾼 것은 그대로 둠 (양방향이면 피그마로 보냄)
+//  - 차례는 슬라이드마다 따로 셈 → 어느 슬라이드의 차례인지(customData.fgzf)를 함께 적고, 슬라이드를 옮긴 것은 새로 들어온 것처럼 다룸
 //  - 표시가 없는 것 = 모름: 이미 놓여 있던 것은 피그마와 차례가 달라도 누가 바꿨는지 몰라 건드리지 않음
 // 순수 함수 (시험 tests/figma-order.test.ts)
 import { linkId, type LEl } from './figmaLink.ts'
@@ -18,31 +19,87 @@ export function strays(nums: readonly number[]): Set<number> {
   for (let i = tails.length ? tails[tails.length - 1] : -1; i >= 0; i = prev[i]) ok.add(i)
   return new Set(nums.map((_, i) => i).filter(i => !ok.has(i)))
 }
-const zOf = (e: LEl): number | null => (typeof e.customData?.fgz === 'number' ? e.customData.fgz : null)
+/** 마지막으로 맞춘 차례. 차례는 그때의 슬라이드(fgzf) 안에서만 뜻이 있음 → 다른 슬라이드로 간 것은 모름 */
+const away = (e: LEl): boolean => typeof e.customData?.fgzf === 'string' && e.customData.fgzf !== e.frameId
+const zOf = (e: LEl): number | null => (typeof e.customData?.fgz === 'number' && !away(e) ? e.customData.fgz : null)
+/** 슬라이드의 바탕: 피그마에서는 프레임 자신의 색이라 늘 맨 아래 */
+const isBg = (e: LEl) => linkId(e).endsWith('_bg')
+interface Has { has(id: string): boolean }
+const NO: Has = { has: () => false }
 
-/** 보드에서 앞뒤를 바꾼 것 하나: 바로 아래와 바로 위에 있는 이 프레임의 것 (요소 id) */
-export interface Restack { id: string; over: string | null; under: string | null }
+/** 보드에서 앞뒤를 바꾼 것 하나: 바로 아래와 바로 위에 있는 이 프레임의 것 (요소 id) · held = 보내지 않고 쥐고 있는 것 */
+export interface Restack { id: string; over: string | null; under: string | null; held?: true }
 export const restackKey = (r: Restack) => `${r.over ?? ''}|${r.under ?? ''}`
-/** 한 프레임의 요소들(보드 차례 = 아래부터)에서 사람이 앞뒤를 바꾼 것 */
-export function restacks(list: readonly LEl[]): Restack[] {
-  const marked = list.filter(e => zOf(e) !== null), out = strays(marked.map(e => zOf(e)!))
-  return [...out].sort((a, b) => a - b).map(i => {
-    let j = i + 1
-    while (j < marked.length && out.has(j)) j++
-    return { id: marked[i].id, over: marked[i - 1]?.id ?? null, under: marked[j]?.id ?? null }
-  })
+/** 한 프레임의 요소들(보드 차례 = 아래부터)에서 사람이 앞뒤를 바꾼 것.
+ *  쥐고 있는 것(held)은 빼고 나머지끼리 견줌 — 함께 견주면 이웃이 지워지거나 끼어들 때 '옮긴 것'이 엉뚱한 것으로 바뀌어 보내짐 */
+export function restacks(list: readonly LEl[], held: Has = NO): Restack[] {
+  const marked = list.filter(e => zOf(e) !== null), floor = marked.findIndex(isBg), bg = floor < 0 ? null : marked[floor]
+  const free = marked.filter(e => e !== bg && !held.has(e.id)), off = strays(free.map(e => zOf(e)!))
+  const at = new Map(marked.map((e, i) => [e.id, i]))
+  const moved = new Set(free.filter((e, i) => off.has(i) || at.get(e.id)! < floor).map(e => e.id))
+  const still = free.filter(e => !moved.has(e.id)), out: Restack[] = []
+  // 쥐고 있는 것: 나머지와 차례가 맞으면 옮긴 것이 아님
+  const waits = new Set<string>()
+  for (const h of marked) if (h !== bg && held.has(h.id)) {
+    const i = at.get(h.id)!, z = zOf(h)!
+    if (i > floor && still.every(s => (at.get(s.id)! < i) === (zOf(s)! < z))) still.push(h); else waits.add(h.id)
+  }
+  const fixed = new Set(still.map(e => e.id))
+  const seq = marked.filter(e => e !== bg)
+  for (let i = 0; i < seq.length; i++) {
+    const id = seq[i].id, wait = waits.has(id)
+    if (!wait && !moved.has(id)) continue
+    let a = i - 1, b = i + 1
+    while (a >= 0 && (wait ? !fixed.has(seq[a].id) : waits.has(seq[a].id))) a--
+    while (b < seq.length && !fixed.has(seq[b].id)) b++
+    out.push({ id, over: seq[a]?.id ?? bg?.id ?? null, under: seq[b]?.id ?? null, ...(wait ? { held: true as const } : {}) })
+  }
+  return out
 }
-/** 보드에서 앞뒤를 바꾼 것 모두 (이 연결의 프레임마다) */
-export function allRestacks(els: readonly LEl[], prefix: string, ok: (e: LEl) => boolean = () => true): Map<string, Restack> {
+/** 이 연결의 프레임마다, 차례를 아는 것들 (보드 차례) */
+function stacks(els: readonly LEl[], prefix: string, ok: (e: LEl) => boolean): Map<string, LEl[]> {
   const by = new Map<string, LEl[]>()
   for (const e of els) if (!e.isDeleted && e.frameId && e.type !== 'frame' && zOf(e) !== null && linkId(e).startsWith(prefix) && ok(e)) { const l = by.get(e.frameId); if (l) l.push(e); else by.set(e.frameId, [e]) }
+  return by
+}
+/** 보드에서 앞뒤를 바꾼 것 모두 (이 연결의 프레임마다) */
+export function allRestacks(els: readonly LEl[], prefix: string, ok: (e: LEl) => boolean = () => true, held: Has = NO): Map<string, Restack> {
   const out = new Map<string, Restack>()
-  for (const l of by.values()) for (const r of restacks(l)) out.set(r.id, r)
+  for (const l of stacks(els, prefix, ok).values()) for (const r of restacks(l, held)) out.set(r.id, r)
+  return out
+}
+// ── 쥐고 있는 앞뒤: 이웃이 아니라 그 요소로 기억하고, 사람이 그것을 또 옮겼을 때만 놓음 ──
+export interface ZSpot { frame: string; order: readonly string[]; /** 편집기의 순서 값 (옮긴 것만 바뀜) */ index?: unknown }
+const indexOf = (e: LEl) => (e as { index?: unknown }).index
+/** 지금 자리를 기억함 · was = 앞서 기억한 것(지금 볼 수 없는 것은 그대로) */
+export function holdSpots(els: readonly LEl[], prefix: string, ids: Iterable<string>, was?: ReadonlyMap<string, ZSpot>): Map<string, ZSpot> {
+  const out = new Map<string, ZSpot>(), want = new Set(ids)
+  if (!want.size) return out
+  for (const [frame, l] of stacks(els, prefix, () => true)) { const order = l.map(e => e.id); for (const e of l) if (want.has(e.id)) out.set(e.id, { frame, order, index: indexOf(e) }) }
+  for (const id of want) if (!out.has(id) && was?.has(id)) out.set(id, was.get(id)!)
+  return out
+}
+/** 기억한 뒤 사람이 또 옮긴 것 — 그사이 지워지거나 끼어든 이웃, 이웃이 스스로 넘어간 것은 세지 않음 */
+export function movedAgain(els: readonly LEl[], prefix: string, held: ReadonlyMap<string, ZSpot>): string[] {
+  const out: string[] = []
+  if (!held.size) return out
+  for (const [frame, l] of stacks(els, prefix, () => true)) {
+    const now = l.map(e => e.id)
+    for (const e of l) {
+      const s = held.get(e.id)
+      if (!s || s.frame !== frame) continue
+      const here = new Set(now), then = new Set(s.order), a = s.order.filter(id => here.has(id)), b = now.filter(id => then.has(id))
+      const below = new Set(a.slice(0, a.indexOf(e.id)))
+      if (a.indexOf(e.id) === b.indexOf(e.id) && b.slice(0, b.indexOf(e.id)).every(id => below.has(id))) continue
+      const i = indexOf(e)
+      if (typeof i === 'string' && typeof s.index === 'string' ? i !== s.index : a.filter(id => id !== e.id).join() === b.filter(id => id !== e.id).join()) out.push(e.id)
+    }
+  }
   return out
 }
 
-/** 받은 차례(incoming)를 보드(els)에 맞춤. added = 이번에 새로 들어온 것(요소 id) · accept = 보드에서 바꾼 차례를 피그마의 것으로 확정할 것 · only = 이것들만 손댐 */
-export function orderLike<T extends LEl>(els: readonly T[], incoming: readonly LEl[], added: ReadonlySet<string>, accept: ReadonlySet<string>, only: ReadonlySet<string> | null, bump: (e: T, p: Partial<T>) => T): { elements: readonly T[]; moved: number } {
+/** 받은 차례(incoming)를 보드(els)에 맞춤. added = 이번에 새로 들어온 것(요소 id) · accept = 보드에서 바꾼 차례를 피그마의 것으로 확정할 것 · only = 이것들만 손댐 · waits = 보내지 않고 쥐고 있는 것 (둘이 자리를 맞바꿨으면 이쪽이 옮긴 것) */
+export function orderLike<T extends LEl>(els: readonly T[], incoming: readonly LEl[], added: ReadonlySet<string>, accept: ReadonlySet<string>, only: ReadonlySet<string> | null, bump: (e: T, p: Partial<T>) => T, waits: Has = NO): { elements: readonly T[]; moved: number } {
   const ranks = new Map<string, Map<string, number>>()
   for (const e of incoming) if (e.frameId) { let m = ranks.get(e.frameId); if (!m) ranks.set(e.frameId, m = new Map()); m.set(e.id, m.size + 1) }
   const mine = new Map<string, T[]>()
@@ -50,17 +107,19 @@ export function orderLike<T extends LEl>(els: readonly T[], incoming: readonly L
   const z = new Map<string, number>(), after = new Map<string, string | null>(), before = new Map<string, string | null>()
   for (const [frame, cur] of mine) {
     const rank = ranks.get(frame)!, at = (e: T) => rank.get(linkId(e))!
-    const was = new Map<string, number>()
+    const was = new Map<string, number>(), came = (e: T) => added.has(e.id) || (away(e) && (!only || only.has(e.id)))
     for (const e of cur) { const v = zOf(e); if (v !== null && !added.has(e.id)) was.set(e.id, v) }
-    const old = cur.filter(e => !added.has(e.id) && !accept.has(e.id))
+    const old = cur.filter(e => !came(e) && !away(e) && !accept.has(e.id))
     // 처음 적는 프레임: 피그마와 차례가 맞는 것에만 표시
     if (!was.size) { const off = strays(old.map(at)); old.forEach((e, i) => { if (!off.has(i)) was.set(e.id, at(e)) }) }
     const byFigma = [...cur].sort((a, b) => at(a) - at(b))
-    const marked = cur.filter(e => was.has(e.id)), figma = byFigma.filter(e => was.has(e.id))
-    const mineMoved = strays(marked.map(e => was.get(e.id)!)), theirs = strays(figma.map(e => was.get(e.id)!))
-    const held = new Set([...mineMoved].map(i => marked[i].id).filter(id => !accept.has(id)))
+    const marked = cur.filter(e => was.has(e.id) && !accept.has(e.id)), figma = byFigma.filter(e => was.has(e.id))
+    const free = marked.filter(e => !waits.has(e.id)), off = strays(free.map(e => was.get(e.id)!)), still0 = free.filter((_, i) => !off.has(i)), spotOf = new Map(marked.map((e, i) => [e.id, i]))
+    const held = new Set(free.filter((_, i) => off.has(i)).map(e => e.id))
+    for (const h of marked) if (waits.has(h.id)) { if (still0.every(s => (spotOf.get(s.id)! < spotOf.get(h.id)!) === (was.get(s.id)! < was.get(h.id)!))) still0.push(h); else held.add(h.id) }
+    const theirs = strays(figma.map(e => was.get(e.id)!))
     const shifted = new Set([...theirs].map(i => figma[i].id))
-    const place = (e: T) => (added.has(e.id) || accept.has(e.id) || shifted.has(e.id)) && (!only || only.has(e.id) || added.has(e.id))
+    const place = (e: T) => (came(e) || accept.has(e.id) || shifted.has(e.id)) && (!only || only.has(e.id) || added.has(e.id))
     // 새 표시: 제자리인 것들 사이의 값
     const seq = byFigma.filter(e => was.has(e.id) || place(e))
     for (let i = 0; i < seq.length;) {
@@ -117,7 +176,7 @@ export function orderLike<T extends LEl>(els: readonly T[], incoming: readonly L
   const index = new Map(els.map(e => [e.id, e]))
   return { moved, elements: list.map(e => {
     const v = z.get(e.id), shiftedHere = index.get(e.id) !== e
-    return v === undefined && !shiftedHere ? e : bump(e, v === undefined ? {} as Partial<T> : { customData: { ...(e.customData ?? {}), fgz: v } } as unknown as Partial<T>)
+    return v === undefined && !shiftedHere ? e : bump(e, v === undefined ? {} as Partial<T> : { customData: { ...(e.customData ?? {}), fgz: v, fgzf: e.frameId } } as unknown as Partial<T>)
   }) }
 }
 /** 되돌리기: 옮겼던 것을 그때의 차례(요소 id 들)에서 바로 아래에 있던 것 위로 */

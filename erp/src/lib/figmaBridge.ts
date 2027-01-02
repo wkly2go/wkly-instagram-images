@@ -41,6 +41,8 @@ export interface OpFields {
   o?: number; sw?: number; dash?: number; bold?: boolean; face?: 'text' | 'display'; lh?: number
   /** 돌린 것의 자리: 시계 방향 각도와, 돌린 뒤 왼쪽 위 모서리(글은 align 쪽 위 끝)가 놓일 자리 */
   deg?: number; px?: number; py?: number
+  /** 글을 고치며 기준점을 함께 보낸 것뿐 — 자리를 못 바꾸는 곳(자동 배치 · 컴포넌트)이면 그대로 두어도 됨 */
+  soft?: true
   /** 벡터의 모양 */
   net?: Net
   /** 겹침 순서: 바로 아래와 바로 위의 것 (피그마 노드 id) */
@@ -55,6 +57,16 @@ export interface Net {
 }
 /** 플러그인의 판: 2 = 모서리 · 사진 · 3 = 투명도 · 돌리기 · 겹침 순서 · 마름모 · 손그림 · 꺾은 선 · 선 굵기 · 점선 · 글 굵기 · 줄 간격 (2027-01-02) */
 export const PLUGIN_V = 3
+/** 보드 화면의 판. 판 3 아래의 화면은 보드에서 그려 보낸 손그림과 마름모를 그림으로 바꿔 놓음 */
+export const BOARD_V = 3
+export interface BoardSeen { focus: boolean; v: number }
+/** 플러그인이 주고받을 보드 화면 하나: 지금 것을 이어 쓰고, 사람이 보고 있는 화면(from)이 인사하면 그쪽으로 · 예전 화면은 고르지 않음 */
+export function pickLead(boards: ReadonlyMap<string, BoardSeen>, lead: string | null, from: string | null = null): string | null {
+  const ok = (id: string | null): id is string => id !== null && (boards.get(id)?.v ?? 0) >= BOARD_V
+  const now = ok(lead) ? lead : null
+  if (ok(from) && (!now || (boards.get(from)!.focus && !boards.get(now)!.focus))) return from
+  return now ?? [...boards.keys()].find(ok) ?? null
+}
 export interface NewNode extends OpFields { kind: 'rect' | 'ellipse' | 'text' | 'line' | 'arrow' | 'image' | 'vector'; dashed?: boolean; round?: boolean }
 /** el = 보드 요소 id(답에 그대로 돌아옴) · id = 피그마 노드 id · frame = 그 프레임의 피그마 id */
 export type BridgeOp =
@@ -73,7 +85,7 @@ export type FromPlugin =
   /** 방송 방이 알려 줌: 플러그인 창이 닫혔거나 끊김 */
   | { t: 'gone' }
 export type FromBoard =
-  | { t: 'here'; focus: boolean }
+  | { t: 'here'; focus: boolean; /** 보드 화면의 판 (안 적으면 예전 화면) */ v?: number }
   | { t: 'want'; key: string; title: string; page: string | null; nodes: { id: string; name: string }[] }
   | { t: 'ops'; b: string; ops: BridgeOp[] }
   | { t: 'pics'; ids: string[] }
@@ -120,8 +132,8 @@ export interface EditCtx {
   bgs: ReadonlyMap<string, string>
   /** 플러그인의 판 (안 적으면 1) */
   v?: number
-  /** 쥐고 있는 겹침 순서: 요소 id → 그때의 앞뒤 */
-  heldZ?: ReadonlyMap<string, string>
+  /** 겹침 순서를 보내지 않고 쥐고 있는 요소들 */
+  heldZ?: { has(id: string): boolean }
   /** 손그림의 윤곽선 (편집기가 그리는 것과 같은 것 · 못 만들면 null) */
   outline?: (e: LEl) => string | null
   /** 보드 그림 → 사진의 표 (보낼 수 없는 그림이면 null) */
@@ -273,7 +285,7 @@ export function changedFields(e: XEl, frame: Box, v = PLUGIN_V, outline?: EditCt
     delete out.x; delete out.y; delete out.ax
   }
   // 글이 길어지거나 커지면 가운데를 축으로 돌던 자리가 달라짐 → 돌린 글은 늘 기준점을 함께
-  else if (turned && e.type === 'text' && (out.text !== undefined || out.size !== undefined || out.lh !== undefined || out.bold !== undefined || out.face)) Object.assign(out, pinOf(e, frame))
+  else if (turned && e.type === 'text' && (out.text !== undefined || out.size !== undefined || out.lh !== undefined || out.bold !== undefined || out.face)) Object.assign(out, pinOf(e, frame), { soft: true })
   return out
 }
 /** 어느 판의 플러그인이나 만들 수 있는 것 */
@@ -370,10 +382,10 @@ export function findEdits(els: readonly LEl[], c: EditCtx): Edits {
   if (v < 3) return out
   // 겹침 순서: 보드에서 앞뒤를 바꾼 것 (아래 것부터 차례로 보냄)
   const byId = new Map(els.map(e => [e.id, e])), node = (id: string | null) => (id ? c.known.get(linkId(byId.get(id)!))?.id ?? null : null)
-  for (const m of allRestacks(els, prefix, e => !!c.known.get(linkId(e))?.live).values()) {
+  for (const m of allRestacks(els, prefix, e => !!c.known.get(linkId(e))?.live, c.heldZ).values()) {
     const e = byId.get(m.id)!, k = c.known.get(linkId(e))!, key = restackKey(m)
     if (!boxes.has(prefix + safeNode(k.frame))) continue
-    if (c.heldZ?.get(m.id) === key) { if (!out.waiting.includes(m.id)) out.waiting.push(m.id); continue }
+    if (m.held) { if (!out.waiting.includes(m.id)) out.waiting.push(m.id); continue }
     const z = { over: node(m.over), under: node(m.under) }, op = out.ops.find(o => o.el === m.id)
     if (op?.t === 'set') op.z = z
     else if (!op) out.ops.push({ t: 'set', el: m.id, id: k.id, frame: k.frame, z })
