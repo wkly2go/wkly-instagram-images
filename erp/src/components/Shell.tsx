@@ -8,7 +8,7 @@ import { menuColor } from '../lib/menuColors'
 import { FOLD_EVENT, FOLD_GROUP, readFoldedCache, splitFolded, writeFoldedCache } from '../lib/menuFold'
 import { startPcBridge } from '../lib/pcBridge'
 import { RefreshCw, Smartphone } from 'lucide-react'
-import { BadgeCheck, Camera, Images, Video, FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Plug, Settings, Users, UserRound, UserCog, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
+import { BadgeCheck, CalendarClock, UserCog, Camera, Images, Video, FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Plug, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
 import { accessSource, isDesktopApp } from '../lib/desktop'
 import { useAttendance } from '../lib/attendance'
 const AssignTaskModal = lazy(() => import('./AssignTask').then(m => ({ default: m.AssignTaskModal })))
@@ -44,7 +44,7 @@ const MultiCamera = lazy(() => import('./MultiCamera'))
 const TopClock = lazy(() => import('./TopClock'))
 const AssistantFloat = lazy(() => import('./AssistantFloat').then(m => ({ default: m.AssistantFloat })))
 
-export type TabKey = 'hr' | 'design' | 'designOrders' | 'designCards' | 'designPrices' | 'ilwi' | 'designVendors' | 'designMaterials' | 'designLearn' | 'tenders' | 'leads' | 'sales' | 'home' | 'my' | 'reportTemplates' | 'approvals' | 'chat' | 'work' | 'projects' | 'clients' | 'library' | 'drive' | 'boards' | 'company' | 'team' | 'site' | 'agents' | 'review' | 'ledger' | 'interviewQuestions' | 'gov' | 'connect' | 'admin'
+export type TabKey = 'hr' | 'design' | 'designOrders' | 'designCards' | 'designPrices' | 'ilwi' | 'designVendors' | 'designMaterials' | 'designLearn' | 'tenders' | 'leads' | 'sales' | 'home' | 'my' | 'reportTemplates' | 'approvals' | 'chat' | 'work' | 'projects' | 'clients' | 'library' | 'drive' | 'boards' | 'company' | 'team' | 'site' | 'agents' | 'review' | 'ledger' | 'interviewQuestions' | 'gov' | 'connect' | 'admin' | 'plan'
 
 export const TABS: { key: TabKey; label: string; path: string; admin?: boolean; keywords?: string[] }[] = [
   // 홈 = 회사 대시보드 · 개인 일은 '개인 업무' (대표 지시 2026-11-28 '홈 화면은 개인만 사용하는 공간으로 · 개인 업무로 이름 변경 · 홈은 대시보드로')
@@ -86,6 +86,8 @@ export const TABS: { key: TabKey; label: string; path: string; admin?: boolean; 
   { key: 'admin', label: '관리', path: '/admin', admin: true },
   { key: 'leads', label: '연락처 검토함', path: '/leads' },
   { key: 'sales', label: '영업·수주', path: '/sales', keywords: ['나라장터', '공고', '입찰', '신규 영업', '인테리어'] },
+  // 연간 · 월간 · 주간 경영 계획 (2027-01-02 대표 '위치와 권한 확정') — 업무 묶음 맨 위. 단축키(Alt+숫자) 차례가 밀리지 않게 이 목록에서는 맨 뒤
+  { key: 'plan', label: '경영 계획', path: '/plan', keywords: ['사업계획', '연간', '성과표'] },
 ]
 
 /** 휴대폰 · 태블릿 아래 메뉴: 자주 쓰는 4개 + 더보기 */
@@ -123,12 +125,13 @@ const ICONS: Record<TabKey, LucideIcon> = {
   gov: HandCoins,
   connect: Plug,
   admin: Settings,
+  plan: CalendarClock,
 }
 const MAIN_TABS: TabKey[] = ['home', 'my', 'approvals', 'chat', 'projects', 'site']
 const SHORT: Partial<Record<TabKey, string>> = { my: '내 업무', approvals: '보고서', site: '현장', review: '제작실', boards: '보드', company: '자료실', design: '설계', ledger: '장부', interviewQuestions: '질문 은행', gov: '지원사업', leads: '연락처' }
 const NAV_SHUT_KEY = 'wkly-side-groups-open'
 export const NAV_GROUPS: { label: string; icon?: LucideIcon; tabs: TabKey[] }[] = [
-  { label: '업무', icon: Briefcase, tabs: ['my', 'reportTemplates', 'approvals', 'projects'] },
+  { label: '업무', icon: Briefcase, tabs: ['plan', 'my', 'reportTemplates', 'approvals', 'projects'] },
   { label: '협업·자료', icon: Users, tabs: ['chat', 'drive', 'boards', 'company', 'team'] },
   // 2026-11-29 대표 '마케팅으로 변경해' · '설계 견적을 관리 위로 이동시켜'
   { label: '마케팅', icon: Megaphone, tabs: ['review', 'sales', 'leads', 'gov'] }, // 정부지원사업은 마케팅 묶음 (2026-11-29 대표 지시 · 여전히 관리자에게만 보임)
