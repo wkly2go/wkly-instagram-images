@@ -7,7 +7,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { SpareError, withSpare } from '../_spare/spare.ts'
-import { aboutSpace, HOWTO, HOWTO_N, howtoIssues, joinSpaces, mailPhotos, tidyHowto, makeDrawn, makeHowto, makeInterview, makeRoute, makeTour, makeVenue, makeWeekly, makeMonthly, monthSpan, mondayOf, pickFolder, pinAt, reelJob, routeAreas, samePopup, shotSince, spaceWords, toldAlready, usedFolders, type Congest, type Drawn, type Folder, type HowtoWords, type Item, type Made, type Meal, type Pic, type PickedSpace, type Popup, type Space, type Talk, type WeekItem } from '../../../src/lib/studio/autoMake.ts'
+import { aboutSpace, HOWTO, HOWTO_N, howtoIssues, joinSpaces, mailPhotos, tidyHowto, makeDrawn, makeHowto, makeInterview, makeRoute, makeTour, makeVenue, makeWeekly, makeMonthly, monthSpan, mondayOf, pickFolder, pinAt, pinOf, reelJob, routeAreas, samePopup, shotSince, spaceWords, toldAlready, usedFolders, type Congest, type Drawn, type Folder, type HowtoWords, type Item, type Made, type Meal, type Pic, type Pin, type PickedSpace, type Popup, type Space, type Talk, type WeekItem } from '../../../src/lib/studio/autoMake.ts'
 import { missing, type SeriesKey, type StudioDoc } from '../../../src/lib/studio/model.ts'
 import { hasCards, trendCarousel, trendPics, type TrendDoc } from '../../../src/lib/studio/trendArticle.ts'
 import { MONTHLY, weekSpots, type Line } from '../../../src/lib/studio/weekPlan.ts'
@@ -232,8 +232,10 @@ async function route(s: Slot, h: () => Promise<Home>) {
 async function reel(s: Slot, h: () => Promise<Home>) {
   const line = s.line as 'curation', popups = (await h()).popups
   const [folders, jobs] = await Promise.all([sb.from('video_source_folders').select('path,files,newest:newest_at').order('newest_at', { ascending: false }).limit(300), sb.from('video_edit_jobs').select('source_folder,look').is('removed_at', null).order('created_at', { ascending: false }).limit(1000)])
-  const f = pickFolder(line, s.day, rows(folders, '촬영 폴더'), usedFolders(line, rows(jobs, '지난 릴스')), popups)
-  if (!f) return done(s, waiting(['아직 쓰지 않은 촬영 영상을 기다립니다']))
+  // 쓸 팝업을 정해 둔 자리는 그 팝업의 영상만 기다린다. 못 읽으면 다른 팝업으로 채우지 않게 멈춤
+  const pins = rows<{ value: Pin[] } | null>(await sb.from('app_settings').select('value').eq('key', 'auto_reels').maybeSingle(), '정해 둔 팝업')?.value ?? [], pin = pinOf(pins, line, s.day, s.hm), today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
+  const f = pickFolder(line, s.day, rows(folders, '촬영 폴더'), usedFolders(line, rows(jobs, '지난 릴스')), popups, pin, pins.filter(p => p.day >= today))
+  if (!f) return done(s, waiting([pin ? `정해 둔 팝업 ${pin.place}의 촬영 영상을 기다립니다` : '아직 쓰지 않은 촬영 영상을 기다립니다']))
   const job = reelJob(line, s.day, f, samePopup(f.path, popups)), r = await sb.from('video_edit_jobs').insert(job).select('id').single()
   if (r.error) throw new Told('릴스 제작을 맡기지 못했습니다.')
   return done(s, { job_id: r.data.id, title: job.title, used: [f.path], wait: [] })
