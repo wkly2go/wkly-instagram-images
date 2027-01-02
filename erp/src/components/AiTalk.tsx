@@ -4,11 +4,13 @@ import { useEffect, useRef, useState } from 'react'
 import { ask } from './Ask'
 import { Button, Empty, SectionHead } from './ui'
 import { useAction, useApp, useAsync } from '../lib/app'
-import { privateIn } from '../lib/aiTeam'
-import { fitNote, GOAL_MAX, GOAL_MIN, marksOf, ORDER, seatsFor, STAGE_MAX, stageRows, stalled, STEPS, TALK_NAMES, talkProgress, TRACKS, type AiTalk as Talk, type Fit, type Talker, type TalkGate, type TalkMark, type Track } from '../lib/aiTalk'
+import { fitNote, GOAL_MAX, GOAL_MIN, marksOf, ORDER, sealed, seatsFor, STAGE_MAX, stageRows, stalled, STEPS, TALK_NAMES, talkProgress, TRACKS, type AiTalk as Talk, type Fit, type Talker, type TalkGate, type TalkMark, type Track } from '../lib/aiTalk'
 import { dateTimeLabel } from '../lib/date'
 import { StudioMeter } from './StudioMeter'
 import './AiTalk.css'
+
+/** 이어 가기를 연달아 못 불렀을 때 멈추는 횟수 */
+const CARRY_TRIES = 3
 
 export function AiTalk() {
   const { api } = useApp()
@@ -16,7 +18,6 @@ export function AiTalk() {
   const gates = useAsync(() => api.aiTalkGates(), [api], [] as TalkGate[])
   const fit = useAsync(() => api.aiTalkFit(), [api], [] as Fit)
   const talks = useAsync(() => api.listAiTalks(), [api], [] as Talk[])
-  const marks = useAsync(() => api.aiTalkMarks(), [api], [] as TalkMark[])
   const [track, setTrack] = useState<Track>('wkly')
   const [text, setText] = useState('')
   const [picked, setPicked] = useState<Talker[]>(['claude', 'openai'])
@@ -26,19 +27,33 @@ export function AiTalk() {
   const shown = talks.data.find(t => t.id === open) ?? talks.data[0]
   const live = talks.data.find(t => !t.done_at)
   const reload = talks.reload
+  const ids = talks.data.map(t => t.id).join()
+  const marks = useAsync(() => api.aiTalkMarks(ids ? ids.split(',') : []), [api, ids], [] as TalkMark[])
+  // 앞의 조회가 끝난 뒤에 다음 조회를 건다 (느린 회선에서 앞 조회를 버리지 않게). 15초가 지나도 답이 없으면 끊긴 것으로 보고 새로 조회한다
+  const reading = talks.loading
+  const [kick, setKick] = useState(0)
   useEffect(() => {
     if (!live) return
-    const t = window.setInterval(reload, 2500)
-    return () => window.clearInterval(t)
-  }, [live, reload])
-  // 서버가 '이어 가기'로 넘기면 열어 둔 화면이 남은 차례를 잇는다 (예약 · 트리거는 없다). 한 번에 한 번만 부른다
+    const t = window.setTimeout(() => { reload(); if (reading) setKick(n => n + 1) }, reading ? 15_000 : 2500)
+    return () => window.clearTimeout(t)
+  }, [live, reading, reload, talks.data, kick])
+  // 서버가 '이어 가기'로 넘기면 열어 둔 화면이 남은 차례를 잇는다 (예약 · 트리거는 없다). 한 번에 한 번만 부르고, 4초 뒤에도 그대로면 다시 부른다.
+  // 다시 부르는 것은 '넘겨받기'뿐이라 AI 를 두 번 부르지 않는다 (DB 가 '이어 가기'인 것만 한 곳에 내준다). 연달아 세 번 못 부르면 멈추고 알린다
   const next = useRef<string | null>(null)
+  const [beat, setBeat] = useState(0)
+  const [missed, setMissed] = useState(0)
   const carry = live?.status === '이어 가기' ? live.id : null
+  useEffect(() => { if (!carry) setMissed(0) }, [carry])
   useEffect(() => {
-    if (!carry || next.current === carry) return
+    if (!carry || next.current === carry || missed >= CARRY_TRIES) return
     next.current = carry
-    void api.nextAiTalk(carry).catch(() => {}).finally(() => { window.setTimeout(() => { next.current = null; reload() }, 4000) })
-  }, [carry, api, reload])
+    let ok = true, t = 0
+    // 답이 20초 안에 없으면 못 부른 것으로 센다. 목록은 위의 조회가 따로 읽는다 (여기서 다시 읽으면 느린 회선에서 앞 조회를 버림)
+    let late = 0
+    void Promise.race([api.nextAiTalk(carry), new Promise<never>((_, no) => { late = window.setTimeout(() => no(new Error('late')), 20_000) })])
+      .catch(() => { ok = false }).finally(() => { window.clearTimeout(late); t = window.setTimeout(() => { next.current = null; if (ok) { setMissed(0); setBeat(n => n + 1) } else setMissed(n => n + 1) }, 4000) })
+    return () => { window.clearTimeout(late); if (t) { window.clearTimeout(t); next.current = null } }
+  }, [carry, api, reload, beat, missed])
   const ended = talks.data.filter(t => t.done_at).length
   const again = gates.reload
   useEffect(() => { if (ended) again() }, [ended, again])
@@ -47,7 +62,7 @@ export function AiTalk() {
   const who = picked.filter(openGate)
   const first = who.includes(lead) ? lead : who[0]
   const seats = who.length === 2 ? seatsFor(who, first, fit.data) : []
-  const secret = text ? privateIn(text) : null
+  const secret = text ? sealed(text) : null
   const ready = who.length === 2 && picked.length === 2 && !live && !secret && text.trim().length >= GOAL_MIN
   const pick = (p: Talker) => setPicked(picked.includes(p) ? picked.filter(x => x !== p) : [...picked, p].slice(-2))
   const go = () => run(async () => {
@@ -127,6 +142,7 @@ export function AiTalk() {
 
       <section className="section atk-right" aria-label="진행과 보고">
         <SectionHead title="진행과 보고" right={shown && (shown.done_at ? <button type="button" className="link" onClick={() => void drop(shown)}>지우기</button> : <Button kind="outline" size="sm" disabled={busy} onClick={() => void stop(shown)}>멈추기</Button>)} />
+        {carry && missed >= CARRY_TRIES && <p className="atk-warn" role="alert">남은 차례를 이어 가지 못했습니다. 연결을 확인한 뒤 눌러 주세요. <button type="button" className="link" onClick={() => setMissed(0)}>이어 가기</button></p>}
         {talks.error ? <p className="atk-warn">{talks.error}</p> : !shown ? <Empty>아직 맡긴 것이 없습니다.</Empty> : <Progress t={shown} marks={marksOf(marks.data, shown.id)} onMark={mark} />}
       </section>
     </div>

@@ -1,8 +1,8 @@
 // 함께 만들기의 모양과 진행 글 (화면 · 시험이 같이 씀 · 2027-01-02)
-import { ahead, GOAL_MAX, GOAL_MIN, ORDER, STAGE_MAX, STEPS, TALK_NAMES, TALKERS, seatsFor, type Fit, type Step, type Talker, type TalkReport, type TalkStatus, type TalkTurn } from '../../supabase/functions/ai-team/talk.ts'
+import { ahead, GOAL_MAX, GOAL_MIN, ORDER, STAGE_MAX, STEPS, TALK_NAMES, TALKERS, sealed, seatsFor, type Fit, type Step, type Talker, type TalkReport, type TalkStatus, type TalkTurn } from '../../supabase/functions/ai-team/talk.ts'
 import { TRACKS, type Track } from '../../supabase/functions/ai-team/roles.ts'
 
-export { GOAL_MAX, GOAL_MIN, ORDER, STAGE_MAX, STEPS, TALK_NAMES, TALKERS, TRACKS, seatsFor }
+export { GOAL_MAX, GOAL_MIN, ORDER, STAGE_MAX, STEPS, TALK_NAMES, TALKERS, TRACKS, sealed, seatsFor }
 export type { Fit, Step, Talker, TalkReport, TalkStatus, TalkTurn, Track }
 /** 참여할 수 있는지. why 가 있으면 막힌 까닭 */
 export interface TalkGate { provider: Talker; model: string; route: string; why: string | null }

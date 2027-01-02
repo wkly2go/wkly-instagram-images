@@ -26,7 +26,8 @@ export interface AiTeamApi {
   removeAiTalk(id: string): Promise<void>
   /** 그 차례가 도움이 됐는지. null 이면 평가를 지운다 */
   markAiTalk(id: string, seq: number, good: boolean | null): Promise<void>
-  aiTalkMarks(): Promise<TalkMark[]>
+  /** 보이는 작업에 남긴 내 평가 */
+  aiTalkMarks(ids: string[]): Promise<TalkMark[]>
 }
 
 export function createSupabaseAiTeamApi(sb: SupabaseClient): AiTeamApi {
@@ -72,8 +73,9 @@ export function createSupabaseAiTeamApi(sb: SupabaseClient): AiTeamApi {
       if (error) throw new ApiError(error.message)
     },
     async markAiTalk(id, seq, good) { await rpc('ai_talk_mark', { p_id: id, p_seq: seq, p_good: good }) },
-    async aiTalkMarks() {
-      const { data, error } = await sb.from('ai_talk_marks').select('talk_id, seq, good').order('created_at', { ascending: false }).limit(300)
+    async aiTalkMarks(ids) {
+      if (!ids.length) return []
+      const { data, error } = await sb.from('ai_talk_marks').select('talk_id, seq, good').in('talk_id', ids)
       if (error) throw new ApiError(error.message)
       return data as TalkMark[]
     },
@@ -122,6 +124,6 @@ export function createDemoAiTeamApi(): AiTeamApi {
     async listAiTalks() { return structuredClone(talks) },
     async removeAiTalk(id) { talks = talks.filter(t => t.id !== id) },
     async markAiTalk(id, seq, good) { marks = [...marks.filter(m => m.talk_id !== id || m.seq !== seq), ...(good === null ? [] : [{ talk_id: id, seq, good }])] },
-    async aiTalkMarks() { return structuredClone(marks) },
+    async aiTalkMarks(ids) { return structuredClone(marks.filter(m => ids.includes(m.talk_id))) },
   }
 }

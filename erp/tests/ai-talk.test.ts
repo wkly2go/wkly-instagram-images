@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { ASK_BYTES, ORDER, readReport, repeats, runTalk, seatsFor, STEPS, turnAsk, validSeats, type Fit, type Talker, type TalkState, type TalkTurn } from '../supabase/functions/ai-team/talk.ts'
+import { privateIn } from '../supabase/functions/ai-team/rules.ts'
+import { ASK_BYTES, ORDER, readReport, repeats, runTalk, sealed, seatsFor, STEPS, turnAsk, validSeats, type Fit, type Talker, type TalkState, type TalkTurn } from '../supabase/functions/ai-team/talk.ts'
 import { demoTalk, fitNote, leftTurns, marksOf, stageRows, stalled, talkProgress, type AiTalk } from '../src/lib/aiTalk.ts'
 
 const state = (over: Partial<TalkState> = {}): TalkState => ({ goal: '성수 팝업의 대기 줄 안내 방법을 정리해 주세요', track: 'wkly', seats: ['claude', 'openai', 'claude', 'openai'], stages: 1, turns: [], reports: [], ...over })
@@ -120,6 +121,22 @@ test('규칙과 이름이 서버 · 화면 · DB 에서 같다', () => {
   assert.deepEqual(Object.keys(STEPS), [...ORDER])
   assert.doesNotMatch(sql, /cron\.schedule|create trigger|pg_net|net\.http/i, '예약 · 트리거로 부르지 않는다')
   const index = readFileSync(new URL('../supabase/functions/ai-team/index.ts', import.meta.url), 'utf8')
-  assert.match(index, /grantText\(sb, p === 'openai' \? 'chatgpt' : 'claude', 'talk', 'relay'/, 'AI 를 부르는 길은 지급 크레딧 관문 하나')
+  assert.match(index, /grantText\(sb, p === 'openai' \? 'chatgpt' : 'claude', 'talk', `relay:\$\{id\}`/, 'AI 를 부르는 길은 지급 크레딧 관문 하나')
   assert.equal((index.match(/askTalker/g) ?? []).length, 2, '부르는 곳은 한 군데')
 })
+
+test('민감한 내용 확인은 띄어 쓰거나 보이지 않는 글자를 끼운 것도 붙여서 본다 (화면 · 시작 · 넘기는 글이 같은 확인)', () => {
+  assert.equal(sealed('성수 팝업의 대기 줄 안내 방법을 정리해 주세요'), null)
+  assert.equal(sealed('담당자 010-1234-5678 에게'), '전화번호나 메일 주소')
+  for (const t of ['담당자 0 1 0 - 1 2 3 4 - 5 6 7 8 에게', '담당자 010\u200b-1234\u200b-5678 에게']) assert.equal(sealed(t), '붙여 읽으면 전화번호나 메일 주소')
+  for (const t of ['이번 달 급 여 명세', '내 부 용 자료', '주 민 번 호 를 적어']) assert.match(sealed(t) ?? '', /^붙여 읽으면 /, t)
+  for (const t of ['12월 급증한 방문객 안내', '12월 급하게 잡힌 일정', '고급 여행 브랜드', '대기 인원 가운데', '운영 요원 가운데', '팀원 가이드', '운영 인원\n가장 붐비는', '후원 가게', '자연 봉사', '내부 용도', '계약 서류', '조명 전원 가동', '손 익히기', '대외 비교 항목', '1층 2관 3번 입구', '오전 10 - 12시 2 회']) assert.equal(sealed(t), privateIn(t), t)
+})
+
+test('남은 시간이 없으면 아무도 부르지 않고 이어 가기로 넘긴다', async () => {
+  for (const ms of [0, -5000]) {
+    const f = fake(), s = state()
+    assert.deepEqual(await runTalk(s, f.ports, ms), { status: '이어 가기' }); assert.equal(f.asked.length, 0); assert.equal(s.turns.length, 0)
+  }
+})
+

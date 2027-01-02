@@ -11,7 +11,7 @@ import { apply, as, boss, BOSS, BOSS2, db, setup, STAFF, svc } from './ai-team-f
 const GPT = 'gpt-5.4-mini-2026-03-17', HAIKU = 'claude-haiku-5-5', GOAL = '성수 팝업의 대기 줄 안내 방법을 정리해 주세요'
 /** 이 파일을 적용한 뒤의 md5(prosrc) */
 const WKLY_GRANT_HOLD = '1af7777b6484c49c7a13b4268af33398'
-const TABLES = 'private.wkly_editor_jobs, private.wkly_gpt_approval, private.wkly_grant_checks, private.wkly_editor_policy, public.ai_team_requests, public.ai_talks, public.ai_talk_marks, public.ai_usage_log, public.app_settings'
+const TABLES = 'private.wkly_editor_jobs, private.wkly_gpt_approval, private.wkly_grant_checks, private.wkly_editor_policy, private.ai_spare_calls, private.ai_team_free_proof, private.ai_talk_starts, public.ai_team_requests, public.ai_talks, public.ai_talk_marks, public.ai_usage_log, public.app_settings'
 const sql = (...lines) => db.exec(lines.join(';'))
 /** 모든 확인을 마친 상태. 금액은 지어낸 값 */
 const approve = () => sql(
@@ -66,6 +66,34 @@ test('한 번에 한 건, 하루 네 번까지', async () => {
   await db.exec('truncate ai_team_requests cascade')
   for (let i = 0; i < 3; i++) { const r = await start(); assert.ok(r.id, String(i)); await boss('ai_talk_stop', r.id) }
   assert.match((await start()).say, /네 번/)
+  await as('authenticated', 'delete from ai_talks', [], BOSS); assert.equal((await db.query('select count(*)::int n from ai_talks')).rows[0].n, 0)
+  assert.match((await start()).say, /네 번/, '화면에서 지워도 오늘 시작한 횟수는 남음')
+  await assert.rejects(as('authenticated', 'select count(*) from private.ai_talk_starts', [], BOSS), /permission denied/)
+  await db.exec("update private.ai_talk_starts set created_at = created_at - interval '1 day'"); assert.ok((await start()).id, '날이 바뀌면 다시 됨')
+})
+
+test('도는 것은 지우지 못하고, 끝나지 않은 동안에는 함께 묻기가 시작하지 않는다', async () => {
+  await approve()
+  const ask = (by = BOSS) => svc('ai_team_start_after_talk', by, 'opinion', '이번 주 안내문의 말투를 골라 주세요', ['openai'])
+  const { id } = await start()
+  await as('authenticated', 'delete from ai_talks where id = $1', [id], BOSS)
+  assert.equal((await db.query('select count(*)::int n from ai_talks')).rows[0].n, 1, '도는 것을 지우면 한 번에 한 건이 풀림')
+  assert.match((await start()).say, /끝난 뒤/)
+  assert.match((await ask()).say, /함께 만들기가 끝나거나/); assert.match((await ask(BOSS2)).say, /40분/, '다른 관리자에게도 언제 풀리는지 알림')
+  assert.equal((await db.query('select count(*)::int n from ai_team_requests')).rows[0].n, 0)
+  for (const role of ['authenticated', 'anon']) await assert.rejects(as(role, "select public.ai_team_start_after_talk($1, 'opinion', '물음입니다', '{openai}')", [BOSS], BOSS), /permission denied/, role)
+  await db.query("update ai_talks set lease_until = now() - interval '4 minutes' where id = $1", [id])
+  assert.ok((await ask()).id, '소식이 끊긴 것은 닫고 나서 시작함')
+  assert.match((await start()).say, /끝난 뒤/, '함께 묻기가 도는 동안에는 함께 만들기도 시작하지 않음')
+})
+
+test('시작 횟수 표는 아무 역할도 읽지 못하고, 하루는 한국 날짜로 바뀐다', async () => {
+  await approve()
+  const t = (await db.query("select c.relrowsecurity rls, has_table_privilege('authenticated', c.oid, 'select') a, has_table_privilege('anon', c.oid, 'select') n, has_table_privilege('service_role', c.oid, 'select, insert, update, delete') s from pg_class c where c.oid = 'private.ai_talk_starts'::regclass")).rows[0]
+  assert.deepEqual(t, { rls: true, a: false, n: false, s: false })
+  const put = at => db.query(`insert into private.ai_talk_starts(created_by, created_at) select $1, (date_trunc('day', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul') ${at} from generate_series(1, 4)`, [BOSS])
+  await put("- interval '1 second'"); const r = await start(); assert.ok(r.id, '어제(한국 날짜) 것은 세지 않음'); await boss('ai_talk_stop', r.id)
+  await db.exec('truncate private.ai_talk_starts'); await put(''); assert.match((await start()).say, /네 번/, '오늘 0시(한국)부터 셈')
 })
 
 test('이어 가기: 앞 서버가 넘긴 것만, 한 곳만 잡는다. 소식이 끊긴 것은 다시 부르지 않고 닫는다', async () => {
@@ -127,22 +155,28 @@ test('읽기: 시작한 관리자만 보고 지운다', async () => {
   assert.equal((await read(BOSS)).length, 1); assert.equal((await read(BOSS2)).length, 0); assert.equal((await read(STAFF)).length, 0)
   await assert.rejects(as('authenticated', "update ai_talks set status = '완료'", [], BOSS), /permission denied/, '화면에서 고치지 못함')
   await assert.rejects(as('authenticated', 'insert into ai_talk_marks(talk_id, seq, provider, step, good, created_by) values ($1, 0, $2, $3, true, $4)', [id, 'claude', 'shape', BOSS], BOSS), /permission denied/)
+  await boss('ai_talk_stop', id)
   await as('authenticated', 'delete from ai_talks where id = $1', [id], BOSS2); assert.equal((await read(BOSS)).length, 1)
   await as('authenticated', 'delete from ai_talks where id = $1', [id], BOSS); assert.equal((await read(BOSS)).length, 0)
   assert.equal((await db.query("select count(*)::int n from usage_checks where key = 'ai-talk-live'")).rows[0].n, 1)
 })
 
 /** 서버 함수를 실제 코드 그대로 돌린다. AI 를 부르려 하면 called 에 남는다 */
-async function serve(body, { lost = 0, say, who = BOSS, role = 'admin' } = {}) {
+let replies = 0
+async function serve(body, { lost = 0, cut = 0, full = 0, age = 0, say, who = BOSS, role = 'admin' } = {}) {
   const called = [], jobs = []
+  let late = 0
+  class Clock extends Date { constructor(...a) { if (a.length) super(...a); else super(Date.now() + late) } static now() { return Date.now() + late } }
   const fetch = async (url, init) => {
-    const q = JSON.parse(init.body), host = new URL(url).host, system = q.system ?? q.instructions ?? ''
-    called.push({ host, model: q.model, system, prompt: q.input ?? q.messages?.[0]?.content })
+    const q = JSON.parse(init.body), host = new URL(url).host, free = host.endsWith('pages.dev'), system = free ? q.messages[0].content : q.system ?? q.instructions ?? ''
+    called.push({ host, model: q.model, system, prompt: free ? q.messages[1].content : q.input ?? q.messages?.[0]?.content })
     if (lost === called.length) throw new Error('끊김')
-    const text = say?.(called.length, system) ?? (system.includes('JSON 하나만') ? JSON.stringify({ result: '묶은 결과입니다', made: ['안내 순서'], next: [], check: ['운영 시간'], done: false }) : `${called.length}번째 차례의 글입니다`)
+    const text = await say?.(called.length, system) ?? (system.includes('JSON 하나만') ? JSON.stringify({ result: '묶은 결과입니다', made: ['안내 순서'], next: [], check: ['운영 시간'], done: false }) : `${called.length}번째 차례의 글입니다`)
     const usage = { input_tokens: 10, output_tokens: 10 }
-    return host === 'api.anthropic.com' ? new Response(JSON.stringify({ id: `m${called.length}`, stop_reason: 'end_turn', content: [{ type: 'text', text }], usage }))
-      : new Response(JSON.stringify({ id: `r${called.length}`, status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] }], usage }))
+    if (free && full === called.length) return new Response(JSON.stringify({ response: text, usage: { prompt_tokens: 5, completion_tokens: 1500 } }))
+    if (free) return new Response(JSON.stringify({ choices: [{ message: { content: text }, finish_reason: cut === called.length ? 'length' : 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 5 } }))
+    return host === 'api.anthropic.com' ? new Response(JSON.stringify({ id: `m${++replies}`, stop_reason: 'end_turn', content: [{ type: 'text', text }], usage }))
+      : new Response(JSON.stringify({ id: `r${++replies}`, status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] }], usage }))
   }
   const rpc = async (fn, args = {}) => {
     const keys = Object.keys(args)
@@ -157,7 +191,7 @@ async function serve(body, { lost = 0, say, who = BOSS, role = 'admin' } = {}) {
     select: () => ({ eq: (_c, id) => ({ maybeSingle: async () => ({ data: (await db.query('select done_at from ai_talks where id = $1', [id])).rows[0] ?? null, error: null }) }) }),
   })
   const client = { rpc, from, auth: { getUser: async () => ({ data: { user: { id: who } }, error: null }) } }
-  const box = { console: { error() {} }, Response, AbortSignal, TextEncoder, TextDecoder, URL, crypto: globalThis.crypto, structuredClone, fetch, addEventListener() {}, EdgeRuntime: { waitUntil: p => jobs.push(p) }, Deno: { env: { get: k => (k.endsWith('_URL') ? 'https://x.test' : k) }, serve: f => { box.handler = f } } }
+  const box = { Date: Clock, console: { error() {} }, Response, AbortSignal, TextEncoder, TextDecoder, URL, crypto: globalThis.crypto, structuredClone, fetch, addEventListener() {}, EdgeRuntime: { waitUntil: p => jobs.push(p) }, Deno: { env: { get: k => (k.endsWith('_URL') ? 'https://x.test' : k) }, serve: f => { box.handler = f } } }
   const ctx = vm.createContext(box), seen = {}
   const load = async file => {
     if (seen[file]) return seen[file]
@@ -168,19 +202,22 @@ async function serve(body, { lost = 0, say, who = BOSS, role = 'admin' } = {}) {
     return m.exports
   }
   await load('index.ts')
+  late = age
   const res = await box.handler(new Request('https://x.test', { method: 'POST', headers: { authorization: 'Bearer t', origin: 'https://wkly-erp.pages.dev', 'content-type': 'application/json' }, body: JSON.stringify(body) }))
   await Promise.all(jobs)
   const row = (await db.query('select status, error, turns, reports, seats, done_at is not null as done, lease_until from ai_talks order by created_at desc limit 1')).rows[0]
   return { status: res.status, body: await res.json(), called, row }
 }
 const ASK = { action: 'talk', goal: GOAL, track: 'wkly', providers: PAIR, lead: 'claude', stages: 1 }
-const HOSTS = { claude: 'api.anthropic.com', openai: 'api.openai.com' }
+const HOSTS = { claude: 'api.anthropic.com', openai: 'api.openai.com', meta: 'wkly-erp.pages.dev' }
+/** 무료 AI 의 무료 요금제 확인과 하루 몫 (값은 운영의 기본값) */
+const prove = () => db.exec("insert into private.ai_team_free_proof values ('wkly-erp.pages.dev/ai-spare', 'workers_free', true, now(), now() + interval '30 minutes'); insert into app_settings(key, value) values ('ai_spare', jsonb_build_object('on', true, 'model', '@cf/google/gemma-4-26b-a4b-it', 'in', 9091, 'out', 27273, 'day', 9000))")
 
 test('서버 함수: 확인이 없거나 관리자가 아니면 한 번도 부르지 않는다', async () => {
   const shut = await serve(ASK); assert.deepEqual([shut.status, shut.called.length, shut.row], [409, 0, undefined]); assert.match(shut.body.error, /확인/)
   await approve()
   for (const more of [{ who: STAFF }, { role: 'member' }]) { const r = await serve(ASK, more); assert.deepEqual([r.status, r.called.length], [403, 0]) }
-  for (const body of [{ goal: '담당자 010-1234-5678 에게 보낼 안내문을 써 주세요' }, { goal: '짧음' }, { providers: ['claude'] }, { providers: ['claude', 'xai'] }, { lead: 'meta' }, { stages: 4 }, { stages: 1.5 }, { track: 'x' }]) {
+  for (const body of [{ goal: '담당자 010-1234-5678 에게 보낼 안내문을 써 주세요' }, { goal: '담당자 0 1 0 - 1 2 3 4 - 5 6 7 8 에게 보낼 안내문을 써 주세요' }, { goal: '담당자 010\u200b-1234\u200b-5678 에게 보낼 안내문을 써 주세요' }, { goal: '이번 달 급 여 명세 안내문을 써 주세요' }, { goal: '짧음' }, { providers: ['claude'] }, { providers: ['claude', 'xai'] }, { lead: 'meta' }, { stages: 4 }, { stages: 1.5 }, { track: 'x' }]) {
     const r = await serve({ ...ASK, ...body }); assert.deepEqual([r.status, r.called.length], [400, 0], JSON.stringify(body))
   }
 })
@@ -229,3 +266,56 @@ test('서버 함수: 이어 가기는 넘겨받은 자리부터만 잇고, 도�
   assert.deepEqual((await serve({ action: 'talk_next', id })).body, { waiting: true }, '끝난 것은 다시 잇지 않음')
   assert.equal((await serve({ action: 'talk_next', id: 'x' })).status, 400)
 })
+
+test('서버 함수: 붙여 읽으면 민감한 과제는 시작하지 않아 오늘 횟수를 쓰지 않는다', async () => {
+  await approve()
+  const r = await serve({ ...ASK, goal: '담당자 0 1 0 - 1 2 3 4 - 5 6 7 8 에게 보낼 안내문을 써 주세요' })
+  assert.deepEqual([r.status, r.called.length, r.row], [400, 0, undefined]); assert.match(r.body.error, /^붙여 읽으면 /)
+  assert.equal((await db.query('select count(*)::int n from private.ai_talk_starts')).rows[0].n, 0)
+  const plain = await serve({ ...ASK, goal: '12월 급증한 방문객과 고급 여행 손님의 대기 인원 가운데 안내를 정리해 주세요' })
+  assert.deepEqual([plain.status, plain.row.status], [200, '완료'], '낱말 사이를 붙여 읽어 평범한 글을 막지 않음')
+})
+
+test('서버 함수: 같은 과제로 새로 시작해도 첫 차례가 같은 요청으로 막히지 않는다', async () => {
+  await approve()
+  const a = await serve(ASK), b = await serve(ASK)
+  assert.deepEqual([a.row.status, b.status, b.row.status, b.called.length], ['완료', 200, '완료', 4])
+  assert.equal((await db.query('select count(distinct signature)::int n from private.wkly_editor_jobs')).rows[0].n, 8)
+})
+
+test('서버 함수: 도는 중에 사람이 멈추면 다음 차례를 부르지 않고, 멈춘 것을 덮어쓰지 않는다', async () => {
+  await approve()
+  const r = await serve(ASK, { say: async n => { if (n === 2) await db.exec("update ai_talks set status = '멈춤', error = '사람이 멈췄습니다.', done_at = now(), lease_until = null"); return null } })
+  assert.deepEqual([r.called.length, r.row.status, r.row.error, r.row.turns.length], [2, '멈춤', '사람이 멈췄습니다.', 1])
+})
+
+test('서버 함수: 서버에 남은 시간이 모자라면 아무도 부르지 않고 이어 가기로 넘긴다', async () => {
+  await approve()
+  const r = await serve(ASK, { age: 110_000 })
+  assert.deepEqual([r.status, r.called.length, r.row.status, r.row.done, r.row.lease_until, r.row.turns.length], [200, 0, '이어 가기', false, null, 0])
+  const { id } = (await db.query('select id from ai_talks')).rows[0]
+  const old = await serve({ action: 'talk_next', id }, { age: 110_000 }); assert.deepEqual([old.body, old.called.length, old.row.status, old.row.lease_until], [{ waiting: true }, 0, '이어 가기', null], '곧 꺼질 서버는 넘겨받지 않음')
+  const next = await serve({ action: 'talk_next', id }); assert.deepEqual([next.called.length, next.row.status], [4, '완료'], '새 서버가 처음부터 잇는다')
+})
+
+test('서버 함수: 무료 AI 가 함께할 때는 무료 몫으로 부르고, 길어서 끊긴 답은 넘기지 않는다', async () => {
+  await approve(); await prove()
+  const ask = { ...ASK, providers: ['claude', 'meta'] }
+  const r = await serve(ask)
+  assert.deepEqual([r.status, r.row.status, r.row.turns.length], [200, '완료', 4]); assert.deepEqual(r.called.map(c => c.host), ['claude', 'meta', 'claude', 'meta'].map(p => HOSTS[p]))
+  assert.deepEqual((await db.query('select provider from private.wkly_editor_jobs')).rows.map(j => j.provider), ['claude', 'claude'], '지급 크레딧은 Claude 차례만')
+  assert.equal((await db.query("select count(*)::int n from private.ai_spare_calls where source = 'ai-team'")).rows[0].n, 2)
+  const short = await serve(ask, { cut: 2 })
+  assert.deepEqual([short.called.length, short.row.status, short.row.turns.length], [2, '멈춤', 1]); assert.match(short.row.error, /중간에 끊겼습니다/)
+  await db.exec('truncate private.ai_talk_starts'); const brim = await serve(ask, { full: 2 })
+  assert.deepEqual([brim.called.length, brim.row.status, brim.row.turns.length], [2, '멈춤', 1], '끊겼다는 표시가 없어도 길이를 다 채운 답은 넘기지 않음'); assert.match(brim.row.error, /중간에 끊겼습니다/)
+})
+
+test('서버 함수: 함께 만들기가 도는 동안에는 함께 묻기를 시작하지 않는다', async () => {
+  await approve()
+  await start()
+  const r = await serve({ action: 'ask', question: '이번 주 안내문의 말투를 골라 주세요', kind: 'opinion', providers: ['openai'] })
+  assert.deepEqual([r.status, r.called.length], [409, 0]); assert.match(r.body.error, /함께 만들기가 끝나거나/)
+  assert.equal((await db.query('select count(*)::int n from ai_team_requests')).rows[0].n, 0)
+})
+

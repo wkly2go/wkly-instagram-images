@@ -1,7 +1,7 @@
 -- 함께 만들기: 두 AI 가 맡은 일을 이어받아 한 결과물을 만든다
 -- (2027-01-02 대표 '서로 검증하는 구조가 아니고 각자 잘하는 콜라보형태' · '자동으로 대화할 수 있는 구조 … 중간 검증 단계만 보고')
 --  · 관리자가 한 번 시작하면 정해 둔 구간(최대 3) × 네 차례 안에서만 이어 간다. 이 표와 함수에 예약 · 트리거를 붙이지 말 것
---  · AI 를 부르는 길은 wkly_grant_hold 하나 그대로이고 출처 'talk' 만 더한다. 무료 Llama 는 ai_team_ticket 그대로
+--  · AI 를 부르는 길은 wkly_grant_hold 하나 그대로이고 출처 'talk' 만 더한다. 무료 메타 몫은 ai_team_ticket 그대로
 --  · 한 번에 한 건, 하루 네 번까지. 확인 · 한도 · 잔액의 조건은 함께 묻기와 같다 (풀지 않음)
 --  · 차례마다의 평가는 글 없이 개수만 남겨, 다음부터 그 일을 잘한 쪽이 맡게 한다
 create table if not exists public.ai_talks (
@@ -29,7 +29,18 @@ grant all on public.ai_talks to service_role;
 drop policy if exists ai_talks_read on public.ai_talks;
 create policy ai_talks_read on public.ai_talks for select to authenticated using (created_by = (select auth.uid()) and (select public.is_admin()));
 drop policy if exists ai_talks_delete on public.ai_talks;
-create policy ai_talks_delete on public.ai_talks for delete to authenticated using (created_by = (select auth.uid()) and (select public.is_admin()));
+-- 끝난 것만 지운다 (도는 것을 지우면 '한 번에 한 건'이 풀림)
+create policy ai_talks_delete on public.ai_talks for delete to authenticated using (created_by = (select auth.uid()) and (select public.is_admin()) and done_at is not null);
+
+-- 하루에 시작한 횟수. 화면에서 작업을 지워도 남는다 (글은 두지 않음)
+create table if not exists private.ai_talk_starts (
+  id bigint generated always as identity primary key,
+  created_by uuid not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists ai_talk_starts_at on private.ai_talk_starts (created_at);
+alter table private.ai_talk_starts enable row level security;
+revoke all on private.ai_talk_starts from public, anon, authenticated, service_role;
 
 -- 차례마다 도움이 됐는지. 글은 두지 않는다 (대화를 지워도 남아 다음 배정에 쓰임)
 create table if not exists public.ai_talk_marks (
@@ -98,11 +109,13 @@ begin
     or exists (select 1 from public.ai_team_requests where done_at is null and created_at > now() - interval '5 minutes') then
     return jsonb_build_object('say', '앞에 맡긴 것이 끝난 뒤에 시작해 주세요.');
   end if;
-  if (select count(*) from public.ai_talks where created_at >= date_trunc('day', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul') >= 4 then
+  if (select count(*) from private.ai_talk_starts where created_at >= date_trunc('day', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul') >= 4 then
     return jsonb_build_object('say', '오늘 시작할 수 있는 네 번을 다 썼습니다. 내일 다시 됩니다.');
   end if;
   insert into public.ai_talks (created_by, goal, track, providers, seats, stages, lease_until)
     values (p_by, btrim(p_goal), p_track, p_providers, p_seats, p_stages, now() + interval '170 seconds') returning id into v_id;
+  insert into private.ai_talk_starts (created_by) values (p_by);
+  delete from private.ai_talk_starts where created_at < now() - interval '40 days';
   return jsonb_build_object('id', v_id);
 end $$;
 
@@ -117,6 +130,18 @@ begin
     returning * into r;
   if not found then return null; end if;
   return jsonb_build_object('id', r.id, 'goal', r.goal, 'track', r.track, 'seats', to_jsonb(r.seats), 'stages', r.stages, 'turns', r.turns, 'reports', r.reports);
+end $$;
+
+-- 함께 묻기의 시작: 끝나지 않은 함께 만들기가 있으면 기다리게 한다 (ChatGPT 자리를 빼앗아 그 작업이 멈추게 됨).
+-- 함께 만들기의 시작과 같은 잠금 안에서 확인하고 바로 시작하니 둘이 함께 시작되지 않는다. 함께 묻기의 조건은 ai_team_start 그대로 (고치지 않고 부르기만 함)
+create or replace function public.ai_team_start_after_talk(p_by uuid, p_kind text, p_question text, p_providers text[]) returns jsonb language plpgsql security definer set search_path to '' as $$
+begin
+  perform pg_advisory_xact_lock(hashtext('ai_talk_start'));
+  perform private.ai_talk_sweep();
+  if exists (select 1 from public.ai_talks where done_at is null) then
+    return jsonb_build_object('say', '함께 만들기가 끝나거나 멈춘 뒤에 물어 주세요. 길어도 시작한 지 40분이면 풀립니다.');
+  end if;
+  return public.ai_team_start(p_by, p_kind, p_question, p_providers);
 end $$;
 
 -- 아래는 화면(관리자) ---------------------------------------------------------
@@ -183,8 +208,8 @@ grant execute on function public.wkly_grant_hold(text,text,text) to service_role
 revoke all on function public.ai_talk_status(), public.ai_talk_stop(uuid), public.ai_talk_mark(uuid, int, boolean), public.ai_talk_fit() from public, anon;
 grant execute on function public.ai_talk_status(), public.ai_talk_stop(uuid), public.ai_talk_mark(uuid, int, boolean) to authenticated;
 grant execute on function public.ai_talk_fit() to authenticated, service_role;
-revoke all on function public.ai_talk_start(uuid, text, text, text[], text[], int), public.ai_talk_claim(uuid, uuid) from public, anon, authenticated;
-grant execute on function public.ai_talk_start(uuid, text, text, text[], text[], int), public.ai_talk_claim(uuid, uuid) to service_role;
+revoke all on function public.ai_talk_start(uuid, text, text, text[], text[], int), public.ai_talk_claim(uuid, uuid), public.ai_team_start_after_talk(uuid, text, text, text[]) from public, anon, authenticated;
+grant execute on function public.ai_talk_start(uuid, text, text, text[], text[], int), public.ai_talk_claim(uuid, uuid), public.ai_team_start_after_talk(uuid, text, text, text[]) to service_role;
 
 -- 실사용 확인 목록: 실제 지급 크레딧으로 두 곳이 이어받는지는 사람이
 insert into public.usage_checks (key, area, device, who, title, steps, expect, path, since, sort) values

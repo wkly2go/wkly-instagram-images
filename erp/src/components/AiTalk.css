@@ -29,7 +29,7 @@
 .atk-past small, .atk-talk summary small, .atk-wait small { color: var(--tx-sub); font-size: 12px; font-weight: 400; white-space: nowrap; }
 .atk-talk { display: grid; gap: 12px; }
 .atk-talk p, .atk-talk li { margin: 0; white-space: pre-line; line-height: 1.65; }
-.atk-q { font-weight: 600; max-height: 9em; overflow: hidden; }
+.atk-q { font-weight: 600; white-space: pre-wrap; }
 .atk-going { padding: 10px 12px; border: 1px solid var(--fx-stroke-strong); font-weight: 600; }
 .atk-stage { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--fx-stroke); }
 .atk-stage h3 { margin: 0; font-size: var(--fs-sub); font-weight: 600; }
