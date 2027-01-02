@@ -3,24 +3,20 @@
 //  - 피그마가 바뀌면 '지금 맞추기'(또는 자동)로 보드의 그 요소들을 다시 맞춘다. 여기까지는 피그마 → 보드 한 방향.
 //  - 양방향(2027-01-02 대표 '양방향으로 실시간 연결되도록 만들어'): '양방향 켜기' → 피그마에서 회사 플러그인을 켜 두는 동안 보드에서 고친 것도 피그마에 바로 들어감(useFigmaBridge.ts).
 //  - 보드에서 고친 요소 · 보드에 새로 얹은 요소는 그대로 둔다. 받아 오기 · 그리기는 편집기(BoardEditorCore)가 함.
-import { useState } from 'react'
-import { ArrowLeftRight, Copy, Download, ExternalLink, Link2, RefreshCw, Unlink, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ArrowLeftRight, Copy, Download, ExternalLink, Link2, RefreshCw, Undo2, Unlink, X } from 'lucide-react'
 import { pairText } from '../lib/figmaBridge'
 import type { BridgeStatus } from '../lib/figmaBridgeBoard'
 import { copyText } from '../lib/board'
-import { LINK_MAX, LINK_MAX_FRAMES, pagesOf, type FigmaLink, type LinkFrame, holdLabel } from '../lib/figmaLink'
+import type { DiffItem } from '../lib/figmaDiff'
+import { clock, linkState, PACE, PACE_NOTE, type LinkSeen } from '../lib/figmaWatch'
+import { BoardFigmaDiff } from './BoardFigmaDiff'
+import { LINK_MAX, LINK_MAX_FRAMES, pagesOf, type FigmaLink, type LinkFrame } from '../lib/figmaLink'
 
 export interface LinkOutline { key: string; title: string; frames: LinkFrame[]; node: string | null; modified?: string | null }
 
-const when = (iso: string | null) => {
-  if (!iso) return '아직 안 맞춤'
-  const d = new Date(iso)
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${p(d.getMonth() + 1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
-}
-
 /** 양방향: 켜기 → 준비 세 단계 → 이어지면 상태 한 줄 */
-function TwoWay({ l, s, onBridge, onPush, onPull, onPlugin }: { l: FigmaLink; s: BridgeStatus | undefined; onBridge: (on: boolean) => void; onPush: () => void; onPull: () => void; onPlugin: () => Promise<void> }) {
+function TwoWay({ l, s, onBridge, onPush, onCompare, onPlugin }: { l: FigmaLink; s: BridgeStatus | undefined; onBridge: (on: boolean) => void; onPush: () => void; onCompare: () => void; onPlugin: () => Promise<void> }) {
   const [msg, setMsg] = useState('')
   if (!l.bridge) return (
     <div className="board-flink-two">
@@ -37,7 +33,7 @@ function TwoWay({ l, s, onBridge, onPush, onPull, onPlugin }: { l: FigmaLink; s:
         {s.waiting > 0 && <div className="board-flink-acts">
           <span>아직 피그마에 보내지 않은 것 {s.waiting}개</span>
           <button type="button" className="btn btn-primary btn-sm" onClick={onPush}>피그마로 보내기</button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={() => { if (window.confirm('보드에서 고친 것을 버리고 피그마 내용으로 되돌립니다. 되돌릴까요?')) onPull() }}>피그마 내용으로</button>
+          <button type="button" className="btn btn-outline btn-sm" onClick={onCompare} title="무엇이 다른지 보고, 고른 것만 피그마 내용으로 바꿈">차이 보고 고르기</button>
         </div>}
         {s.only > 0 && <span>보드에만 있는 것 {s.only}개 (새 사진 · 손그림 · 돌린 것은 피그마로 가지 않습니다)</span>}
       </> : <ol className="board-flink-steps">
@@ -54,7 +50,7 @@ function TwoWay({ l, s, onBridge, onPush, onPull, onPlugin }: { l: FigmaLink; s:
   )
 }
 
-export function BoardFigmaLinks({ links, pending, busy, bridge, outline, onAdd, onSync, onAuto, onRemove, onBridge, onPush, onPull, onPlugin, onClose }: {
+export function BoardFigmaLinks({ links, pending, busy, seen, undo, bridge, outline, onAdd, onSync, onAuto, onRemove, onBridge, onPush, onCompare, onApply, onCompareEnd, onUndo, onPlugin, onClose }: {
   links: FigmaLink[]
   /** 피그마가 바뀌어 맞출 것이 있는 연결 */
   pending: Record<string, boolean>
@@ -62,14 +58,22 @@ export function BoardFigmaLinks({ links, pending, busy, bridge, outline, onAdd, 
   busy: string | null
   outline: (url: string) => Promise<LinkOutline>
   onAdd: (p: { url: string; outline: LinkOutline; page: string | null; nodes: { id: string; name: string }[] }) => void
-  onSync: (link: FigmaLink, overwrite: boolean) => void
+  /** 연결마다 마지막 확인 · 오류 (이 화면의 것) */
+  seen: Record<string, LinkSeen>
+  /** 방금 피그마 내용으로 덮어 되돌릴 수 있는 연결 */
+  undo: string | null
+  onSync: (link: FigmaLink) => void
   onAuto: (link: FigmaLink, on: boolean) => void
   onRemove: (link: FigmaLink, withElements: boolean) => void
   /** 양방향 상태 (없으면 이 화면에서는 켤 수 없음) */
   bridge?: Record<string, BridgeStatus>
   onBridge: (link: FigmaLink, on: boolean) => void
   onPush: (link: FigmaLink) => void
-  onPull: (link: FigmaLink) => void
+  /** 피그마와 다른 것을 읽어 옴 (아직 바꾸지 않음 · 못 읽으면 null) */
+  onCompare: (link: FigmaLink) => Promise<DiffItem[] | null>
+  onApply: (link: FigmaLink, picked: Set<string>) => void
+  onCompareEnd: () => void
+  onUndo: () => void
   onPlugin: () => Promise<void>
   onClose: () => void
 }) {
@@ -78,6 +82,18 @@ export function BoardFigmaLinks({ links, pending, busy, bridge, outline, onAdd, 
   const [err, setErr] = useState('')
   const [got, setGot] = useState<{ url: string; o: LinkOutline } | null>(null)
   const [pick, setPick] = useState('')
+  const [diff, setDiff] = useState<{ stamp: string; items: DiffItem[] } | null>(null)
+  const compare = async (l: FigmaLink) => { setDiff(null); const items = await onCompare(l); if (items) setDiff({ stamp: l.stamp, items }) }
+  const endCompare = () => { setDiff(null); onCompareEnd() }
+  // 쉬는 시간 · 끊김이 바뀌면 상태 글도 따라 바뀌게
+  const [now, setNow] = useState(() => Date.now())
+  const [online, setOnline] = useState(() => navigator.onLine)
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 5_000)
+    const net = () => setOnline(navigator.onLine)
+    window.addEventListener('online', net); window.addEventListener('offline', net)
+    return () => { window.clearInterval(t); window.removeEventListener('online', net); window.removeEventListener('offline', net) }
+  }, [])
   const pages = got ? pagesOf(got.o.frames) : []
   const nodeFrame = got?.o.node ? got.o.frames.find(f => f.id === got.o.node) ?? null : null
   const read = async () => {
@@ -108,29 +124,38 @@ export function BoardFigmaLinks({ links, pending, busy, bridge, outline, onAdd, 
         <span className="grow" />
         <button type="button" className="icon-btn" onClick={onClose} aria-label="닫기" title="닫기"><X size={14} /></button>
       </div>
-      <p className="board-figma-note">피그마 페이지를 이 보드에 이어 두면, 피그마가 바뀔 때 보드의 그 요소들을 다시 맞춥니다. ‘실시간으로 맞추기’를 켜 두면 보드가 보이는 동안 누르지 않아도 15~20초 안팎으로 따라 바뀌고, 피그마에서 이 화면으로 돌아오면 바로 살핍니다. ‘양방향’을 켜지 않은 연결은 피그마 원본을 바꾸지 않습니다.</p>
+      <p className="board-figma-note">‘실시간으로 맞추기’를 켜 두면 {PACE_NOTE} 보드에서 고친 것은 그대로 둡니다. ‘양방향’을 켜지 않은 연결은 피그마 원본을 바꾸지 않습니다.</p>
       {links.length > 0 && <ul className="board-flink-list">
-        {links.map(l => (
-          <li key={l.stamp} className={pending[l.stamp] ? 'pending' : ''}>
+        {links.map(l => {
+          const s = seen[l.stamp], live = !!bridge?.[l.stamp]?.live, open = diff?.stamp === l.stamp
+          const st = linkState(l, s, { now, busy: busy === l.stamp, bridged: live, online, picking: open && diff.items.length > 0 })
+          return <li key={l.stamp} className={pending[l.stamp] ? 'pending' : ''}>
             <div className="board-flink-top">
               <b>{l.title || '피그마 파일'}</b>
-              <span className="board-figma-meta">{l.page ? `페이지 ‘${l.page}’` : '고른 프레임'} · 프레임 {l.nodes.length}개 · {when(l.synced_at)}</span>
-              {pending[l.stamp] && !holdLabel(l.hold) && <span className="board-flink-flag">피그마가 바뀜</span>}
-              {holdLabel(l.hold) ? <span className="board-flink-flag">피그마 요청 한도로 쉬는 중 · {holdLabel(l.hold)}</span> : l.auto && !bridge?.[l.stamp]?.live && <span className="board-flink-live">실시간</span>}
+              <span className="board-figma-meta">{l.page ? `페이지 ‘${l.page}’` : '고른 프레임'} · 프레임 {l.nodes.length}개</span>
+              {pending[l.stamp] && <span className="board-flink-flag">피그마가 바뀜 · 아직 안 넣음</span>}
             </div>
+            <div className={`board-flink-state ${st.tone}`} role="status"><b>{st.label}</b><span>{st.why}</span></div>
+            <dl className="board-flink-times">
+              <div><dt>마지막 확인</dt><dd>{live ? '계속 이어져 있음' : clock(Math.max(s?.checked ?? 0, Date.parse(l.synced_at ?? '') || 0) || null, now)}</dd></div>
+              <div><dt>마지막 적용</dt><dd>{clock(l.applied_at ?? l.synced_at, now)}</dd></div>
+              {s?.error && <div><dt>오류 난 때</dt><dd>{clock(s.error.at, now)}</dd></div>}
+            </dl>
             <div className="board-flink-acts">
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => onSync(l, false)} disabled={!!busy} title="피그마의 지금 내용으로 맞춤 — 보드에서 고친 요소 · 새로 얹은 요소는 그대로"><RefreshCw size={13} /> {busy === l.stamp ? '맞추는 중…' : '지금 맞추기'}</button>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => { if (open) endCompare(); onSync(l) }} disabled={!!busy} title="피그마의 지금 내용으로 맞춤 — 보드에서 고친 요소 · 새로 얹은 요소는 그대로"><RefreshCw size={13} /> {busy === l.stamp ? '맞추는 중…' : '지금 맞추기'}</button>
               <a className="btn btn-outline btn-sm" href={l.url} target="_blank" rel="noopener noreferrer" title="이 페이지를 피그마에서 열기 (새 창)"><ExternalLink size={13} /> 피그마에서 열기</a>
-              <label className="board-flink-auto" title="보드가 보이는 동안 15초쯤마다 피그마를 살펴 저절로 맞춤 (프레임이 많으면 더 걸림 · 그림은 새로 생긴 것만 받음 — 그림까지 다시 받으려면 ‘지금 맞추기’)"><input type="checkbox" checked={l.auto} onChange={e => onAuto(l, e.target.checked)} /> 실시간으로 맞추기</label>
+              <label className="board-flink-auto" title={`보드가 보이는 동안 ${PACE} 피그마를 확인해 저절로 맞춤 (프레임이 많거나 여럿이 보면 더 걸림)`}><input type="checkbox" checked={l.auto} onChange={e => onAuto(l, e.target.checked)} /> 실시간으로 맞추기</label>
             </div>
-            {bridge && <TwoWay l={l} s={bridge[l.stamp]} onBridge={on => onBridge(l, on)} onPush={() => onPush(l)} onPull={() => onPull(l)} onPlugin={onPlugin} />}
+            {bridge && <TwoWay l={l} s={bridge[l.stamp]} onBridge={on => onBridge(l, on)} onPush={() => onPush(l)} onCompare={() => void compare(l)} onPlugin={onPlugin} />}
+            {open && <BoardFigmaDiff key={diff.items.map(i => i.id + i.version).join()} items={diff.items} onApply={p => { setDiff(null); onApply(l, p) }} onClose={endCompare} />}
+            {undo === l.stamp && <div className="board-flink-acts"><span>피그마 내용으로 바꿨습니다.</span><button type="button" className="btn btn-outline btn-sm" onClick={onUndo}><Undo2 size={13} /> 덮기 전으로 되돌리기</button></div>}
             <div className="board-flink-acts minor">
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { if (window.confirm('보드에서 고친 요소도 피그마 내용으로 되돌립니다. 맞출까요?')) onSync(l, true) }} disabled={!!busy || !!bridge?.[l.stamp]?.live} title="보드에서 고친 요소까지 피그마 내용으로">피그마 내용으로 모두 덮어쓰기</button>
+              {!live && !open && <button type="button" className="btn btn-ghost btn-sm" onClick={() => void compare(l)} disabled={!!busy} title="보드에서 고치거나 지운 것이 피그마와 어떻게 다른지 보고, 고른 것만 피그마 내용으로">보드에서 고친 것과 비교{s?.kept ? ` (${s.kept}개)` : ''}</button>}
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => onRemove(l, false)} disabled={!!busy} title="연결만 끊음 — 보드의 요소는 그대로 남고 더는 맞추지 않음"><Unlink size={13} /> 연결 끊기</button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => { if (window.confirm('이 연결로 보드에 놓인 요소를 모두 지우고 연결을 끊습니다. 지울까요?')) onRemove(l, true) }} disabled={!!busy} title="연결을 끊고 이 연결로 놓인 요소도 지움">요소까지 지우기</button>
             </div>
           </li>
-        ))}
+        })}
       </ul>}
       {links.length < LINK_MAX ? (
         <>
