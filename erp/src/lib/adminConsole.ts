@@ -36,6 +36,10 @@ export interface ConsoleOverview {
 /** Claude Console 이 알려 준 실제 비용 (관리자용 열쇠로 하루 네 번 받음) */
 export interface ConsoleCost { ok?: boolean; error?: string; tried_at?: string; synced_at?: string; month?: string; month_usd?: number; prev_month_usd?: number; days?: { day: string; usd: number }[] }
 export interface ConsoleCostState { has_key: boolean; key_set_at: string | null; cost: ConsoleCost | null }
+export interface AdminCare {
+  errors: { area: string; note: string; n: number; last_at: string; build: string }[]
+  deleted: { id: number; at: string; who: string | null; title: string | null; project: string | null; payee: string | null; amount: number | null; restored: boolean }[]
+}
 export interface AdminConsoleApi extends AiBudgetApi {
   adminConsoleOverview(): Promise<ConsoleOverview | null>
   anthropicConsoleCost(): Promise<ConsoleCostState | null>
@@ -44,6 +48,9 @@ export interface AdminConsoleApi extends AiBudgetApi {
   refreshAnthropicCost(): Promise<ConsoleCost>
   /** 자동으로 도는 일 (예약 작업 · 영업 맥박 단계 · 관리자만 · 읽기만) */
   adminAutomation(): Promise<import('./automation').AutomationOverview | null>
+  /** 살펴볼 것 — 최근 화면 오류와 지운 결제 (관리자만) */
+  adminCare(): Promise<AdminCare | null>
+  restorePayment(logId: number): Promise<string>
   /** 대표 확인 목록 — 바깥 설정이 끝났는지 (관리자만 · 읽기만) */
   ownerChecklist(): Promise<import('./ownerChecklist').OwnerChecklistState | null>
 }

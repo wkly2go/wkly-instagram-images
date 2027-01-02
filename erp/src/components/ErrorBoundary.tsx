@@ -16,6 +16,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
   componentDidCatch(error: unknown, info: ErrorInfo) {
     console.error(`[화면 오류] ${this.props.area ?? '화면'}`, error, info.componentStack)
+    if (!isStaleChunkError(error)) void import('../lib/screenError').then(m => m.reportScreenError(this.props.area ?? '화면', error, __BUILD_ID__)).catch(() => undefined)
     if (isStaleChunkError(error)) void latestId().then(id => this.setState({ same: id === __BUILD_ID__ }))
   }
   render() {
