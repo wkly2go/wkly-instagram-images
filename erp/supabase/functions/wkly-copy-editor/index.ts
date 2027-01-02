@@ -63,8 +63,9 @@ const auth = { persistSession: false, autoRefreshToken: false, detectSessionInUr
 const active = new Set<string>()
 async function propose(edit:Edit,uid:string):Promise<Response>{
   const meter = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth })
-  const budget = await meter.rpc('ai_budget_state',{p_source:'plan-writer'})
-  if(budget.error||budget.data?.ok!==true)return fail(429,'교정 사용 한도를 확인해 주세요.')
+  // 위에서 로그인한 관리자를 확인한 뒤에만 여기로 온다. 예약이나 트리거가 부르는 길을 만들지 않는다
+  const budget = await meter.rpc('ai_budget_state',{p_source:'plan-writer',p_asked:true})
+  if(budget.error||budget.data?.ok!==true)return fail(429,budget.data?.say||'교정 사용 한도를 확인해 주세요.')
   const input=JSON.stringify({before:edit.before.trim(),instruction:edit.instruction.trim()})
   try{
     const result=await grantText(meter,edit.provider,'wkly-copy-editor',uid,system,input)
