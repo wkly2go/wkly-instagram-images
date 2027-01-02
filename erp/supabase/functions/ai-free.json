@@ -1,0 +1,30 @@
+{
+  "설명": "AI를 부르는 서버 함수마다 AI가 없을 때 사람이 무엇으로 일하는지. 새 함수가 AI를 부르면 여기에 먼저 적는다 (tests/ai-free.test.ts 가 확인). 끄기: budget = AI 팀·비용의 끄기를 따름, gate = 지급 크레딧 확인, own = 따로 둔 한도만 있어 끄기를 따르지 않음(남은 일)",
+  "functions": {
+    "_spare": { "off": "budget", "without": "한도 안에서만 잇는 예비 길. 없으면 아래 함수마다 적은 방법으로" },
+    "ad-creative-week": { "off": "budget", "without": "광고 화면에서 문구를 직접 씀" },
+    "agent-chat": { "off": "budget", "without": "자주 묻는 것은 규칙이 바로 답하고(quick.ts), 나머지는 각 메뉴와 통합 검색" },
+    "ai-team": { "off": "gate", "without": "업무에 꼭 필요한 화면이 아님" },
+    "api-agents": { "off": "budget", "without": "보고는 DB 규칙(rule_reports)이 만듦" },
+    "api-agents-provision": { "off": "own", "without": "에이전트 등록 때만 씀. 글을 쓰지 않음" },
+    "auto-make": { "off": "budget", "without": "자료의 문장을 정해진 짜임으로 옮김. AI는 '다시 쓰기'에만" },
+    "auto-writer": { "off": "budget", "without": "홈페이지 글은 규칙(template.ts), 트렌드 원고는 편집 화면에서 직접" },
+    "backlink-writer": { "off": "budget", "without": "기고 글을 직접 씀" },
+    "comment-reply": { "off": "budget", "without": "규칙이 답하고, 모르는 것은 사람에게 남김" },
+    "growth-ai": { "off": "budget", "without": "영업 글을 직접 씀" },
+    "legal-check": { "off": "budget", "without": "확인 질문에 사람이 답하고 규칙이 판정" },
+    "meeting-minutes": { "off": "budget", "without": "위클리 보드 노트에 직접 적음" },
+    "outreach": { "off": "budget", "without": "규칙이 답을 읽고, 못 읽은 것은 사람에게 남김" },
+    "plan-writer": { "off": "budget", "without": "사업계획서를 편집 화면에서 직접 고침" },
+    "portfolio-update": { "off": "budget", "without": "글을 직접 적고 만들기" },
+    "sales-desk": { "off": "own", "without": "영업 화면에서 직접 기록" },
+    "sales-followup": { "off": "own", "without": "후속 문안을 직접 씀" },
+    "sales-method-research": { "off": "own", "without": "꺼 둔 일. 없어도 됨" },
+    "sales-news-brands": { "off": "own", "without": "꺼 둔 일. 브랜드를 직접 등록" },
+    "sales-planner": { "off": "own", "without": "영업안을 직접 씀" },
+    "trend-cards": { "off": "budget", "without": "카드 글을 직접 씀" },
+    "video-worker": { "off": "budget", "without": "릴스 '직접 쓰기'(manual.ts)" },
+    "wkly-copy-editor": { "off": "gate", "without": "문장을 직접 고침" },
+    "wkly-studio-ai": { "off": "gate", "without": "제작실 편집 화면에서 직접 씀" }
+  }
+}

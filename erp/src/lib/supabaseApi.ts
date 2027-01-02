@@ -1,3 +1,4 @@
+import { errorSink } from './errorSink'
 import { bindStudioEditor } from './studioEditor'
 import type { CapabilityResult } from './capability'
 import { cleanFolded } from './menuFold'
@@ -201,6 +202,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     auth: { persistSession: true, autoRefreshToken: true },
   })
   bindStudioEditor(sb)
+  errorSink.send = (p_build, p_area, p_note) => sb.rpc('screen_error_add', { p_build, p_area, p_note })
   const reads = createPendingReads()
   const roomsKey = createBurstKey('chat_rooms')
   const signedUrls = createSignedUrlCache()

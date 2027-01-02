@@ -1,6 +1,6 @@
 // 관리 › Claude Console 자료 읽기 (목록 · 규칙은 adminConsole.ts — 첫 화면 묶음에 넣지 않으려고 나눔)
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { AdminConsoleApi, ConsoleCost, ConsoleCostState, ConsoleOverview } from './adminConsole'
+import type { AdminCare, AdminConsoleApi, ConsoleCost, ConsoleCostState, ConsoleOverview } from './adminConsole'
 import type { AiBudget } from './aiBudget'
 import { ApiError } from './api'
 
@@ -17,6 +17,8 @@ export function createSupabaseAdminConsoleApi(sb: SupabaseClient): AdminConsoleA
     async setAnthropicAdminKey(value) { return ok<ConsoleCost>(await sb.rpc('anthropic_admin_key_set', { p_value: value })) },
     async refreshAnthropicCost() { return ok<ConsoleCost>(await sb.rpc('anthropic_cost_refresh')) },
     async adminAutomation() { const r = await sb.rpc('admin_automation_overview'); return r.error ? null : (r.data as import('./automation').AutomationOverview) },
+    async adminCare() { const r = await sb.rpc('admin_care'); return r.error ? null : (r.data as AdminCare) },
+    async restorePayment(logId) { return ok<string>(await sb.rpc('payment_restore', { p_log: logId })) },
     async ownerChecklist() { const r = await sb.rpc('admin_owner_checklist'); return r.error ? null : (r.data as import('./ownerChecklist').OwnerChecklistState) },
   }
 }
@@ -34,6 +36,8 @@ export function createDemoAdminConsoleApi(): AdminConsoleApi {
     async anthropicConsoleCost() { return dev ? { has_key: false, key_set_at: null, cost: null } : null },
     setAnthropicAdminKey: none, refreshAnthropicCost: none,
     async adminAutomation() { return dev ? (await import('../dev/adminConsoleHarness')).AUTOMATION_SAMPLE : null },
+    async adminCare() { return dev ? { errors: [{ area: '프로젝트', note: "TypeError: Cannot read properties of undefined (reading 'map')", n: 3, last_at: '2027-01-02T01:00:00Z', build: 'sample' }], deleted: [{ id: 1, at: '2027-01-02T02:00:00Z', who: '담당자', title: '가상 결제', project: '가상 프로젝트', payee: '가상 업체', amount: 1000, restored: false }] } : null },
+    restorePayment: none,
     async ownerChecklist() { return dev ? { kma: false, holiday: false, calendar: true, drive_connected_at: '2026-12-18T01:00:00Z', anthropic_admin: false, naver_mail: false, figma_boards: 0, photos_no_project: 0, ledger_ar_last: '2026-11-11', ledger_tw_last: null } : null },
   }
 }

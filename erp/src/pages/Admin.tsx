@@ -5,6 +5,7 @@ import { AdminConsole } from '../components/AdminConsole'
 import { OwnerChecklist } from '../components/OwnerChecklist'
 import { UsageChecksCard } from '../components/UsageChecksCard'
 import { AdminAutomation } from '../components/AdminAutomation'
+import { AdminCare } from '../components/AdminCare'
 import { AdminMenuFold } from '../components/AdminMenuFold'
 import { Fragment, useState } from 'react'
 import { Pencil } from 'lucide-react'
@@ -79,6 +80,7 @@ export default function Admin() {
       </div>
       {error && <div className="err">{error}</div>}
       <OwnerChecklist />
+      <AdminCare />
       <UsageChecksCard />
       <AdminConsole />
       <AdminFigmaKey />
