@@ -1,0 +1,12 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
+body{margin:0;padding:14px;font:13px/1.5 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#3c3f46;background:#fff;word-break:keep-all;box-sizing:border-box}
+b{color:#1f2126}p{margin:0 0 8px}form,#on{display:grid;gap:8px}[hidden]{display:none!important}
+input{font:inherit;padding:7px 9px;border:1px solid #b3b8c2;border-radius:6px;width:100%;box-sizing:border-box}
+button{font:inherit;padding:7px 10px;border:1px solid #8f95a1;border-radius:6px;background:#fff;color:#3c3f46;cursor:pointer}
+button.main{background:#5a5f69;border-color:#5a5f69;color:#fff}#state{margin:0;color:#3c3f46}#state.ok{font-weight:600;color:#1f2126}#err{margin:8px 0 0;color:#c8402f}
+</style></head><body>
+<form id="join"><p>인트라넷 위클리 보드의 <b>피그마 연결</b>에서 <b>번호 복사</b>를 누르고 여기에 붙여 넣으세요.</p>
+<input id="code" placeholder="WKLY-…" aria-label="짝 번호" autocomplete="off"><button class="main">연결하기</button></form>
+<div id="on" hidden><p id="state" role="status"></p><p>이 창을 켜 둔 동안 보드와 피그마가 서로 따라 바뀝니다. 보드에서 지운 것은 피그마에서 숨김으로 바뀝니다.</p><button id="off">연결 끊기</button></div>
+<p id="err" role="alert" hidden></p>
+<script>/*UI*/</script></body></html>

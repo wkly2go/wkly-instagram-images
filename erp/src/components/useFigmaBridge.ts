@@ -1,0 +1,76 @@
+// 위클리 보드 편집기 ↔ 피그마 플러그인 양방향 연결을 켜고 끄는 곳 (진행은 lib/figmaBridgeBoard.ts · 2027-01-02)
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { BridgeSession, type BridgeHost, type BridgeStatus, type OpenBridge } from '../lib/figmaBridgeBoard'
+import { newBridgeCode } from '../lib/figmaBridge'
+import type { FigmaLink, LEl } from '../lib/figmaLink'
+
+/** 지금 손으로 하고 있는 일이 없음 */
+export interface BridgeApp { selectedElementIds?: Record<string, boolean>; selectedElementsAreBeingDragged?: boolean; isResizing?: boolean; isRotating?: boolean; editingTextElement?: unknown; newElement?: unknown; resizingElement?: unknown }
+const idle = (a: BridgeApp | undefined) => !a || !(a.selectedElementsAreBeingDragged || a.isResizing || a.isRotating || a.editingTextElement || a.newElement || a.resizingElement)
+export interface BridgeBoard { elements(): readonly LEl[]; app(): BridgeApp | undefined; hasFile(id: string): boolean; addFiles: BridgeHost['addFiles']; convert: BridgeHost['convert']; apply: BridgeHost['apply'] }
+
+export function useFigmaBridge(o: {
+  on: boolean; open: (() => Promise<OpenBridge>) | undefined; links: FigmaLink[]; board: BridgeBoard; ready: () => Promise<unknown>
+  save: (change: (l: FigmaLink[]) => FigmaLink[]) => void; say: (t: string) => void
+}) {
+  const [status, setStatus] = useState<Record<string, BridgeStatus>>({})
+  const cur = useRef(o)
+  cur.current = o
+  const sessions = useRef(new Map<string, { code: string; s: BridgeSession }>())
+  const last = useRef<{ els: unknown; free: boolean }>({ els: null, free: true })
+  const pairs = o.on && o.open ? o.links.filter(l => l.bridge).map(l => `${l.stamp} ${l.bridge!.code}`).join('\n') : ''
+  useEffect(() => {
+    let alive = true
+    const want = new Map(pairs.split('\n').filter(Boolean).map(p => p.split(' ') as [string, string]))
+    for (const [stamp, v] of sessions.current) if (want.get(stamp) !== v.code) { v.s.close(); sessions.current.delete(stamp); setStatus(p => { const q = { ...p }; delete q[stamp]; return q }) }
+    // 글꼴이 준비된 뒤에 — 글 폭을 재어 놓으므로
+    if (want.size) void Promise.all([cur.current.open!(), cur.current.ready().catch(() => undefined)]).then(([open]) => {
+      if (!alive) return
+      for (const [stamp, code] of want) {
+        if (sessions.current.has(stamp)) continue
+        const me = `b-${Math.random().toString(36).slice(2, 12)}`
+        const host: BridgeHost = {
+          me, link: () => cur.current.links.find(l => l.stamp === stamp),
+          elements: () => cur.current.board.elements(), hasFile: f => cur.current.board.hasFile(f), addFiles: f => cur.current.board.addFiles(f),
+          convert: (s, b) => cur.current.board.convert(s, b), apply: e => cur.current.board.apply(e), free: () => idle(cur.current.board.app()),
+          frames: nodes => cur.current.save(ls => ls.map(l => (l.stamp === stamp ? { ...l, nodes } : l))),
+          say: t => cur.current.say(t), focus: () => document.hasFocus(),
+          changed: () => { const s = sessions.current.get(stamp)?.s; if (s) setStatus(p => ({ ...p, [stamp]: s.status })) },
+        }
+        sessions.current.set(stamp, { code, s: new BridgeSession(host, on => open(code, me, on)) })
+      }
+    }, () => cur.current.say('양방향 연결을 켜지 못했습니다. 화면을 새로고침해 주세요.'))
+    return () => { alive = false }
+  }, [pairs])
+  useEffect(() => { const all = sessions.current; return () => { for (const v of all.values()) v.s.close(); all.clear() } }, [])
+  /** 편집기가 바뀔 때마다 부름 (바뀐 것이 없으면 바로 지나감) */
+  const notice = useCallback((els: unknown, app: BridgeApp | undefined) => {
+    if (!sessions.current.size) return
+    const free = idle(app)
+    if (els === last.current.els && free === last.current.free) return
+    last.current = { els, free }
+    for (const v of sessions.current.values()) v.s.touched()
+  }, [])
+  const live = useCallback((stamp: string) => !!sessions.current.get(stamp)?.s.status.live, [])
+  const act = useCallback((stamp: string, what: 'push' | 'pull' | 'again') => sessions.current.get(stamp)?.s[what](), [])
+  const turn = useCallback((stamp: string, on: boolean) => {
+    // 먼저 통로를 닫음 — 연결을 끊으며 지우는 것이 피그마로 가지 않게
+    if (!on) { const v = sessions.current.get(stamp); if (v) { v.s.close(); sessions.current.delete(stamp); setStatus(p => { const q = { ...p }; delete q[stamp]; return q }) } }
+    cur.current.save(ls => ls.map(l => { if (l.stamp !== stamp) return l; const { bridge: _, ...rest } = l; return on ? { ...rest, bridge: { code: newBridgeCode(), at: new Date().toISOString() } } : rest }))
+  }, [])
+  return { status, notice, live, act, turn }
+}
+
+/** 플러그인 묶음(.zip) — 서버 주소와 공개 키를 받을 때 넣음 (저장소에 적지 않음) */
+export async function pluginZip(): Promise<Blob> {
+  const url = String(import.meta.env.VITE_SUPABASE_URL ?? ''), key = String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? '')
+  const { zipSync, strToU8 } = await import('fflate')
+  const names = ['manifest.json', 'code.js', 'ui.html']
+  const files = await Promise.all(names.map(async n => {
+    const r = await fetch(`/figma-plugin/${n}`, { cache: 'no-cache' })
+    if (!r.ok) throw new Error('플러그인을 받지 못했습니다. 잠시 뒤 다시 눌러 주세요.')
+    const t = (await r.text()).replaceAll('__WKLY_SB_URL__', url).replaceAll('__WKLY_SB_WSS__', url.replace(/^http/, 'ws')).replaceAll('__WKLY_SB_KEY__', key)
+    return [`위클리보드-피그마/${n}`, strToU8(t)] as const
+  }))
+  return new Blob([zipSync(Object.fromEntries(files)) as Uint8Array<ArrayBuffer>], { type: 'application/zip' })
+}
